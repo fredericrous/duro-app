@@ -39,9 +39,9 @@ describe("/admin/plugins/:slug loader", () => {
 
     // forgejo-teams is one of the built-in plugins registered by PluginRegistry.
     const pluginPage = await callLoader(loader, { params: { slug: "forgejo-teams" } })
-    const data = expectData<{ manifest: { slug: string }; installs: unknown[] }>(pluginPage)
-    expect(data.manifest.slug).toBe("forgejo-teams")
-    expect(data.installs).toEqual([])
+    const detail = expectData<{ manifest: { slug: string }; installs: unknown[] }>(pluginPage)
+    expect(detail.manifest.slug).toBe("forgejo-teams")
+    expect(detail.installs).toEqual([])
   })
 
   it("returns the installs array populated when an app has the plugin configured", async () => {
@@ -58,9 +58,9 @@ describe("/admin/plugins/:slug loader", () => {
     )
 
     const pluginPage = await callLoader(loader, { params: { slug: "forgejo-teams" } })
-    const data = expectData<{ installs: Array<{ applicationSlug: string }> }>(pluginPage)
-    expect(data.installs).toHaveLength(1)
-    expect(data.installs[0].applicationSlug).toBe("app-1")
+    const detail = expectData<{ installs: Array<{ applicationSlug: string }> }>(pluginPage)
+    expect(detail.installs).toHaveLength(1)
+    expect(detail.installs[0].applicationSlug).toBe("app-1")
   })
 
   it("denies a non-admin caller (403) when the guard rejects", async () => {
