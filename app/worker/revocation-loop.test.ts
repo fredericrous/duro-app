@@ -4,7 +4,7 @@ import { ConfigProvider, Effect, Layer, Logger, Option, Ref } from "effect"
 import * as HttpClient from "@effect/platform/HttpClient"
 import * as HttpClientResponse from "@effect/platform/HttpClientResponse"
 import * as SqlClient from "@effect/sql/SqlClient"
-import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
+import { CertificateRepo, MAX_REVOKE_ATTEMPTS } from "~/lib/services/CertificateRepo.server"
 import { CrlDb, VaultCrl, initialCrlPublisherState } from "~/lib/services/CrlPublisher.server"
 import { CrlDbLive } from "~/lib/services/CrlDb.server"
 import { VaultCrlLive } from "~/lib/services/VaultCrl.server"
@@ -120,11 +120,12 @@ describe("CrlDbLive on the real schema", () => {
       watermark: yield* db.revocationWatermark,
       completed: yield* db.completedUnexpiredSerials,
       pending: yield* db.pendingRevocations,
+      abandoned: yield* db.abandonedRevocations,
     }
   }).pipe(Effect.provide(CrlDbLive))
 
   it("reads the watermark, completed unexpired serials and pending count", async () => {
-    expect(await run(query)).toEqual({ watermark: "0|", completed: [], pending: 0 })
+    expect(await run(query)).toEqual({ watermark: "0|", completed: [], pending: 0, abandoned: 0 })
 
     await run(
       Effect.gen(function* () {
@@ -144,6 +145,28 @@ describe("CrlDbLive on the real schema", () => {
     const after = await run(query)
     expect(after.watermark).toMatch(/^2\|\d{4}-/)
     expect(after.completed).toEqual(["AA:01"])
+    expect(after.pending).toBe(1)
+    expect(after.abandoned).toBe(0)
+  })
+
+  it("counts a revocation at the attempt cap as abandoned, not pending, until it expires", async () => {
+    await run(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        const sql = yield* SqlClient.SqlClient
+        yield* seed("BB:01")
+        yield* seed("BB:02")
+        yield* seed("BB:03")
+        yield* repo.markRevokeAbandoned("BB:01", "CA refused")
+        yield* repo.markRevokeAbandoned("BB:02", "CA refused")
+        yield* sql`UPDATE user_certificates SET expires_at = NOW() - INTERVAL '1 day' WHERE serial_number = 'BB:02'`
+        yield* repo.markRevokeFailed("BB:03", "vault down")
+        yield* sql`UPDATE user_certificates SET revoke_attempts = ${MAX_REVOKE_ATTEMPTS - 1} WHERE serial_number = 'BB:03'`
+      }),
+    )
+
+    const after = await run(query)
+    expect(after.abandoned).toBe(1)
     expect(after.pending).toBe(1)
   })
 })
@@ -201,9 +224,10 @@ describe("crlPublisherWorkerLoop without Vault configuration", () => {
       Logger.make(({ message }) => void messages.push(String(message))),
     )
     const state = await run(Ref.make(initialCrlPublisherState))
+    const enabled = await run(Ref.make(true))
 
     await run(
-      crlPublisherWorkerLoop(stubVault([]), state).pipe(
+      crlPublisherWorkerLoop(stubVault([]), state, enabled).pipe(
         Effect.provide(CrlDbLive),
         Effect.withConfigProvider(ConfigProvider.fromMap(new Map())),
         Effect.provide(capture),
@@ -211,6 +235,7 @@ describe("crlPublisherWorkerLoop without Vault configuration", () => {
     )
 
     expect(messages.join("\n")).toContain("worker: CRL publisher disabled: Vault layer unavailable")
+    expect(await run(Ref.get(enabled))).toBe(false)
   })
 })
 
@@ -221,14 +246,16 @@ describe("revocationSweepLoop without Vault configuration", () => {
       Logger.defaultLogger,
       Logger.make(({ message }) => void messages.push(String(message))),
     )
+    const enabled = await run(Ref.make(true))
 
     await run(
-      revocationSweepLoop(stubVault([])).pipe(
+      revocationSweepLoop(stubVault([]), enabled).pipe(
         Effect.withConfigProvider(ConfigProvider.fromMap(new Map())),
         Effect.provide(capture),
       ),
     )
 
     expect(messages.join("\n")).toContain("worker: revocation sweeper disabled: Vault layer unavailable")
+    expect(await run(Ref.get(enabled))).toBe(false)
   })
 })

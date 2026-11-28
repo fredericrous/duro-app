@@ -1,4 +1,4 @@
-import { Effect, Layer, type Ref, Schedule } from "effect"
+import { Effect, Layer, Ref, Schedule } from "effect"
 import type * as HttpClient from "@effect/platform/HttpClient"
 import { VaultCertManagerLive, VaultPkiLive } from "~/lib/services/VaultPki.server"
 import { VaultCrlLive } from "~/lib/services/VaultCrl.server"
@@ -19,10 +19,10 @@ export const makeRevocationSweeperLayer = (httpClient: Layer.Layer<HttpClient.Ht
  * The worker's revocation loop: sweeps every ten minutes for as long as it
  * runs. A defect inside a sweep is logged and the next tick runs; an
  * unavailable Vault layer (missing configuration) disables the sweeper with a
- * warning instead of failing the worker, which still has provisioning and app
+ * warning instead of failing the worker (`enabled` goes false, for /metrics), which still has provisioning and app
  * sync to run.
  */
-export const revocationSweepLoop = (httpClient: Layer.Layer<HttpClient.HttpClient>) =>
+export const revocationSweepLoop = (httpClient: Layer.Layer<HttpClient.HttpClient>, enabled: Ref.Ref<boolean>) =>
   sweepRevocations.pipe(
     Effect.tap((attempted) => (attempted > 0 ? Effect.log("worker: revocation sweep", { attempted }) : Effect.void)),
     Effect.catchAllCause((cause) =>
@@ -32,8 +32,12 @@ export const revocationSweepLoop = (httpClient: Layer.Layer<HttpClient.HttpClien
     Effect.asVoid,
     Effect.provide(makeRevocationSweeperLayer(httpClient)),
     Effect.catchAll((layerError) =>
-      Effect.logWarning("worker: revocation sweeper disabled: Vault layer unavailable").pipe(
-        Effect.annotateLogs({ error: String(layerError) }),
+      Ref.set(enabled, false).pipe(
+        Effect.zipRight(
+          Effect.logWarning("worker: revocation sweeper disabled: Vault layer unavailable").pipe(
+            Effect.annotateLogs({ error: String(layerError) }),
+          ),
+        ),
       ),
     ),
   )
@@ -52,17 +56,22 @@ export const makeCrlPublisherVaultLayer = (httpClient: Layer.Layer<HttpClient.Ht
  * disables it with a warning instead of failing the worker; /metrics then
  * shows no publish timestamps: only an alert on the absent series (homelab
  * Phase 3b) notices that, a threshold on a missing series never fires.
- * `CrlDb` comes from the caller (the worker's composition root).
+ * `enabled` goes false then, for /metrics. `CrlDb` comes from the caller (the worker's composition root).
  */
 export const crlPublisherWorkerLoop = (
   httpClient: Layer.Layer<HttpClient.HttpClient>,
   state: Ref.Ref<CrlPublisherState>,
+  enabled: Ref.Ref<boolean>,
 ) =>
   crlPublisherLoop(state).pipe(
     Effect.provide(makeCrlPublisherVaultLayer(httpClient)),
     Effect.catchAll((layerError) =>
-      Effect.logWarning("worker: CRL publisher disabled: Vault layer unavailable").pipe(
-        Effect.annotateLogs({ error: String(layerError) }),
+      Ref.set(enabled, false).pipe(
+        Effect.zipRight(
+          Effect.logWarning("worker: CRL publisher disabled: Vault layer unavailable").pipe(
+            Effect.annotateLogs({ error: String(layerError) }),
+          ),
+        ),
       ),
     ),
   )
