@@ -46,19 +46,20 @@ export async function action({ request }: Route.ActionArgs) {
   // principals.id), not the OIDC sub or the display name. Resolved before any
   // mutation so a missing identity changes nothing.
   const resolveReviewer = async () => {
-    if (!auth.sub) throw new Response("Forbidden", { status: 403 })
+    if (!auth.sub) return new Response("Forbidden", { status: 403 })
     const principal = await runEffect(
       requirePrincipal(auth.sub).pipe(
         Effect.catchTag("PrincipalNotFound", () => Effect.succeed(null)),
         Effect.orDie,
       ),
     )
-    if (!principal) throw new Response("Principal not found for current session", { status: 403 })
+    if (!principal) return new Response("Principal not found for current session", { status: 403 })
     return { principalId: principal.id, username: auth.user ?? auth.sub }
   }
 
   if (intent === "approve") {
     const reviewer = await resolveReviewer()
+    if (reviewer instanceof Response) return reviewer
     const revokeOthers = fd.get("revokeOthers") === "on"
     return await runEffect(
       approveRecovery(requestId, reviewer, revokeOthers).pipe(
@@ -69,6 +70,7 @@ export async function action({ request }: Route.ActionArgs) {
   }
   if (intent === "deny") {
     const reviewer = await resolveReviewer()
+    if (reviewer instanceof Response) return reviewer
     return await runEffect(
       denyRecovery(requestId, reviewer).pipe(Effect.as({ denied: true as const }), Effect.catchAll(toToastError)),
     )

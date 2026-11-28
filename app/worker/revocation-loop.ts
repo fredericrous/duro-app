@@ -11,7 +11,7 @@ const REVOCATION_SWEEP_EVERY = "10 minutes"
 const disabledByCause = (cause: Cause.Cause<unknown>, message: string) =>
   Cause.isDie(cause)
     ? Effect.logError(message).pipe(Effect.annotateLogs({ cause: Cause.pretty(cause) }))
-    : Effect.logWarning(message).pipe(Effect.annotateLogs({ error: String(cause) }))
+    : Effect.logWarning(message).pipe(Effect.annotateLogs({ error: String(Cause.squash(cause)) }))
 
 /**
  * The sweeper's production CertManager: the Vault-backed manager over the

@@ -149,7 +149,8 @@ type ApplicationUpdate = Parameters<Context.Tag.Service<typeof ApplicationRepo>[
 /**
  * Handle an application-admin mutation. Infrastructure failures on the simple
  * CRUD intents propagate (the route orDies them to its error boundary, as
- * before); syncNow and createGrant map failures to result values because the
+ * before), and updateSettings fails with ApplicationNotFound for a missing
+ * application (the route answers 404); syncNow and createGrant map failures to result values because the
  * UI renders their outcome inline.
  */
 export function handleAdminApplicationMutation(appId: string, actor: Principal, mutation: AdminApplicationMutation) {

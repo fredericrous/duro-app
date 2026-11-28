@@ -94,15 +94,17 @@ describe("admin.recovery action", () => {
 
   it("403s and mutates nothing when the session has no sub", async () => {
     vi.mocked(requireAdminAction).mockResolvedValueOnce({ ...(adminAuth as object), sub: null } as never)
-    expect(expectResponse(await callAction(action, { formData: { intent: "approve", requestId: "r1" } })).status).toBe(
-      403,
-    )
+    const refusal = expectData<Response>(await callAction(action, { formData: { intent: "approve", requestId: "r1" } }))
+    expect(refusal).toBeInstanceOf(Response)
+    expect(refusal.status).toBe(403)
     expect(mockApprove).not.toHaveBeenCalled()
   })
 
   it("403s and mutates nothing when the sub has no principal", async () => {
     for (const intent of ["approve", "deny"]) {
-      expect(expectResponse(await callAction(action, { formData: { intent, requestId: "r1" } })).status).toBe(403)
+      const refusal = expectData<Response>(await callAction(action, { formData: { intent, requestId: "r1" } }))
+      expect(refusal).toBeInstanceOf(Response)
+      expect(refusal.status).toBe(403)
     }
     expect(mockApprove).not.toHaveBeenCalled()
     expect(mockDeny).not.toHaveBeenCalled()
