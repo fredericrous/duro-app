@@ -1,6 +1,6 @@
 ---
 status: active
-next: Phase 1 — application mutations
+next: Phase 5 — merge the homelab alerts PR, then release and deploy duro-app, then the post-deploy checks
 branch: fix/half-built-audit
 repos: [duro-app, homelab]
 adrs: []
@@ -227,5 +227,33 @@ self-revoke passes `actorId: auth.user!`. Admin revokes already pass
   Recovery approve, deny or settings self-revoke produce an audit row whose
   actor_id joins to a principal with external_id equal to the authenticated sub,
   checked on the next real event.
+
+## Verification record
+
+Observed 2026-11-28 in `duro-app-wt-half-built`, before the push (input → expected → actual):
+
+- `pnpm typecheck && pnpm lint && pnpm test` on the branch → green → typecheck clean, lint 0 errors (3 warnings, which do not gate), 175 test files and 1673 tests passed.
+- `updateSettings` on a seeded app (`admin-application.server.test.ts`, real PGlite) → one `application.settings_updated` row with before and after; an audit failure rolls the update back; a missing app writes nothing and fails `ApplicationNotFound` (route: 404) → all pass. The same file covers `role.created`, `entitlement.created` and `resource.created`, each with its rollback.
+- Recovery approve and deny (`admin.recovery.test.tsx`, real database) → the `actor_id` of `recovery.approved`, `recovery.denied` and the nested `cert.revoked` rows is the principal UUID, with username ≠ sub ≠ UUID, and no mutation without a sub or principal → passed. Self-revoke and admin revoke (`settings.test.ts`, `admin-users.test.ts`) → same → passed.
+- Migration 0039 after seeding pre-migration rows (`0039_fail_removed_plugin_jobs.test.ts`) → the gitea-teams connector is disabled, its unfinished jobs are `failed`/5/`plugin removed`, completed history and other connectors are untouched → passed. A late job for an unregistered plugin (`ProvisioningService.server.test.ts`) → terminal after one processing, not in `staleFailedJobs`, counted by `exhaustedJobCount` → passed.
+- Pending and abandoned boundaries (`app/worker/revocation-loop.test.ts`, "CrlDbLive on the real schema"; the plan named `CrlDb.server.test.ts`, and the cases sit beside the existing CrlDbLive ones instead) → a row at the cap is abandoned and not pending; a row at cap − 1 is pending; an expired row at the cap is neither → passed. `/metrics` text (`metrics.test.ts`) → one HELP/TYPE pair for `duro_worker_loop_enabled` with both series, and a disabled loop reads 0 → passed. A layer failure or defect sets the loop's Ref to false (`revocation-loop.test.ts`) → passed.
+- Browser check (verify-duro-app, browser-check on chrome-devtools, isolated contexts, 1280×800 and 390×844), against a normal dev server and a throwaway copy whose repository calls are forced to fail:
+  - normal → no load-error alert, lists rendered, no overflow → as expected;
+  - forced failure → `/settings/api-keys` shows "Your API keys could not be loaded…" inside its section with no empty-state text; `/devices` shows both alerts, no empty text, "Add a device" disabled, scrollWidth = clientWidth at 390, and no console errors → as expected.
+
+  Evidence: `~/.claude/greenbelay/attestations/eb7145a5cbe0/`. The run is repeated on the final tree before the push.
+
+- Homelab `tests/prometheus/run.sh` → every file SUCCESS → SUCCESS, including the new `client-crl-alerts` cases (homelab `feat/duro-worker-signal-alerts`).
+
+## Decision log
+
+- 2026-11-28: the S4 relais run's verify successors exited with no outcome on a jammed host, so its kept candidate was applied by hand and verified by the commit gate and the full suite. The S3 and review-fix candidates hit host-slot and disk waits and were landed the same way.
+- 2026-11-28: deliberate in implementation review:
+  - loader failure flags rather than tagged unions (the reviewed plan chose them);
+  - no `FOR UPDATE` on the audit "before" read (one family admin, and the value is audit context);
+  - no shared `resolveActorPrincipal` (the three call sites refuse differently);
+  - no `aria-describedby` on the disabled issue buttons, and no accessible name on the Alert (greenrack's Alert exposes none);
+  - the fleet-pack refresh rides the branch as worktree-task's Start step requires.
+- 2026-11-28: `revokeUser` still records the OIDC sub as audit actor and is filed as t23. Admin re-arm of an abandoned revocation is filed as t24.
 
 <!-- panel: repos=duro-app,homelab adds=contract reviewers=backend,lang:typescript,platform,react,ui-design,po,architect,codex body-sha=a8ead8176cd8 -->
