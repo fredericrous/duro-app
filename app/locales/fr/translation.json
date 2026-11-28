@@ -228,6 +228,7 @@
       "revoked": "Certificat révoqué.",
       "revokeFailed": "La révocation a échoué. Réessayer ?",
       "empty": "Aucun appareil.",
+      "loadFailed": "Vos appareils n'ont pas pu être chargés. Rechargez la page ou réessayez plus tard.",
       "expired": "Expiré",
       "expiresInDays_one": "Expire dans {{count}} jour",
       "expiresInDays_other": "Expire dans {{count}} jours"
@@ -264,6 +265,7 @@
       "retry": "Réessayer"
     },
     "pending": {
+      "checkFailed": "Impossible de vérifier si un lien d'appareil est en attente. Rechargez la page ou réessayez plus tard.",
       "emailAction": "Renvoyer le lien par e-mail",
       "body": "Une configuration d’appareil est en attente — le lien est valide jusqu’au {{time}}.",
       "action": "Afficher le lien à nouveau"
@@ -298,6 +300,7 @@
     },
     "apiKeys": {
       "heading": "Clés API",
+      "loadFailed": "Vos clés API n'ont pas pu être chargées. Rechargez la page ou réessayez plus tard.",
       "empty": "Vous n'avez pas encore créé de clé API. Utilisez-en une pour qu'un outil CLI ou un script appelle duro en votre nom.",
       "created": "créée le {{date}}",
       "expires": "expire le {{date}}",

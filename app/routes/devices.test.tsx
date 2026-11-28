@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest"
-import { Effect } from "effect"
+import { Effect, Layer, Logger, LogLevel } from "effect"
 
 vi.mock("~/lib/auth.server", () => ({
   requireAuth: vi.fn(),
@@ -11,6 +11,10 @@ vi.mock("~/lib/mutations/settings", async (importOriginal) => {
   const mod = await importOriginal<typeof import("~/lib/mutations/settings")>()
   return { ...mod, parseSettingsMutation: vi.fn(), handleSettingsMutation: vi.fn() }
 })
+vi.mock("~/lib/workflows/cert-reveal.server", () => ({ findPendingClaim: vi.fn() }))
+vi.mock("~/lib/workflows/device-budget.server", () => ({
+  deviceBudget: vi.fn(() => Effect.succeed({ used: 0, limit: 3, nextAvailable: null })),
+}))
 vi.mock("~/lib/config.server", () => ({
   isOriginAllowed: vi.fn().mockReturnValue(true),
 }))
@@ -26,9 +30,20 @@ import { runEffect } from "~/lib/runtime.server"
 import { parseSettingsMutation, handleSettingsMutation } from "~/lib/mutations/settings"
 import { isOriginAllowed } from "~/lib/config.server"
 import { presentedRevokedNotice } from "~/lib/workflows/presented-cert.server"
+import { CertificateRepo, CertificateRepoError } from "~/lib/services/CertificateRepo.server"
+import { findPendingClaim } from "~/lib/workflows/cert-reveal.server"
 import { action, loader } from "./devices"
 import { callAction, callLoader, expectData } from "~/test/route-utils"
 import { t } from "~/test/test-utils"
+
+// Error-level log lines the loader emitted, read through a replacement logger.
+const errorLogs: string[] = []
+const captureLogger = Logger.replace(
+  Logger.defaultLogger,
+  Logger.make(({ logLevel, message }) => {
+    if (logLevel === LogLevel.Error) errorLogs.push(String(message))
+  }),
+)
 
 const mockRequireAuth = vi.mocked(requireAuth)
 const mockRunEffect = vi.mocked(runEffect)
@@ -38,6 +53,7 @@ const mockOrigin = vi.mocked(isOriginAllowed)
 
 beforeEach(() => {
   vi.clearAllMocks()
+  errorLogs.length = 0
   mockRequireAuth.mockResolvedValue({ user: "alice", email: "a@example.com", sub: "s" } as never)
   mockOrigin.mockReturnValue(true)
 })
@@ -54,6 +70,34 @@ describe("/devices loader", () => {
     // The one-time password is never handed to this page — it is revealed from
     // the emailed link only.
     expect(data).not.toHaveProperty("p12Password")
+  })
+})
+
+describe("/devices loader: repository failures", () => {
+  const runReal = (listUnrevoked: () => Effect.Effect<unknown[], CertificateRepoError>) =>
+    mockRunEffect.mockImplementation(((effect: Effect.Effect<unknown, never, never>) =>
+      Effect.runPromise(
+        effect.pipe(
+          Effect.provide(captureLogger),
+          Effect.provide(Layer.succeed(CertificateRepo, { listUnrevoked } as never)),
+        ),
+      )) as never)
+  const failure = () => Effect.fail(new CertificateRepoError({ message: "db down" }))
+
+  it("flags a failed certificate listing and logs it", async () => {
+    vi.mocked(findPendingClaim).mockReturnValue(Effect.succeed(null) as never)
+    runReal(failure)
+    const data = expectData<Record<string, unknown>>(await callLoader(loader))
+    expect(data).toMatchObject({ certificates: [], certificatesFailed: true, pendingClaimFailed: false })
+    expect(errorLogs).toHaveLength(1)
+  })
+
+  it("flags a failed pending-claim check and logs it", async () => {
+    vi.mocked(findPendingClaim).mockReturnValue(Effect.fail(new Error("vault down")) as never)
+    runReal(() => Effect.succeed([]))
+    const data = expectData<Record<string, unknown>>(await callLoader(loader))
+    expect(data).toMatchObject({ pendingClaim: null, certificatesFailed: false, pendingClaimFailed: true })
+    expect(errorLogs).toHaveLength(1)
   })
 })
 

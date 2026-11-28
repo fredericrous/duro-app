@@ -4,7 +4,7 @@ import type { Route } from "./+types/devices"
 import { requireAuth } from "~/lib/auth.server"
 import { runEffect } from "~/lib/runtime.server"
 import { isOriginAllowed } from "~/lib/config.server"
-import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
+import { CertificateRepo, type UserCertificate } from "~/lib/services/CertificateRepo.server"
 import { findPendingClaim } from "~/lib/workflows/cert-reveal.server"
 import { deviceBudget } from "~/lib/workflows/device-budget.server"
 import { emailOnly, presentedCertStatus, presentedRevokedNotice } from "~/lib/workflows/presented-cert.server"
@@ -23,21 +23,48 @@ export async function loader({ request }: Route.LoaderArgs) {
   // The certificate this device presented, when it is one of the user's own
   // and revoked: the page then says so and offers a new one.
   const presentedRevokedLookup = presentedRevokedNotice(xfcc, auth.user)
-  const { budget, certificates, pendingClaim, presentedRevoked } = await runEffect(
-    Effect.gen(function* () {
-      const certRepo = yield* CertificateRepo
-      const budget = yield* deviceBudget(auth.user!)
-      // Unrevoked rather than valid: an expired certificate has to stay on
-      // screen, because renewing it is the whole point of coming here.
-      const certificates = yield* certRepo.listUnrevoked(auth.user!).pipe(Effect.catchAll(() => Effect.succeed([])))
-      // Existence and expiry ONLY. The claim link is a bearer secret, so it
-      // never rides a GET — the showClaimLink POST hands it over.
-      const pendingClaim = yield* findPendingClaim(auth.user!).pipe(Effect.catchAll(() => Effect.succeed(null)))
-      const presentedRevoked = yield* presentedRevokedLookup
-      return { budget, certificates, pendingClaim, presentedRevoked }
-    }),
-  )
-  return { email: auth.email, budget, certificates, pendingClaim, presentedRevoked }
+  const { budget, certificates, certificatesFailed, pendingClaim, pendingClaimFailed, presentedRevoked } =
+    await runEffect(
+      Effect.gen(function* () {
+        const certRepo = yield* CertificateRepo
+        const budget = yield* deviceBudget(auth.user!)
+        // Unrevoked rather than valid: an expired certificate has to stay on
+        // screen, because renewing it is the whole point of coming here.
+        const listing = yield* certRepo.listUnrevoked(auth.user!).pipe(
+          Effect.map((certificates) => ({ certificates, certificatesFailed: false })),
+          Effect.catchAll((cause) =>
+            Effect.logError("devices: listing certificates failed").pipe(
+              Effect.annotateLogs({ cause: String(cause) }),
+              Effect.as({ certificates: [] as UserCertificate[], certificatesFailed: true }),
+            ),
+          ),
+        )
+        const { certificates, certificatesFailed } = listing
+        // Existence and expiry ONLY. The claim link is a bearer secret, so it
+        // never rides a GET — the showClaimLink POST hands it over.
+        const claim = yield* findPendingClaim(auth.user!).pipe(
+          Effect.map((pendingClaim) => ({ pendingClaim, pendingClaimFailed: false })),
+          Effect.catchAll((cause) =>
+            Effect.logError("devices: checking for a pending claim failed").pipe(
+              Effect.annotateLogs({ cause: String(cause) }),
+              Effect.as({ pendingClaim: null, pendingClaimFailed: true }),
+            ),
+          ),
+        )
+        const { pendingClaim, pendingClaimFailed } = claim
+        const presentedRevoked = yield* presentedRevokedLookup
+        return { budget, certificates, certificatesFailed, pendingClaim, pendingClaimFailed, presentedRevoked }
+      }),
+    )
+  return {
+    email: auth.email,
+    budget,
+    certificates,
+    certificatesFailed,
+    pendingClaim,
+    pendingClaimFailed,
+    presentedRevoked,
+  }
 }
 
 export async function action({ request }: Route.ActionArgs) {
@@ -74,6 +101,8 @@ export default function DevicesPage({ loaderData }: Route.ComponentProps) {
         budget={loaderData.budget}
         certificates={loaderData.certificates}
         pendingClaim={loaderData.pendingClaim}
+        certificatesFailed={loaderData.certificatesFailed}
+        pendingClaimFailed={loaderData.pendingClaimFailed}
         presentedRevoked={loaderData.presentedRevoked}
       />
     </PageShell>
