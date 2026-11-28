@@ -232,8 +232,8 @@ self-revoke passes `actorId: auth.user!`. Admin revokes already pass
 
 Observed 2026-11-28 in `duro-app-wt-half-built`, before the push (input → expected → actual):
 
-- `pnpm typecheck && pnpm lint && pnpm test` on the branch → green → typecheck clean, lint 0 errors (3 warnings, which do not gate), 175 test files and 1673 tests passed.
-- `updateSettings` on a seeded app (`admin-application.server.test.ts`, real PGlite) → one `application.settings_updated` row with before and after; an audit failure rolls the update back; a missing app writes nothing and fails `ApplicationNotFound` (route: 404) → all pass. The same file covers `role.created`, `entitlement.created` and `resource.created`, each with its rollback.
+- `pnpm typecheck && pnpm lint && pnpm test` on the branch → green → typecheck clean, lint 0 errors (3 warnings, which do not gate), 175 test files and 1673 tests passed on `fbbe80a`. The later fix commits ran their focused suites, and the push gate runs the whole suite on the final tree.
+- `updateSettings` on a seeded app (`admin-application.server.test.ts`, real PGlite) → one `application.settings_updated` row with before and after; an audit failure rolls the update back; a missing app writes nothing and fails `ApplicationNotFound` (the route maps it to 404; no route test) → all pass. The same file covers `role.created`, `entitlement.created` and `resource.created`, each with its rollback.
 - Recovery approve and deny (`admin.recovery.test.tsx`, real database) → the `actor_id` of `recovery.approved`, `recovery.denied` and the nested `cert.revoked` rows is the principal UUID, with username ≠ sub ≠ UUID, and no mutation without a sub or principal → passed. Self-revoke and admin revoke (`settings.test.ts`, `admin-users.test.ts`) → same → passed.
 - Migration 0039 after seeding pre-migration rows (`0039_fail_removed_plugin_jobs.test.ts`) → the gitea-teams connector is disabled, its unfinished jobs are `failed`/5/`plugin removed`, completed history and other connectors are untouched → passed. A late job for an unregistered plugin (`ProvisioningService.server.test.ts`) → terminal after one processing, not in `staleFailedJobs`, counted by `exhaustedJobCount` → passed.
 - Pending and abandoned boundaries (`app/worker/revocation-loop.test.ts`, "CrlDbLive on the real schema"; the plan named `CrlDb.server.test.ts`, and the cases sit beside the existing CrlDbLive ones instead) → a row at the cap is abandoned and not pending; a row at cap − 1 is pending; an expired row at the cap is neither → passed. `/metrics` text (`metrics.test.ts`) → one HELP/TYPE pair for `duro_worker_loop_enabled` with both series, and a disabled loop reads 0 → passed. A layer failure or defect sets the loop's Ref to false (`revocation-loop.test.ts`) → passed.
@@ -255,5 +255,19 @@ Observed 2026-11-28 in `duro-app-wt-half-built`, before the push (input → expe
   - no `aria-describedby` on the disabled issue buttons, and no accessible name on the Alert (greenrack's Alert exposes none);
   - the fleet-pack refresh rides the branch as worktree-task's Start step requires.
 - 2026-11-28: `revokeUser` still records the OIDC sub as audit actor and is filed as t23. Admin re-arm of an abandoned revocation is filed as t24.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes in 3 rounds. Fixed:
+  - the misplaced doc comment and the placeholder test names;
+  - a missing app now answers 404 instead of dying;
+  - recovery returns its 403s instead of throwing them;
+  - the plan records its verification.
+
+  Deliberate: the fleet-pack refresh on the branch.
+
+- backend (opus): approve-with-changes. Fixed: provisioning queries moved to ProvisioningService with DB tests, a typed PluginNotFound pinned by a test, defects disable a loop's gauge, and not-found on updateSettings. Deliberate: no `FOR UPDATE`, and no route-level 404 test.
+- lang:typescript (opus): approve-with-changes. Fixed: the typed PluginNotFound, the decoded count, the dropped cast, the squashed cause in the log, and the tag asserted in tests. Deliberate: flags over unions (as the plan chose them), no shared actor helper, the derived `ApplicationUpdate`, and a returned `Response` rather than `data()`.
+- react (opus): approve. Fixed: the devices alerts moved first in their Stack. Deliberate: no `aria-describedby`, and no accessible name on the Alert (greenrack's Alert exposes none).
 
 <!-- panel: repos=duro-app,homelab adds=contract reviewers=backend,lang:typescript,platform,react,ui-design,po,architect,codex body-sha=a8ead8176cd8 -->
