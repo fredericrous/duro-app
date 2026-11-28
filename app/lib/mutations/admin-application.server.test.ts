@@ -146,6 +146,18 @@ describe("handleAdminApplicationMutation audit", () => {
         }),
       )
 
+      it.effect("fails with ApplicationNotFound and writes nothing for a missing application", () =>
+        Effect.gen(function* () {
+          yield* seed
+          const sql = yield* SqlClient.SqlClient
+          yield* sql`DELETE FROM applications WHERE id = ${appId}`
+          const exit = yield* Effect.exit(run(mutation))
+          expect(JSON.stringify(exit)).toContain("ApplicationNotFound")
+          expect(yield* events("application.settings_updated")).toHaveLength(0)
+          expect(yield* sql`SELECT id FROM applications`).toHaveLength(0)
+        }),
+      )
+
       it.effect("rolls the update back when the audit emit fails", () =>
         Effect.gen(function* () {
           yield* seed

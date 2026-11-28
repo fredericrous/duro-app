@@ -38,8 +38,8 @@ describe("/admin/plugins/:slug loader", () => {
     await seedTestDb(seedApp)
 
     // forgejo-teams is one of the built-in plugins registered by PluginRegistry.
-    const result = await callLoader(loader, { params: { slug: "forgejo-teams" } })
-    const data = expectData<{ manifest: { slug: string }; installs: unknown[] }>(result)
+    const pluginPage = await callLoader(loader, { params: { slug: "forgejo-teams" } })
+    const data = expectData<{ manifest: { slug: string }; installs: unknown[] }>(pluginPage)
     expect(data.manifest.slug).toBe("forgejo-teams")
     expect(data.installs).toEqual([])
   })
@@ -57,17 +57,17 @@ describe("/admin/plugins/:slug loader", () => {
       }) as Effect.Effect<void, never, never>,
     )
 
-    const result = await callLoader(loader, { params: { slug: "forgejo-teams" } })
-    const data = expectData<{ installs: Array<{ applicationSlug: string }> }>(result)
+    const pluginPage = await callLoader(loader, { params: { slug: "forgejo-teams" } })
+    const data = expectData<{ installs: Array<{ applicationSlug: string }> }>(pluginPage)
     expect(data.installs).toHaveLength(1)
     expect(data.installs[0].applicationSlug).toBe("app-1")
   })
 
   it("denies a non-admin caller (403) when the guard rejects", async () => {
     vi.mocked(requireAdmin).mockRejectedValueOnce(new Response("Forbidden", { status: 403 }))
-    const result = await callLoader(loader, { params: { slug: "forgejo-teams" } })
-    expect(result.kind).toBe("response")
-    if (result.kind === "response") expect(result.response.status).toBe(403)
+    const pluginPage = await callLoader(loader, { params: { slug: "forgejo-teams" } })
+    expect(pluginPage.kind).toBe("response")
+    if (pluginPage.kind === "response") expect(pluginPage.response.status).toBe(403)
   })
 })
 

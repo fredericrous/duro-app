@@ -96,6 +96,12 @@ export const requestRecovery = (input: RecoveryRequestInput) =>
     }
   }).pipe(Effect.withSpan("requestRecovery"))
 
+/** The reviewing admin: the principal id is the audit actor, the username is what the request records. */
+export interface RecoveryReviewer {
+  readonly principalId: string
+  readonly username: string
+}
+
 /**
  * Approve a pending request: optionally revoke the user's other devices, then
  * issue a fresh cert (emailed reveal link) + audit.
@@ -106,12 +112,6 @@ export const requestRecovery = (input: RecoveryRequestInput) =>
  * Each serial is revoked in Vault here; one that fails stays `failed` and the
  * duro-worker revocation sweeper retries it.
  */
-/** The reviewing admin: the principal id is the audit actor, the username is what the request records. */
-export interface RecoveryReviewer {
-  readonly principalId: string
-  readonly username: string
-}
-
 export const approveRecovery = (requestId: string, reviewer: RecoveryReviewer, revokeOthers: boolean) =>
   Effect.gen(function* () {
     const repo = yield* RecoveryRepo

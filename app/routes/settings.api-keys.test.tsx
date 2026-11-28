@@ -52,9 +52,9 @@ describe("/settings/api-keys loader", () => {
       Effect.runPromise(
         effect.pipe(Effect.provide(captureLogger), Effect.provide(layerWith(() => Effect.succeed([{ id: "k1" }])))),
       )) as never)
-    const data = expectData<{ apiKeys: unknown[]; loadFailed: boolean }>(await callLoader(loader))
-    expect(data.apiKeys).toEqual([{ id: "k1" }])
-    expect(data.loadFailed).toBe(false)
+    const apiKeysPage = expectData<{ apiKeys: unknown[]; loadFailed: boolean }>(await callLoader(loader))
+    expect(apiKeysPage.apiKeys).toEqual([{ id: "k1" }])
+    expect(apiKeysPage.loadFailed).toBe(false)
   })
 
   it("flags a repository failure and logs the cause instead of returning an empty list", async () => {
@@ -65,8 +65,8 @@ describe("/settings/api-keys loader", () => {
           Effect.provide(layerWith(() => Effect.fail(new ApiKeyRepoError({ message: "db down" })))),
         ),
       )) as never)
-    const data = expectData<{ apiKeys: unknown[]; loadFailed: boolean }>(await callLoader(loader))
-    expect(data).toEqual({ apiKeys: [], loadFailed: true })
+    const apiKeysPage = expectData<{ apiKeys: unknown[]; loadFailed: boolean }>(await callLoader(loader))
+    expect(apiKeysPage).toEqual({ apiKeys: [], loadFailed: true })
     expect(errorLogs).toHaveLength(1)
   })
 })

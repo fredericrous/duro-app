@@ -259,3 +259,38 @@ describe("revocationSweepLoop without Vault configuration", () => {
     expect(await run(Ref.get(enabled))).toBe(false)
   })
 })
+
+describe("worker loops when the layer build ends with a defect", () => {
+  const brokenHttpClient = Layer.die(new Error("http client exploded"))
+
+  it("switches the sweeper off and logs the cause", async () => {
+    const messages: string[] = []
+    const capture = Logger.replace(
+      Logger.defaultLogger,
+      Logger.make(({ message }) => void messages.push(String(message))),
+    )
+    const enabled = await run(Ref.make(true))
+
+    await run(revocationSweepLoop(brokenHttpClient, enabled).pipe(Effect.provide(capture)))
+
+    expect(await run(Ref.get(enabled))).toBe(false)
+    expect(messages.join("\n")).toContain("worker: revocation sweeper disabled")
+  })
+
+  it("switches the CRL publisher off and logs the cause", async () => {
+    const messages: string[] = []
+    const capture = Logger.replace(
+      Logger.defaultLogger,
+      Logger.make(({ message }) => void messages.push(String(message))),
+    )
+    const state = await run(Ref.make(initialCrlPublisherState))
+    const enabled = await run(Ref.make(true))
+
+    await run(
+      crlPublisherWorkerLoop(brokenHttpClient, state, enabled).pipe(Effect.provide(CrlDbLive), Effect.provide(capture)),
+    )
+
+    expect(await run(Ref.get(enabled))).toBe(false)
+    expect(messages.join("\n")).toContain("worker: CRL publisher disabled")
+  })
+})

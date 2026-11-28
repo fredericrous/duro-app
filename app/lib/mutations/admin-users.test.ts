@@ -799,9 +799,9 @@ describe("handleAdminUsersMutation: the audit actor is the principal id", () => 
       { intent: "revokeAllCertsBatch", usernames: ["bob"] },
     ]
     for (const mutation of mutations) {
-      const result = await handle(mutation, "unknown-sub")
-      expect(result).toBeInstanceOf(Response)
-      expect((result as Response).status).toBe(403)
+      const refusal = await handle(mutation, "unknown-sub")
+      expect(refusal).toBeInstanceOf(Response)
+      expect((refusal as Response).status).toBe(403)
     }
     const cert = await testRunEffect(
       Effect.gen(function* () {

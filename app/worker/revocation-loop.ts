@@ -1,4 +1,4 @@
-import { Effect, Layer, Ref, Schedule } from "effect"
+import { Cause, Effect, Layer, Ref, Schedule } from "effect"
 import type * as HttpClient from "@effect/platform/HttpClient"
 import { VaultCertManagerLive, VaultPkiLive } from "~/lib/services/VaultPki.server"
 import { VaultCrlLive } from "~/lib/services/VaultCrl.server"
@@ -6,6 +6,12 @@ import { type CrlPublisherState, crlPublisherLoop } from "~/lib/services/CrlPubl
 import { sweepRevocations } from "~/lib/workflows/revocation-sweep.server"
 
 const REVOCATION_SWEEP_EVERY = "10 minutes"
+
+/** A configuration failure is a warning; a defect (a bug) is an error with the full cause. */
+const disabledByCause = (cause: Cause.Cause<unknown>, message: string) =>
+  Cause.isDie(cause)
+    ? Effect.logError(message).pipe(Effect.annotateLogs({ cause: Cause.pretty(cause) }))
+    : Effect.logWarning(message).pipe(Effect.annotateLogs({ error: String(cause) }))
 
 /**
  * The sweeper's production CertManager: the Vault-backed manager over the
@@ -31,14 +37,12 @@ export const revocationSweepLoop = (httpClient: Layer.Layer<HttpClient.HttpClien
     Effect.repeat(Schedule.spaced(REVOCATION_SWEEP_EVERY)),
     Effect.asVoid,
     Effect.provide(makeRevocationSweeperLayer(httpClient)),
-    Effect.catchAll((layerError) =>
-      Ref.set(enabled, false).pipe(
-        Effect.zipRight(
-          Effect.logWarning("worker: revocation sweeper disabled: Vault layer unavailable").pipe(
-            Effect.annotateLogs({ error: String(layerError) }),
+    Effect.catchAllCause((cause) =>
+      Cause.isInterruptedOnly(cause)
+        ? Effect.failCause(cause)
+        : Ref.set(enabled, false).pipe(
+            Effect.zipRight(disabledByCause(cause, "worker: revocation sweeper disabled: Vault layer unavailable")),
           ),
-        ),
-      ),
     ),
   )
 
@@ -65,13 +69,11 @@ export const crlPublisherWorkerLoop = (
 ) =>
   crlPublisherLoop(state).pipe(
     Effect.provide(makeCrlPublisherVaultLayer(httpClient)),
-    Effect.catchAll((layerError) =>
-      Ref.set(enabled, false).pipe(
-        Effect.zipRight(
-          Effect.logWarning("worker: CRL publisher disabled: Vault layer unavailable").pipe(
-            Effect.annotateLogs({ error: String(layerError) }),
+    Effect.catchAllCause((cause) =>
+      Cause.isInterruptedOnly(cause)
+        ? Effect.failCause(cause)
+        : Ref.set(enabled, false).pipe(
+            Effect.zipRight(disabledByCause(cause, "worker: CRL publisher disabled: Vault layer unavailable")),
           ),
-        ),
-      ),
     ),
   )

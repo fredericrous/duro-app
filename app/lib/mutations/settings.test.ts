@@ -235,15 +235,15 @@ describe("handleSettingsMutation", () => {
       }),
     )
     for (const unidentified of [auth, { ...auth, sub: null }]) {
-      const result = await testRunEffect(
+      const refusal = await testRunEffect(
         handleSettingsMutation({
           intent: "revokeCert",
           serialNumber: "SN-NO-PRINCIPAL",
           auth: unidentified,
         }) as unknown as Effect.Effect<unknown, unknown, never>,
       )
-      expect(result).toBeInstanceOf(Response)
-      expect((result as Response).status).toBe(403)
+      expect(refusal).toBeInstanceOf(Response)
+      expect((refusal as Response).status).toBe(403)
     }
     const cert = await testRunEffect(
       Effect.gen(function* () {
@@ -269,7 +269,7 @@ describe("handleSettingsMutation", () => {
         })
       }),
     )
-    const result = await testRunEffect(
+    const settingsOutcome = await testRunEffect(
       (
         handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-SELF", auth }) as unknown as Effect.Effect<
           unknown,
@@ -278,7 +278,7 @@ describe("handleSettingsMutation", () => {
         >
       ).pipe(Effect.provide(AuditServiceLive)),
     )
-    expect(result).toEqual({ certRevoked: true })
+    expect(settingsOutcome).toEqual({ certRevoked: true })
     expect(principal.id).not.toBe(auth.sub)
     expect(principal.id).not.toBe(auth.user)
     const rows = await testRunEffect(

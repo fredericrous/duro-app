@@ -1,4 +1,4 @@
-import { Effect, Either, Schema } from "effect"
+import { Data, Effect, Either, type Context, Schema } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import { decodeForm, FormNonEmptyText, FormOptionalText, normalizeDateInput } from "~/lib/form.server"
 import { ApplicationRepo } from "~/lib/governance/ApplicationRepo.server"
@@ -140,6 +140,12 @@ export type AdminApplicationResult =
   | { success: true; message: string; total?: number; created?: number; updated?: number; disabled?: number }
   | { error: string; detail?: string }
 
+export class ApplicationNotFound extends Data.TaggedError("ApplicationNotFound")<{
+  readonly applicationId: string
+}> {}
+
+type ApplicationUpdate = Parameters<Context.Tag.Service<typeof ApplicationRepo>["update"]>[1]
+
 /**
  * Handle an application-admin mutation. Infrastructure failures on the simple
  * CRUD intents propagate (the route orDies them to its error boundary, as
@@ -198,17 +204,18 @@ export function handleAdminApplicationMutation(appId: string, actor: Principal, 
         const sql = yield* SqlClient.SqlClient
         const repo = yield* ApplicationRepo
         const audit = yield* AuditService
-        const fields: Record<string, unknown> = {}
+        const fields: ApplicationUpdate = {}
         if (mutation.accessMode) fields.accessMode = mutation.accessMode
         fields.enabled = mutation.enabled === "true"
         if (mutation.ownerId !== undefined) fields.ownerId = mutation.ownerId
         yield* sql.withTransaction(
           Effect.gen(function* () {
             const before = yield* repo.findById(appId)
+            if (before === null) return yield* new ApplicationNotFound({ applicationId: appId })
             yield* repo.update(appId, fields)
             const beforeValues: Record<string, unknown> = {}
             const afterValues: Record<string, unknown> = {}
-            const beforeRow: Record<string, unknown> = before ?? {}
+            const beforeRow: Record<string, unknown> = { ...before }
             for (const [field, value] of Object.entries(fields)) {
               if (beforeRow[field] !== value) {
                 beforeValues[field] = beforeRow[field]

@@ -615,12 +615,12 @@ export function DevicesSection({
       }
     >
       <Stack gap="md">
+        {certificatesFailed && <Alert variant="error">{t("devices.list.loadFailed")}</Alert>}
+        {pendingClaimFailed && <Alert variant="error">{t("devices.pending.checkFailed")}</Alert>}
+
         <Text as="p" color="muted">
           {t("devices.description")}
         </Text>
-
-        {certificatesFailed && <Alert variant="error">{t("devices.list.loadFailed")}</Alert>}
-        {pendingClaimFailed && <Alert variant="error">{t("devices.pending.checkFailed")}</Alert>}
 
         {/* This device is still presenting a certificate duro revoked: say so,
             and offer the way to a new one right here (on a phone the header

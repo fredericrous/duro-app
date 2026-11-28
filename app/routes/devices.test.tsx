@@ -87,16 +87,16 @@ describe("/devices loader: repository failures", () => {
   it("flags a failed certificate listing and logs it", async () => {
     vi.mocked(findPendingClaim).mockReturnValue(Effect.succeed(null) as never)
     runReal(failure)
-    const data = expectData<Record<string, unknown>>(await callLoader(loader))
-    expect(data).toMatchObject({ certificates: [], certificatesFailed: true, pendingClaimFailed: false })
+    const devicesPage = expectData<Record<string, unknown>>(await callLoader(loader))
+    expect(devicesPage).toMatchObject({ certificates: [], certificatesFailed: true, pendingClaimFailed: false })
     expect(errorLogs).toHaveLength(1)
   })
 
   it("flags a failed pending-claim check and logs it", async () => {
     vi.mocked(findPendingClaim).mockReturnValue(Effect.fail(new Error("vault down")) as never)
     runReal(() => Effect.succeed([]))
-    const data = expectData<Record<string, unknown>>(await callLoader(loader))
-    expect(data).toMatchObject({ pendingClaim: null, certificatesFailed: false, pendingClaimFailed: true })
+    const devicesPage = expectData<Record<string, unknown>>(await callLoader(loader))
+    expect(devicesPage).toMatchObject({ pendingClaim: null, certificatesFailed: false, pendingClaimFailed: true })
     expect(errorLogs).toHaveLength(1)
   })
 })

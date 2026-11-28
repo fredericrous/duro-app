@@ -22,7 +22,8 @@ import { formatWorkerMetrics } from "~/worker/metrics"
 import {
   ProvisioningService,
   ProvisioningServiceLive,
-  TERMINAL_ATTEMPTS,
+  exhaustedJobCount,
+  staleFailedJobs,
 } from "~/lib/governance/ProvisioningService.server"
 import { expireGrants } from "~/lib/workflows/grant-activation.server"
 import { PluginHostLive } from "~/lib/plugins/PluginHost.server"
@@ -95,20 +96,13 @@ const pollOnce = Effect.gen(function* () {
   )
 
   // 2. Retry failed jobs older than 5 minutes
-  const staleJobs = yield* sql<{ id: string }>`
-    SELECT id FROM provisioning_jobs
-    WHERE status = 'failed'
-      AND created_at < NOW() - INTERVAL '300 seconds'
-      AND attempts < ${TERMINAL_ATTEMPTS}
-    ORDER BY created_at ASC
-    LIMIT 3
-  `.pipe(
+  const staleJobs = yield* staleFailedJobs(3).pipe(
     // Best-effort like every step here, but never SILENTLY so — a broken
     // retry path must be distinguishable from a quiet one in the logs.
     Effect.tapErrorCause((cause) =>
       Effect.logError("worker: stale-failed query failed").pipe(Effect.annotateLogs({ cause: String(cause) })),
     ),
-    Effect.catchAll(() => Effect.succeed([] as Array<{ id: string }>)),
+    Effect.catchAll(() => Effect.succeed([] as ReadonlyArray<{ id: string }>)),
   )
 
   for (const job of staleJobs) {
@@ -197,17 +191,13 @@ const startHealthServer = (
     const runProbe = <A>(eff: Effect.Effect<A, unknown, SqlClient.SqlClient | CrlDb>) =>
       Effect.runPromise(Effect.provide(eff, runtime))
     const metrics = Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient
       const crl = yield* crlMetricsSnapshot(crlState)
-      const exhausted = yield* sql<{ exhausted: string | number }>`
-        SELECT count(*) AS exhausted FROM provisioning_jobs
-        WHERE status = 'failed' AND attempts >= ${TERMINAL_ATTEMPTS}
-      `
+      const exhausted = yield* exhaustedJobCount()
       return formatWorkerMetrics({
         crl,
         revocationSweepEnabled: yield* Ref.get(revocationSweepEnabled),
         crlPublisherEnabled: yield* Ref.get(crlPublisherEnabled),
-        provisioningJobsExhausted: Number(exhausted[0]?.exhausted ?? 0),
+        provisioningJobsExhausted: exhausted,
       })
     }).pipe(Effect.timeout("3 seconds"))
     return yield* Effect.acquireRelease(

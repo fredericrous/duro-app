@@ -95,8 +95,8 @@ describe("approveRecovery / denyRecovery", () => {
 
   it("approve issues a cert and marks the request approved (without revoking)", async () => {
     const req = await seedRequest()
-    const result = await run(approveRecovery(req.id, reviewer, false))
-    expect(result).toMatchObject({ email: "bob@example.com", revokedCount: 0 })
+    const approval = await run(approveRecovery(req.id, reviewer, false))
+    expect(approval).toMatchObject({ email: "bob@example.com", revokedCount: 0 })
 
     const after = await findById(req.id)
     expect(after?.status).toBe("approved")
@@ -123,8 +123,8 @@ describe("approveRecovery / denyRecovery", () => {
     )
 
     const req = await seedRequest()
-    const result = await run(approveRecovery(req.id, reviewer, true))
-    expect(result.revokedCount).toBe(1) // the lost cert (the fresh one is issued after)
+    const approval = await run(approveRecovery(req.id, reviewer, true))
+    expect(approval.revokedCount).toBe(1) // the lost cert (the fresh one is issued after)
   })
 
   it("approve with revokeOthers revokes each serial in Vault and completes both rows", async () => {

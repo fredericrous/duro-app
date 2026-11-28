@@ -81,8 +81,8 @@ describe("migration 0039 fail_removed_plugin_jobs", () => {
   it("enqueues no job for the disabled connector on grant activation", async () => {
     const jobIds = await runtime.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.onGrantActivated("g-gitea")
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.onGrantActivated("g-gitea")
       }) as Effect.Effect<string[], never, ProvisioningService>,
     )
     expect(jobIds).toEqual([])

@@ -38,7 +38,7 @@ const tallyOutcomes = (outcomes: ReadonlyArray<RevokeOutcome>) => {
   return { count, failed: outcomes.length - count }
 }
 
-const forbidden = () => new Response("Forbidden", { status: 403 }) as AdminUsersResult
+const forbidden = () => new Response("Forbidden", { status: 403 })
 
 /**
  * `actorSub` is the admin's OIDC subject. Audit events record the principal
