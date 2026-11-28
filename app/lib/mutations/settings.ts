@@ -1,6 +1,6 @@
 import { Clock, Effect } from "effect"
 import { errorMessage } from "~/lib/error-message"
-import { PreferencesRepo } from "~/lib/services/PreferencesRepo.server"
+import { PreferencesRepo, type PreferencesError } from "~/lib/services/PreferencesRepo.server"
 import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
 import { CertRevealRepo } from "~/lib/services/CertRevealRepo.server"
 import { EmailService } from "~/lib/services/EmailService.server"
@@ -8,6 +8,7 @@ import { hashToken } from "~/lib/crypto.server"
 import { config } from "~/lib/config.server"
 import { isLinkTargetMode, type LinkTargetMode } from "~/lib/link-target"
 import { resendCert } from "~/lib/workflows/invite.server"
+import { requirePrincipal } from "~/lib/governance/current-principal.server"
 import { revokeSerialForUser } from "~/lib/workflows/cert-revocation.server"
 import { reissueClaimLink } from "~/lib/workflows/cert-reveal.server"
 import { deviceBudget } from "~/lib/workflows/device-budget.server"
@@ -15,6 +16,9 @@ import { supportedLngs } from "~/lib/i18n"
 import { localeCookieHeader } from "~/lib/i18n.server"
 import { isThemePreference, themeCookieHeader } from "~/lib/theme.server"
 import { AUTO, TIMEZONE_OPTIONS, TIME_FORMAT_OPTIONS, selectToPref } from "~/lib/datetime"
+import type { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
+import type { AuditService } from "~/lib/governance/AuditService.server"
+import type { CertManager } from "~/lib/services/CertManager.server"
 import type { AuthInfo } from "~/lib/auth.server"
 
 // ---------------------------------------------------------------------------
@@ -43,6 +47,7 @@ export type SettingsResult =
   | { displayPrefsSaved: true }
   | { linkTargetSaved: true }
   | { error: string }
+  | Response
 
 // ---------------------------------------------------------------------------
 // Handlers
@@ -220,6 +225,14 @@ function handleShowClaimLink(auth: AuthInfo, delivery: "email" | "link") {
 
 function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
   return Effect.gen(function* () {
+    // audit_events.actor_id references principals.id: resolve the acting
+    // principal before anything is marked or sent to Vault.
+    const principal = auth.sub
+      ? yield* requirePrincipal(auth.sub).pipe(Effect.catchTag("PrincipalNotFound", () => Effect.succeed(null)))
+      : null
+    if (!principal) {
+      return new Response("Forbidden", { status: 403 }) as SettingsResult
+    }
     const certRepo = yield* CertificateRepo
     const affected = yield* certRepo.markRevokePending(serialNumber, auth.user!)
     if (affected === 0) {
@@ -227,7 +240,7 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
     }
     const outcome = yield* revokeSerialForUser(serialNumber, {
       auditUsername: auth.user!,
-      actorId: auth.user!,
+      actorId: principal.id,
       path: "self",
     })
     if (outcome._tag === "RevokeFailed") {
@@ -320,7 +333,18 @@ function handleSaveLocale(locale: string, auth: AuthInfo) {
 // Dispatcher
 // ---------------------------------------------------------------------------
 
-export function handleSettingsMutation(mutation: SettingsMutation) {
+type SettingsServices =
+  | CertManager
+  | EmailService
+  | PreferencesRepo
+  | CertificateRepo
+  | CertRevealRepo
+  | AuditService
+  | PrincipalRepo
+
+export function handleSettingsMutation(
+  mutation: SettingsMutation,
+): Effect.Effect<any, PreferencesError, SettingsServices> {
   switch (mutation.intent) {
     case "issueCert":
       return handleIssueCert(mutation.auth, mutation.delivery)

@@ -6,6 +6,17 @@ import { emailOnlyWhileRevoked, parseSettingsMutation, handleSettingsMutation } 
 import { CertificateRepo, type UserCertificate } from "~/lib/services/CertificateRepo.server"
 import type { AuthInfo } from "~/lib/auth.server"
 import { truncateAll, testRunEffect } from "~/test/test-runtime"
+import { AuditServiceLive } from "~/lib/governance/AuditService.server"
+import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
+
+// The principal row behind `auth.sub`: its UUID is the audit actor.
+const seedPrincipal = () =>
+  testRunEffect(
+    Effect.gen(function* () {
+      const principals = yield* PrincipalRepo
+      return yield* principals.ensureUser(auth.sub!, "Test Display", "test@example.com")
+    }),
+  )
 
 const auth: AuthInfo = { sub: "testuser-sub", user: "testuser", email: "test@example.com", groups: ["users"] }
 
@@ -180,7 +191,11 @@ describe("parseSettingsMutation", () => {
 describe("handleSettingsMutation", () => {
   it("saveLocale persists the new locale to preferences and returns a redirect marker", async () => {
     const result = await testRunEffect(
-      handleSettingsMutation({ intent: "saveLocale", locale: "fr", auth }) as Effect.Effect<unknown, unknown, never>,
+      handleSettingsMutation({ intent: "saveLocale", locale: "fr", auth }) as unknown as Effect.Effect<
+        unknown,
+        unknown,
+        never
+      >,
     )
     expect(result).toMatchObject({ _redirect: "/settings" })
 
@@ -197,18 +212,93 @@ describe("handleSettingsMutation", () => {
 
   it("saveLocale rejects an unsupported language", async () => {
     const result = await testRunEffect(
-      handleSettingsMutation({ intent: "saveLocale", locale: "xx", auth }) as Effect.Effect<unknown, unknown, never>,
-    )
-    expect(result).toEqual({ error: "Invalid language" })
-  })
-
-  it("revokeCert returns 'Certificate not found' when the serial doesn't match a row", async () => {
-    const result = await testRunEffect(
-      handleSettingsMutation({ intent: "revokeCert", serialNumber: "no-such-serial", auth }) as Effect.Effect<
+      handleSettingsMutation({ intent: "saveLocale", locale: "xx", auth }) as unknown as Effect.Effect<
         unknown,
         unknown,
         never
       >,
+    )
+    expect(result).toEqual({ error: "Invalid language" })
+  })
+
+  it("revokeCert answers 403 and changes nothing when the sub has no principal", async () => {
+    await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store({
+          username: auth.user!,
+          email: auth.email!,
+          serialNumber: "SN-NO-PRINCIPAL",
+          issuedAt: new Date(),
+          expiresAt: new Date(Date.now() + 86_400_000),
+        })
+      }),
+    )
+    for (const unidentified of [auth, { ...auth, sub: null }]) {
+      const result = await testRunEffect(
+        handleSettingsMutation({
+          intent: "revokeCert",
+          serialNumber: "SN-NO-PRINCIPAL",
+          auth: unidentified,
+        }) as unknown as Effect.Effect<unknown, unknown, never>,
+      )
+      expect(result).toBeInstanceOf(Response)
+      expect((result as Response).status).toBe(403)
+    }
+    const cert = await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        return yield* repo.findBySerial("SN-NO-PRINCIPAL")
+      }) as Effect.Effect<UserCertificate | null, never, never>,
+    )
+    expect(cert?.revokeState).not.toBe("pending")
+    expect(cert?.revokedAt).toBeNull()
+  })
+
+  it("revokeCert records the principal UUID, not the username or sub, as the audit actor", async () => {
+    const principal = await seedPrincipal()
+    await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store({
+          username: auth.user!,
+          email: auth.email!,
+          serialNumber: "SN-SELF",
+          issuedAt: new Date(),
+          expiresAt: new Date(Date.now() + 86_400_000),
+        })
+      }),
+    )
+    const result = await testRunEffect(
+      (
+        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-SELF", auth }) as unknown as Effect.Effect<
+          unknown,
+          unknown,
+          never
+        >
+      ).pipe(Effect.provide(AuditServiceLive)),
+    )
+    expect(result).toEqual({ certRevoked: true })
+    expect(principal.id).not.toBe(auth.sub)
+    expect(principal.id).not.toBe(auth.user)
+    const rows = await testRunEffect(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        return yield* sql<{ eventType: string; actorId: string | null }>`
+          SELECT event_type, actor_id FROM audit_events WHERE event_type = 'cert.revoked'`
+      }) as Effect.Effect<Array<{ eventType: string; actorId: string | null }>, never, never>,
+    )
+    expect(rows).toEqual([{ eventType: "cert.revoked", actorId: principal.id }])
+  })
+
+  it("revokeCert returns 'Certificate not found' when the serial doesn't match a row", async () => {
+    await seedPrincipal()
+    const result = await testRunEffect(
+      handleSettingsMutation({
+        intent: "revokeCert",
+        serialNumber: "no-such-serial",
+        auth,
+      }) as unknown as Effect.Effect<unknown, unknown, never>,
     )
     // The handler swallows the error into a `certError` shape.
     expect(result).toMatchObject({ certError: "Certificate not found" })
@@ -267,7 +357,11 @@ describe("handleSettingsMutation — renewCert", () => {
 
   const renew = (serialNumber: string) =>
     testRunEffect(
-      handleSettingsMutation({ intent: "renewCert", serialNumber, auth }) as Effect.Effect<unknown, unknown, never>,
+      handleSettingsMutation({ intent: "renewCert", serialNumber, auth }) as unknown as Effect.Effect<
+        unknown,
+        unknown,
+        never
+      >,
     )
 
   const certsFor = (username: string) =>
@@ -297,7 +391,7 @@ describe("handleSettingsMutation — renewCert", () => {
     }
     expect(
       await testRunEffect(
-        handleSettingsMutation({ intent: "issueCert", delivery: "link", auth }) as Effect.Effect<
+        handleSettingsMutation({ intent: "issueCert", delivery: "link", auth }) as unknown as Effect.Effect<
           unknown,
           unknown,
           never
@@ -308,7 +402,7 @@ describe("handleSettingsMutation — renewCert", () => {
 
   describe("a device presenting its revoked certificate: links by email only", () => {
     const run = (m: Parameters<typeof handleSettingsMutation>[0]) =>
-      testRunEffect(handleSettingsMutation(m) as Effect.Effect<unknown, unknown, never>)
+      testRunEffect(handleSettingsMutation(m) as unknown as Effect.Effect<unknown, unknown, never>)
 
     it("turns link delivery into email for issuing and for showing the link again", () => {
       expect(emailOnlyWhileRevoked({ intent: "issueCert", delivery: "link", auth })).toEqual({
@@ -380,7 +474,11 @@ describe("handleSettingsMutation — renewCert", () => {
 
   it("issueCert with link delivery returns the claim link instead of emailing", async () => {
     const result = await testRunEffect(
-      handleSettingsMutation({ intent: "issueCert", delivery: "link", auth }) as Effect.Effect<unknown, unknown, never>,
+      handleSettingsMutation({ intent: "issueCert", delivery: "link", auth }) as unknown as Effect.Effect<
+        unknown,
+        unknown,
+        never
+      >,
     )
     expect(result).toMatchObject({ certLinkReady: true })
     const r = result as { revealToken: string; expiresAt: string; claimUrl: string }
@@ -394,7 +492,7 @@ describe("handleSettingsMutation — renewCert", () => {
   describe("the rolling new-device budget", () => {
     const issue = () =>
       testRunEffect(
-        handleSettingsMutation({ intent: "issueCert", delivery: "link", auth }) as Effect.Effect<
+        handleSettingsMutation({ intent: "issueCert", delivery: "link", auth }) as unknown as Effect.Effect<
           unknown,
           unknown,
           never
@@ -416,12 +514,13 @@ describe("handleSettingsMutation — renewCert", () => {
       expect(await issue()).toMatchObject({ rateLimited: true })
 
       const [first] = await certsFor(auth.user!)
+      await seedPrincipal()
       await testRunEffect(
-        handleSettingsMutation({ intent: "revokeCert", serialNumber: first.serialNumber, auth }) as Effect.Effect<
-          unknown,
-          unknown,
-          never
-        >,
+        handleSettingsMutation({
+          intent: "revokeCert",
+          serialNumber: first.serialNumber,
+          auth,
+        }) as unknown as Effect.Effect<unknown, unknown, never>,
       )
 
       // No refund bookkeeping — the revoked cert simply stops occupying a slot.

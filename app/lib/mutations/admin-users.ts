@@ -3,6 +3,7 @@ import { errorMessage } from "~/lib/error-message"
 import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
 import { InviteRepo } from "~/lib/services/InviteRepo.server"
 import { revokeUser, resendCert } from "~/lib/workflows/invite.server"
+import { requirePrincipal } from "~/lib/governance/current-principal.server"
 import { revokeSerialForUser, type RevokeOutcome } from "~/lib/workflows/cert-revocation.server"
 
 // ---------------------------------------------------------------------------
@@ -23,6 +24,7 @@ export type AdminUsersResult =
   | { error: string }
   | { certRevoked: true; serialNumber: string }
   | { certsRevoked: true; count: number; failed: number }
+  | Response
 
 // ---------------------------------------------------------------------------
 // Dispatcher
@@ -36,11 +38,23 @@ const tallyOutcomes = (outcomes: ReadonlyArray<RevokeOutcome>) => {
   return { count, failed: outcomes.length - count }
 }
 
-export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorId: string) {
+const forbidden = () => new Response("Forbidden", { status: 403 }) as AdminUsersResult
+
+/**
+ * `actorSub` is the admin's OIDC subject. Audit events record the principal
+ * id (audit_events.actor_id references principals.id), so the revoking intents
+ * resolve it before changing anything and answer 403 when there is none.
+ */
+export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub: string) {
   return Effect.gen(function* () {
+    const resolveActorId = () =>
+      requirePrincipal(actorSub).pipe(
+        Effect.map((principal) => principal.id),
+        Effect.catchTag("PrincipalNotFound", () => Effect.succeed(null)),
+      )
     switch (mutation.intent) {
       case "revokeUser": {
-        yield* revokeUser(mutation.username, mutation.email, actorId, mutation.reason)
+        yield* revokeUser(mutation.username, mutation.email, actorSub, mutation.reason)
         return { success: true as const, message: `User ${mutation.username} revoked` }
       }
 
@@ -50,6 +64,8 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorId: 
       }
 
       case "revokeCert": {
+        const actorId = yield* resolveActorId()
+        if (actorId === null) return forbidden()
         const certRepo = yield* CertificateRepo
         const existing = yield* certRepo.findBySerial(mutation.serialNumber)
         const affected = yield* certRepo.markRevokePending(mutation.serialNumber)
@@ -64,6 +80,8 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorId: 
       }
 
       case "revokeAllCerts": {
+        const actorId = yield* resolveActorId()
+        if (actorId === null) return forbidden()
         const certRepo = yield* CertificateRepo
         const serials = yield* certRepo.revokeAllForUser(mutation.username)
         const outcomes = yield* Effect.forEach(
@@ -88,6 +106,8 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorId: 
       }
 
       case "revokeCertsBatch": {
+        const actorId = yield* resolveActorId()
+        if (actorId === null) return forbidden()
         const certRepo = yield* CertificateRepo
         const attempted = yield* Effect.forEach(
           mutation.serialNumbers,
@@ -111,6 +131,8 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorId: 
       }
 
       case "revokeAllCertsBatch": {
+        const actorId = yield* resolveActorId()
+        if (actorId === null) return forbidden()
         const certRepo = yield* CertificateRepo
         const tallies = yield* Effect.forEach(mutation.usernames, (username) =>
           Effect.gen(function* () {

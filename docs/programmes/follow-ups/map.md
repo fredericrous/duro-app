@@ -50,6 +50,9 @@ or closed as not worth doing. Reached when no ticket here is open.
   vite's `optimized dependencies changed. reloading` line in Launch,
   Doctor and Drive, reading the log once the server group is quiet,
   since the line comes about 1 s after ready.
+- [t18](t18-audit-actor-on-sub.md): every audit `actorId` is the resolved
+  principal UUID (`audit_events.actor_id` references `principals.id`), not
+  the OIDC `sub` or the display name; a missing identity answers 403.
 - [t13](t13-rail-collapses-with-cert-panel.md): the admin rail giving way
   to the Menu button while the 480 px cert panel is open, below a
   viewport of about 1296 px, is intended: a 360 px panel keeps the rail

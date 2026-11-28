@@ -4,7 +4,6 @@ import { isReversible, PLUGIN_CAPABILITIES } from "./contracts"
 import { STARTER_ROLE_SLUGS, STARTER_ENTITLEMENT_SLUGS } from "~/lib/governance/defaultRbac"
 import { ManifestInvalid, PluginNotFound } from "./errors"
 import { lldapGroupMembershipPlugin } from "./builtins/lldap-group-membership"
-import { giteaTeamsPlugin } from "./builtins/gitea-teams"
 import { forgejoTeamsPlugin } from "./builtins/forgejo-teams"
 import { immichAdminBitPlugin } from "./builtins/immich-admin-bit"
 import { plexLibrariesPlugin } from "./builtins/plex-libraries"
@@ -133,7 +132,6 @@ function validateTemplates(plugin: Plugin): void {
 export const PluginRegistryLive = Layer.sync(PluginRegistry, () => {
   const plugins: ReadonlyArray<Plugin> = [
     lldapGroupMembershipPlugin,
-    giteaTeamsPlugin,
     immichAdminBitPlugin,
     plexLibrariesPlugin,
     forgejoTeamsPlugin,

@@ -106,7 +106,13 @@ export const requestRecovery = (input: RecoveryRequestInput) =>
  * Each serial is revoked in Vault here; one that fails stays `failed` and the
  * duro-worker revocation sweeper retries it.
  */
-export const approveRecovery = (requestId: string, adminUser: string, revokeOthers: boolean) =>
+/** The reviewing admin: the principal id is the audit actor, the username is what the request records. */
+export interface RecoveryReviewer {
+  readonly principalId: string
+  readonly username: string
+}
+
+export const approveRecovery = (requestId: string, reviewer: RecoveryReviewer, revokeOthers: boolean) =>
   Effect.gen(function* () {
     const repo = yield* RecoveryRepo
     const req = yield* repo.findById(requestId).pipe(Effect.mapError(() => new RecoveryError({ code: "db" })))
@@ -120,7 +126,7 @@ export const approveRecovery = (requestId: string, adminUser: string, revokeOthe
     // with no cert issued and no second reveal email. renewal_id is attached
     // after issuance (below).
     const claimed = yield* repo
-      .markReviewed(requestId, "approved", adminUser)
+      .markReviewed(requestId, "approved", reviewer.username)
       .pipe(Effect.mapError(() => new RecoveryError({ code: "db" })))
     if (claimed === 0) return yield* new RecoveryError({ code: "not_found" })
 
@@ -141,7 +147,11 @@ export const approveRecovery = (requestId: string, adminUser: string, revokeOthe
         yield* Effect.forEach(
           revoked,
           (serial) =>
-            revokeSerialForUser(serial, { auditUsername: req.username, actorId: adminUser, path: "recovery" }),
+            revokeSerialForUser(serial, {
+              auditUsername: req.username,
+              actorId: reviewer.principalId,
+              path: "recovery",
+            }),
           { concurrency: 4 },
         )
         revokedCount = revoked.length
@@ -174,7 +184,7 @@ export const approveRecovery = (requestId: string, adminUser: string, revokeOthe
     yield* audit
       .emit({
         eventType: "recovery.approved",
-        actorId: adminUser,
+        actorId: reviewer.principalId,
         targetType: "user",
         targetId: req.username,
         metadata: { email: req.email, requestId, revokedOthers: revokeOthers, revokedCount },
@@ -185,16 +195,21 @@ export const approveRecovery = (requestId: string, adminUser: string, revokeOthe
   }).pipe(Effect.withSpan("approveRecovery", { attributes: { requestId } }))
 
 /** Deny a pending request + audit. */
-export const denyRecovery = (requestId: string, adminUser: string) =>
+export const denyRecovery = (requestId: string, reviewer: RecoveryReviewer) =>
   Effect.gen(function* () {
     const repo = yield* RecoveryRepo
     const affected = yield* repo
-      .markReviewed(requestId, "denied", adminUser)
+      .markReviewed(requestId, "denied", reviewer.username)
       .pipe(Effect.mapError(() => new RecoveryError({ code: "db" })))
     if (affected === 0) return yield* new RecoveryError({ code: "not_found" })
 
     const audit = yield* AuditService
     yield* audit
-      .emit({ eventType: "recovery.denied", actorId: adminUser, targetType: "recovery_request", targetId: requestId })
+      .emit({
+        eventType: "recovery.denied",
+        actorId: reviewer.principalId,
+        targetType: "recovery_request",
+        targetId: requestId,
+      })
       .pipe(Effect.catchAll((e) => Effect.logWarning("recovery.denied audit emit failed", { error: String(e) })))
   }).pipe(Effect.withSpan("denyRecovery", { attributes: { requestId } }))

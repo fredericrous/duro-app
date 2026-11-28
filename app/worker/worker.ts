@@ -19,7 +19,11 @@ import {
 } from "~/lib/services/CrlPublisher.server"
 import { CrlDbLive } from "~/lib/services/CrlDb.server"
 import { formatCrlMetrics } from "~/worker/metrics"
-import { ProvisioningService, ProvisioningServiceLive } from "~/lib/governance/ProvisioningService.server"
+import {
+  ProvisioningService,
+  ProvisioningServiceLive,
+  TERMINAL_ATTEMPTS,
+} from "~/lib/governance/ProvisioningService.server"
 import { expireGrants } from "~/lib/workflows/grant-activation.server"
 import { PluginHostLive } from "~/lib/plugins/PluginHost.server"
 import { PluginRegistryLive } from "~/lib/plugins/PluginRegistry.server"
@@ -95,7 +99,7 @@ const pollOnce = Effect.gen(function* () {
     SELECT id FROM provisioning_jobs
     WHERE status = 'failed'
       AND created_at < NOW() - INTERVAL '300 seconds'
-      AND attempts < 5
+      AND attempts < ${TERMINAL_ATTEMPTS}
     ORDER BY created_at ASC
     LIMIT 3
   `.pipe(

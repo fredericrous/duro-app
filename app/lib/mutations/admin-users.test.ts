@@ -9,7 +9,10 @@ import { EmailService } from "~/lib/services/EmailService.server"
 import { PreferencesRepo } from "~/lib/services/PreferencesRepo.server"
 import { CertificateRepo, type UserCertificate } from "~/lib/services/CertificateRepo.server"
 import { CertRevealRepo } from "~/lib/services/CertRevealRepo.server"
-import { AuditService } from "~/lib/governance/AuditService.server"
+import { AuditService, AuditServiceLive } from "~/lib/governance/AuditService.server"
+import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
+import * as SqlClient from "@effect/sql/SqlClient"
+import { testRunEffect, truncateAll } from "~/test/test-runtime"
 
 const mockAudit = Layer.succeed(
   AuditService,
@@ -19,6 +22,11 @@ const mockAudit = Layer.succeed(
     subscribe: () => Effect.succeed(() => {}),
   }),
 )
+
+// The acting admin's OIDC sub "admin" resolves to a principal; any other sub has none.
+const mockPrincipalRepo = Layer.succeed(PrincipalRepo, {
+  findByExternalId: (sub: string) => Effect.succeed(sub === "admin" ? { id: "principal-admin-uuid" } : null),
+} as any)
 
 // --- Minimal mock layers ---
 
@@ -162,6 +170,7 @@ const TestLayer = Layer.mergeAll(
   mockPreferencesRepo,
   mockCertRevealRepo,
   mockAudit,
+  mockPrincipalRepo,
 )
 
 // --- Parser tests ---
@@ -277,6 +286,7 @@ describe("handleAdminUsersMutation", () => {
       mockPreferencesRepo,
       mockCertRevealRepo,
       mockAudit,
+      mockPrincipalRepo,
     )
 
     const mutation: AdminUsersMutation = { intent: "revokeCert", serialNumber: "sn-1" }
@@ -368,6 +378,7 @@ describe("handleAdminUsersMutation", () => {
       mockPreferencesRepo,
       mockCertRevealRepo,
       mockAudit,
+      mockPrincipalRepo,
     )
 
     const mutation: AdminUsersMutation = { intent: "revokeCertsBatch", serialNumbers: ["sn-1", "sn-2"] }
@@ -421,6 +432,7 @@ describe("handleAdminUsersMutation", () => {
       mockPreferencesRepo,
       mockCertRevealRepo,
       mockAudit,
+      mockPrincipalRepo,
     )
 
     const mutation: AdminUsersMutation = { intent: "revokeCertsBatch", serialNumbers: ["sn-1", "sn-2"] }
@@ -474,6 +486,7 @@ describe("handleAdminUsersMutation", () => {
       mockPreferencesRepo,
       mockCertRevealRepo,
       mockAudit,
+      mockPrincipalRepo,
     )
 
     const mutation: AdminUsersMutation = { intent: "revokeAllCertsBatch", usernames: ["alice", "bob"] }
@@ -540,6 +553,7 @@ describe("handleAdminUsersMutation", () => {
       mockPreferencesRepo,
       mockCertRevealRepo,
       mockAudit,
+      mockPrincipalRepo,
     )
 
     const mutationResponse = await Effect.runPromise(
@@ -579,6 +593,7 @@ describe("handleAdminUsersMutation", () => {
       mockPreferencesRepo,
       mockCertRevealRepo,
       mockAudit,
+      mockPrincipalRepo,
     )
 
     const mutationResponse = await Effect.runPromise(
@@ -627,6 +642,7 @@ describe("handleAdminUsersMutation", () => {
       mockPreferencesRepo,
       mockCertRevealRepo,
       mockAudit,
+      mockPrincipalRepo,
     )
 
     const mutationResponse = await Effect.runPromise(
@@ -678,8 +694,9 @@ describe("admin revoke mutations — audit", () => {
       mockPreferencesRepo,
       mockCertRevealRepo,
       capturingAudit,
+      mockPrincipalRepo,
     )
-    await Effect.runPromise(handleAdminUsersMutation(mutation, "root-admin").pipe(Effect.provide(layer)))
+    await Effect.runPromise(handleAdminUsersMutation(mutation, "admin").pipe(Effect.provide(layer)))
     return events.filter((e) => e.eventType === "cert.revoked")
   }
 
@@ -692,24 +709,108 @@ describe("admin revoke mutations — audit", () => {
 
   it("revokeCert writes one cert.revoked naming the admin", async () => {
     const events = await runWithAudit({ intent: "revokeCert", serialNumber: "sn-1" }, seed())
-    expect(events).toEqual([expect.objectContaining({ targetId: "sn-1", actorId: "root-admin" })])
+    expect(events).toEqual([expect.objectContaining({ targetId: "sn-1", actorId: "principal-admin-uuid" })])
   })
 
   it("revokeAllCerts writes one event per serial", async () => {
     const events = await runWithAudit({ intent: "revokeAllCerts", username: "alice" }, seed())
     expect(events.map((e) => e.targetId).sort()).toEqual(["sn-1", "sn-2"])
-    expect(events.every((e) => e.actorId === "root-admin")).toBe(true)
+    expect(events.every((e) => e.actorId === "principal-admin-uuid")).toBe(true)
   })
 
   it("revokeCertsBatch writes one event per serial", async () => {
     const events = await runWithAudit({ intent: "revokeCertsBatch", serialNumbers: ["sn-1", "sn-3"] }, seed())
     expect(events.map((e) => e.targetId).sort()).toEqual(["sn-1", "sn-3"])
-    expect(events.every((e) => e.actorId === "root-admin")).toBe(true)
+    expect(events.every((e) => e.actorId === "principal-admin-uuid")).toBe(true)
   })
 
   it("revokeAllCertsBatch writes one event per serial", async () => {
     const events = await runWithAudit({ intent: "revokeAllCertsBatch", usernames: ["alice", "bob"] }, seed())
     expect(events.map((e) => e.targetId).sort()).toEqual(["sn-1", "sn-2", "sn-3"])
-    expect(events.every((e) => e.actorId === "root-admin")).toBe(true)
+    expect(events.every((e) => e.actorId === "principal-admin-uuid")).toBe(true)
+  })
+})
+
+describe("handleAdminUsersMutation: the audit actor is the principal id", () => {
+  const seedAdmin = () =>
+    testRunEffect(
+      Effect.gen(function* () {
+        const principals = yield* PrincipalRepo
+        return yield* principals.ensureUser("oidc-sub-admin", "Admin Display", "admin@example.com")
+      }),
+    )
+
+  const seedCerts = (serials: string[]) =>
+    testRunEffect(
+      Effect.gen(function* () {
+        const certRepo = yield* CertificateRepo
+        for (const serialNumber of serials) {
+          yield* certRepo.store({
+            username: "bob",
+            email: "bob@example.com",
+            serialNumber,
+            issuedAt: new Date(),
+            expiresAt: new Date(Date.now() + 1_000_000_000),
+          })
+        }
+      }),
+    )
+
+  const handle = (mutation: AdminUsersMutation, sub: string) =>
+    testRunEffect(handleAdminUsersMutation(mutation, sub).pipe(Effect.provide(AuditServiceLive)))
+
+  const revokedActors = () =>
+    testRunEffect(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const rows = yield* sql<{ actorId: string | null }>`
+          SELECT actor_id FROM audit_events WHERE event_type = 'cert.revoked'`
+        return rows.map((r) => r.actorId)
+      }),
+    )
+
+  it("records the principal UUID for revokeCert, revokeAllCerts, revokeCertsBatch and revokeAllCertsBatch", async () => {
+    await truncateAll()
+    const admin = await seedAdmin()
+    expect(admin.id).not.toBe("oidc-sub-admin")
+    await seedCerts(["A-1", "A-2", "A-3", "A-4"])
+
+    await handle({ intent: "revokeCert", serialNumber: "A-1" }, "oidc-sub-admin")
+    expect(await revokedActors()).toEqual([admin.id])
+
+    await handle({ intent: "revokeCertsBatch", serialNumbers: ["A-2"] }, "oidc-sub-admin")
+    expect(await revokedActors()).toEqual([admin.id, admin.id])
+
+    await handle({ intent: "revokeAllCerts", username: "bob" }, "oidc-sub-admin")
+    expect(await revokedActors()).toEqual([admin.id, admin.id, admin.id, admin.id])
+
+    await seedCerts(["C-1"])
+    await handle({ intent: "revokeAllCertsBatch", usernames: ["bob"] }, "oidc-sub-admin")
+    expect(await revokedActors()).toEqual(Array(5).fill(admin.id))
+  })
+
+  it("answers 403 and revokes nothing when the sub has no principal", async () => {
+    await truncateAll()
+    await seedCerts(["N-1"])
+    const mutations: AdminUsersMutation[] = [
+      { intent: "revokeCert", serialNumber: "N-1" },
+      { intent: "revokeAllCerts", username: "bob" },
+      { intent: "revokeCertsBatch", serialNumbers: ["N-1"] },
+      { intent: "revokeAllCertsBatch", usernames: ["bob"] },
+    ]
+    for (const mutation of mutations) {
+      const result = await handle(mutation, "unknown-sub")
+      expect(result).toBeInstanceOf(Response)
+      expect((result as Response).status).toBe(403)
+    }
+    const cert = await testRunEffect(
+      Effect.gen(function* () {
+        const certRepo = yield* CertificateRepo
+        return yield* certRepo.findBySerial("N-1")
+      }),
+    )
+    expect(cert?.revokedAt).toBeNull()
+    expect(cert?.revokeState).not.toBe("pending")
+    expect(await revokedActors()).toEqual([])
   })
 })

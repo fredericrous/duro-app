@@ -6,6 +6,9 @@ import { requestRecovery, approveRecovery, denyRecovery } from "./recovery.serve
 import { RecoveryRepo } from "~/lib/services/RecoveryRepo.server"
 import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
 import { CertManager, CertManagerDev } from "~/lib/services/CertManager.server"
+import { AuditServiceLive } from "~/lib/governance/AuditService.server"
+import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
+import * as SqlClient from "@effect/sql/SqlClient"
 import { DiscordNotifier } from "~/lib/services/DiscordNotifier.server"
 
 beforeEach(async () => {
@@ -83,6 +86,7 @@ describe("requestRecovery", () => {
 })
 
 describe("approveRecovery / denyRecovery", () => {
+  const reviewer = { principalId: "p-admin", username: "admin" }
   const seedRequest = async () => {
     await run(requestRecovery({ email: "bob@example.com" }))
     const [req] = await listPending()
@@ -91,7 +95,7 @@ describe("approveRecovery / denyRecovery", () => {
 
   it("approve issues a cert and marks the request approved (without revoking)", async () => {
     const req = await seedRequest()
-    const result = await run(approveRecovery(req.id, "admin", false))
+    const result = await run(approveRecovery(req.id, reviewer, false))
     expect(result).toMatchObject({ email: "bob@example.com", revokedCount: 0 })
 
     const after = await findById(req.id)
@@ -119,7 +123,7 @@ describe("approveRecovery / denyRecovery", () => {
     )
 
     const req = await seedRequest()
-    const result = await run(approveRecovery(req.id, "admin", true))
+    const result = await run(approveRecovery(req.id, reviewer, true))
     expect(result.revokedCount).toBe(1) // the lost cert (the fresh one is issued after)
   })
 
@@ -141,7 +145,7 @@ describe("approveRecovery / denyRecovery", () => {
     const req = await seedRequest()
     const vaultRevokes: string[] = []
     await run(
-      approveRecovery(req.id, "admin", true).pipe(
+      approveRecovery(req.id, reviewer, true).pipe(
         Effect.provideServiceEffect(
           CertManager,
           Effect.map(CertManager, (real) => ({
@@ -167,32 +171,98 @@ describe("approveRecovery / denyRecovery", () => {
 
   it("deny marks the request denied (no cert issued)", async () => {
     const req = await seedRequest()
-    await run(denyRecovery(req.id, "admin"))
+    await run(denyRecovery(req.id, reviewer))
     const after = await findById(req.id)
     expect(after?.status).toBe("denied")
     expect(after?.renewalId).toBeNull()
   })
 
   it("approve fails for an unknown / non-pending request", async () => {
-    const exit = await run(approveRecovery("does-not-exist", "admin", false).pipe(Effect.either))
+    const exit = await run(approveRecovery("does-not-exist", reviewer, false).pipe(Effect.either))
     expect((exit as { _tag: string })._tag).toBe("Left")
   })
 
   it("approve is idempotent — a second approve is rejected and issues no second cert", async () => {
     const req = await seedRequest()
-    const first = await run(approveRecovery(req.id, "admin", false))
+    const first = await run(approveRecovery(req.id, reviewer, false))
     expect(first).toMatchObject({ email: "bob@example.com" })
     const renewalAfterFirst = (await findById(req.id))?.renewalId
     expect(renewalAfterFirst).not.toBeNull()
 
     // The request is now 'approved'; a racing/double approve must not issue a
     // second cert. The atomic claim (markReviewed WHERE pending) rejects it.
-    const second = await run(approveRecovery(req.id, "admin", false).pipe(Effect.either))
+    const second = await run(approveRecovery(req.id, reviewer, false).pipe(Effect.either))
     expect((second as { _tag: string })._tag).toBe("Left")
 
     const after = await findById(req.id)
     expect(after?.status).toBe("approved")
     // renewalId unchanged → no second issuance was recorded.
     expect(after?.renewalId).toBe(renewalAfterFirst)
+  })
+})
+
+describe("recovery audit actor", () => {
+  const seedAdmin = () =>
+    run(
+      Effect.gen(function* () {
+        const principals = yield* PrincipalRepo
+        return yield* principals.ensureUser("oidc-sub-admin", "Admin Display", "admin@example.com")
+      }),
+    )
+
+  const auditRows = () =>
+    run(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        return yield* sql<{ eventType: string; actorId: string | null }>`
+          SELECT event_type, actor_id FROM audit_events ORDER BY event_type`
+      }),
+    )
+
+  it("records the principal id, not the username or OIDC sub, on approve and its nested cert.revoked", async () => {
+    const admin = await seedAdmin()
+    await run(
+      Effect.gen(function* () {
+        const certRepo = yield* CertificateRepo
+        yield* certRepo.store({
+          username: "bob",
+          email: "bob@example.com",
+          serialNumber: "AUDIT-LOST-1",
+          issuedAt: new Date(),
+          expiresAt: new Date(Date.now() + 1_000_000_000),
+        })
+      }),
+    )
+    await run(requestRecovery({ email: "bob@example.com" }))
+    const [req] = await listPending()
+
+    await run(
+      approveRecovery(req.id, { principalId: admin.id, username: "reviewer-name" }, true).pipe(
+        Effect.provide(AuditServiceLive),
+      ),
+    )
+
+    expect(admin.id).not.toBe("oidc-sub-admin")
+    expect(admin.id).not.toBe("reviewer-name")
+    expect((await findById(req.id))?.reviewedBy).toBe("reviewer-name")
+    const rows = (await auditRows()).filter(
+      (r) => r.eventType === "recovery.approved" || r.eventType === "cert.revoked",
+    )
+    expect(rows.map((r) => r.eventType)).toEqual(["cert.revoked", "recovery.approved"])
+    expect(rows.every((r) => r.actorId === admin.id)).toBe(true)
+  })
+
+  it("records the principal id on deny", async () => {
+    const admin = await seedAdmin()
+    await run(requestRecovery({ email: "bob@example.com" }))
+    const [req] = await listPending()
+
+    await run(
+      denyRecovery(req.id, { principalId: admin.id, username: "reviewer-name" }).pipe(Effect.provide(AuditServiceLive)),
+    )
+
+    expect((await findById(req.id))?.reviewedBy).toBe("reviewer-name")
+    const rows = (await auditRows()).filter((r) => r.eventType === "recovery.denied")
+    expect(rows).toEqual([{ eventType: "recovery.denied", actorId: admin.id }])
   })
 })

@@ -7,6 +7,7 @@ import { Effect } from "effect"
 import { runEffect } from "~/lib/runtime.server"
 import { requireAdmin, requireAdminAction } from "~/lib/admin-guard.server"
 import { RecoveryRepo, type RecoveryRequest } from "~/lib/services/RecoveryRepo.server"
+import { requirePrincipal } from "~/lib/governance/current-principal.server"
 import { approveRecovery, denyRecovery } from "~/lib/workflows/recovery.server"
 import { CardSection } from "~/components/CardSection/CardSection"
 import { Button, Checkbox, ConfirmDialog, Inline, Stack, Table, Text } from "@greenharness/greenrack-ui"
@@ -41,21 +42,35 @@ export async function action({ request }: Route.ActionArgs) {
       error: e instanceof Error && typeof e.message === "string" && e.message !== "" ? e.message : "Action failed",
     })
 
+  // The audit actor is the principal row (audit_events.actor_id references
+  // principals.id), not the OIDC sub or the display name. Resolved before any
+  // mutation so a missing identity changes nothing.
+  const resolveReviewer = async () => {
+    if (!auth.sub) throw new Response("Forbidden", { status: 403 })
+    const principal = await runEffect(
+      requirePrincipal(auth.sub).pipe(
+        Effect.catchTag("PrincipalNotFound", () => Effect.succeed(null)),
+        Effect.orDie,
+      ),
+    )
+    if (!principal) throw new Response("Principal not found for current session", { status: 403 })
+    return { principalId: principal.id, username: auth.user ?? auth.sub }
+  }
+
   if (intent === "approve") {
+    const reviewer = await resolveReviewer()
     const revokeOthers = fd.get("revokeOthers") === "on"
     return await runEffect(
-      approveRecovery(requestId, auth.user ?? auth.sub ?? "admin", revokeOthers).pipe(
+      approveRecovery(requestId, reviewer, revokeOthers).pipe(
         Effect.map((r) => ({ approved: true as const, email: r.email, revokedCount: r.revokedCount })),
         Effect.catchAll(toToastError),
       ),
     )
   }
   if (intent === "deny") {
+    const reviewer = await resolveReviewer()
     return await runEffect(
-      denyRecovery(requestId, auth.user ?? auth.sub ?? "admin").pipe(
-        Effect.as({ denied: true as const }),
-        Effect.catchAll(toToastError),
-      ),
+      denyRecovery(requestId, reviewer).pipe(Effect.as({ denied: true as const }), Effect.catchAll(toToastError)),
     )
   }
   return { error: "Unknown action" }

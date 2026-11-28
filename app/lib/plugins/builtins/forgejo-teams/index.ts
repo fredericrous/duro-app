@@ -48,8 +48,7 @@ const findTeamByName = (teams: ForgejoTeam[], name: string) => teams.find((t) =>
 /**
  * The Forgejo username is the OIDC `preferred_username` claim (Forgejo's
  * `oauth2_client.USERNAME`), which Duro stores as the principal's DISPLAY
- * NAME. `externalId` holds the opaque OIDC `sub` and must never be used here
- * — gitea-teams does, and that is a known latent bug tracked separately.
+ * NAME. `externalId` holds the opaque OIDC `sub` and must never be used here.
  */
 const resolveForgeUsername = (ctx: GrantContext): Effect.Effect<string, PluginError> => {
   const username = ctx.principal.displayName?.trim() ?? ""
