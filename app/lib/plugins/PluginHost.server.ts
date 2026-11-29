@@ -1,6 +1,6 @@
 import { Cause, Context, Duration, Effect, Exit, Layer, Schema } from "effect"
 import { PluginRegistry } from "./PluginRegistry.server"
-import { PluginHostError } from "./errors"
+import { PluginHostError, type PluginNotFound } from "./errors"
 import { applyPermissionStrategy, reversePermissionStrategy } from "./interpreter"
 import { makeScopedLldapClient } from "./scoped/ScopedLldapClient"
 import { makeScopedHttpClient } from "./scoped/ScopedHttpClient"
@@ -27,12 +27,12 @@ export class PluginHost extends Context.Tag("PluginHost")<
       pluginSlug: string,
       grantId: string,
       connectedSystemId: string,
-    ) => Effect.Effect<void, PluginHostError>
+    ) => Effect.Effect<void, PluginHostError | PluginNotFound>
     readonly runDeprovision: (
       pluginSlug: string,
       grantId: string,
       connectedSystemId: string,
-    ) => Effect.Effect<void, PluginHostError>
+    ) => Effect.Effect<void, PluginHostError | PluginNotFound>
   }
 >() {}
 
@@ -136,14 +136,7 @@ export const PluginHostLive = Layer.effect(
     return {
       runProvision: (pluginSlug, grantId, connectedSystemId) =>
         Effect.gen(function* () {
-          const plugin = yield* registry
-            .get(pluginSlug)
-            .pipe(
-              Effect.mapError(
-                (e) =>
-                  new PluginHostError({ pluginSlug, grantId, message: `Plugin not found: ${pluginSlug}`, cause: e }),
-              ),
-            )
+          const plugin = yield* registry.get(pluginSlug)
           const ctx = yield* loadGrantContext(grantId, connectedSystemId)
           const { manifest } = plugin
 
@@ -216,14 +209,7 @@ export const PluginHostLive = Layer.effect(
 
       runDeprovision: (pluginSlug, grantId, connectedSystemId) =>
         Effect.gen(function* () {
-          const plugin = yield* registry
-            .get(pluginSlug)
-            .pipe(
-              Effect.mapError(
-                (e) =>
-                  new PluginHostError({ pluginSlug, grantId, message: `Plugin not found: ${pluginSlug}`, cause: e }),
-              ),
-            )
+          const plugin = yield* registry.get(pluginSlug)
           const ctx = yield* loadGrantContext(grantId, connectedSystemId)
           const { manifest } = plugin
 

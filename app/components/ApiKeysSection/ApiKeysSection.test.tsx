@@ -21,15 +21,22 @@ const mkKey = (overrides: Partial<ApiKey>): ApiKey =>
 
 // ApiKeysSection consumes useFetcher, so it needs a data-router context;
 // renderRoute supplies one via createRoutesStub.
-const renderSection = (apiKeys: ApiKey[]) =>
+const renderSection = (apiKeys: ApiKey[], loadFailed = false) =>
   renderRoute({
     route: {
       path: "/settings",
-      Component: (() => <ApiKeysSection apiKeys={apiKeys} />) as never,
+      Component: (() => <ApiKeysSection apiKeys={apiKeys} loadFailed={loadFailed} />) as never,
       loader: () => ({}),
       action: () => ({ apiKeyRevoked: true }),
     },
   })
+
+const alertWithText = async (text: string) => {
+  const alerts = await screen.findAllByRole("alert")
+  const match = alerts.find((alert) => alert.textContent?.includes(text))
+  if (!match) throw new Error(`no alert says: ${text}`)
+  return match
+}
 
 describe("ApiKeysSection", () => {
   it("renders the empty state when there are no keys", async () => {
@@ -82,5 +89,11 @@ describe("ApiKeysSection", () => {
       expect(document.getElementById(label.getAttribute("for")!)).not.toBeNull()
     }
     expect(screen.getByLabelText(t("settings.apiKeys.fields.name"))).toHaveAttribute("autocomplete", "off")
+  })
+
+  it("shows an error alert instead of the empty state when the keys could not be loaded", async () => {
+    renderSection([], true)
+    expect(await alertWithText(t("settings.apiKeys.loadFailed"))).toBeInTheDocument()
+    expect(screen.queryByText(t("settings.apiKeys.empty"))).not.toBeInTheDocument()
   })
 })

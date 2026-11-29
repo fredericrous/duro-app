@@ -117,6 +117,7 @@ interface FakeDb {
   watermark: string
   completed: string[]
   pending: number
+  abandoned: number
 }
 
 const fakeDbLayer = (fakeDb: FakeDb) =>
@@ -124,6 +125,7 @@ const fakeDbLayer = (fakeDb: FakeDb) =>
     revocationWatermark: Effect.sync(() => fakeDb.watermark),
     completedUnexpiredSerials: Effect.sync(() => fakeDb.completed),
     pendingRevocations: Effect.sync(() => fakeDb.pending),
+    abandonedRevocations: Effect.sync(() => fakeDb.abandoned),
   })
 
 const setup = (ca: Ca, vault: Partial<FakeVault> = {}, db: Partial<FakeDb> = {}) => {
@@ -141,7 +143,7 @@ const setup = (ca: Ca, vault: Partial<FakeVault> = {}, db: Partial<FakeDb> = {})
     rotate: "ok",
     ...vault,
   }
-  const fakeDb: FakeDb = { watermark: "0|", completed: [], pending: 0, ...db }
+  const fakeDb: FakeDb = { watermark: "0|", completed: [], pending: 0, abandoned: 0, ...db }
   return { fakeVault, fakeDb, layer: Layer.merge(fakeVaultLayer(ca, fakeVault), fakeDbLayer(fakeDb)) }
 }
 
@@ -410,7 +412,7 @@ describe("crlMetricsSnapshot", () => {
       const { layer } = setup(ca, {}, { pending: 2 })
       const state = yield* Ref.make(initialCrlPublisherState)
       const before = yield* crlMetricsSnapshot(state).pipe(Effect.provide(layer))
-      expect(before).toEqual({ lastGood: Option.none(), pendingRevocations: 2 })
+      expect(before).toEqual({ lastGood: Option.none(), pendingRevocations: 2, abandonedRevocations: 0 })
 
       yield* tick(state, layer)
       const after = yield* crlMetricsSnapshot(state).pipe(Effect.provide(layer))

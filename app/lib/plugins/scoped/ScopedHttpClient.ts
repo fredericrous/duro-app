@@ -14,7 +14,7 @@ import { PluginError, ScopeViolation } from "../errors"
  * does NOT inject secrets itself — it just validates the URL.
  *
  * Phase 2A scaffolding only — the lldap-group-membership plugin doesn't
- * use HTTP. First real usage in 2B (gitea-teams).
+ * use HTTP. First real usage: forgejo-teams.
  */
 export function makeScopedHttpClient(manifest: PluginManifest, vault: ScopedVaultClient): ScopedHttpClient {
   const isDev = process.env.NODE_ENV === "development"

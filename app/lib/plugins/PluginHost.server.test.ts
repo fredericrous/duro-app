@@ -298,16 +298,21 @@ describe("PluginHost.runProvision — loadGrantContext gates", () => {
     expect(exit._tag).toBe("Failure")
   })
 
-  it("fails PluginNotFound (mapped to PluginHostError) when the plugin slug isn't registered", async () => {
-    await rt.runPromise(seed())
-    const exit = await rt.runPromiseExit(
-      Effect.gen(function* () {
-        const host = yield* PluginHost
-        yield* host.runProvision("does-not-exist", "g-1", "cs-1")
-      }),
-    )
-    expect(exit._tag).toBe("Failure")
-  })
+  it.each(["runProvision", "runDeprovision"] as const)(
+    "%s fails with a bare PluginNotFound when the plugin slug isn't registered",
+    async (method) => {
+      await rt.runPromise(seed())
+      const refusal = await rt.runPromise(
+        Effect.gen(function* () {
+          const host = yield* PluginHost
+          return yield* host[method]("does-not-exist", "g-1", "cs-1").pipe(Effect.flip)
+        }),
+      )
+      // ProvisioningService fails a removed plugin's job for good on this tag:
+      // wrapped in PluginHostError, it would be retried instead.
+      expect(refusal).toMatchObject({ _tag: "PluginNotFound", slug: "does-not-exist" })
+    },
+  )
 })
 
 // ---------------------------------------------------------------------------

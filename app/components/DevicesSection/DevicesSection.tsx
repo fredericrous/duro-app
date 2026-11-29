@@ -486,6 +486,8 @@ export function DevicesSection({
   certificates,
   pendingClaim = null,
   presentedRevoked = null,
+  certificatesFailed = false,
+  pendingClaimFailed = false,
 }: {
   /** Live new-device slots — see ~/lib/device-budget. */
   budget: DeviceBudget
@@ -496,6 +498,10 @@ export function DevicesSection({
   /** The certificate this device presented, when it is one of the user's
    *  own and revoked (see ~/lib/workflows/presented-cert.server). */
   presentedRevoked?: { revokedAt: string; label: string | null } | null
+  /** The certificate list could not be read: say so instead of "no devices". */
+  certificatesFailed?: boolean
+  /** Whether a setup is pending could not be read: issuing is held back, since a second claim would spend the budget. */
+  pendingClaimFailed?: boolean
 }) {
   const { t } = useTranslation()
   const { formatDateTime } = useDisplayFormat()
@@ -603,12 +609,15 @@ export function DevicesSection({
         // ONE click: issuing is the whole point of the button, so it issues —
         // the QR dialog that follows is the confirmation surface (and offers
         // "email me this link" for the same token). Cooldown still gates it.
-        <Button variant="primary" disabled={isSubmitting} onClick={openClaimDialog}>
+        <Button variant="primary" disabled={isSubmitting || pendingClaimFailed} onClick={openClaimDialog}>
           {t("devices.newCert")}
         </Button>
       }
     >
       <Stack gap="md">
+        {certificatesFailed && <Alert variant="error">{t("devices.list.loadFailed")}</Alert>}
+        {pendingClaimFailed && <Alert variant="error">{t("devices.pending.checkFailed")}</Alert>}
+
         <Text as="p" color="muted">
           {t("devices.description")}
         </Text>
@@ -625,7 +634,7 @@ export function DevicesSection({
                 <Inline gap="sm">
                   {/* Default size, not small: this is the phone path, and a small
                       button is under the 24 px target (WCAG 2.5.8). */}
-                  <Button variant="secondary" disabled={isSubmitting} onClick={openClaimDialog}>
+                  <Button variant="secondary" disabled={isSubmitting || pendingClaimFailed} onClick={openClaimDialog}>
                     {t("devices.presentedRevoked.action")}
                   </Button>
                 </Inline>
@@ -712,7 +721,7 @@ export function DevicesSection({
           </>
         )}
 
-        {rows.length === 0 && (
+        {rows.length === 0 && !certificatesFailed && (
           <Text as="p" color="muted" variant="bodySm">
             {t("devices.list.empty")}
           </Text>

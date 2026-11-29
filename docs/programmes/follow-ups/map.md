@@ -50,6 +50,9 @@ or closed as not worth doing. Reached when no ticket here is open.
   vite's `optimized dependencies changed. reloading` line in Launch,
   Doctor and Drive, reading the log once the server group is quiet,
   since the line comes about 1 s after ready.
+- [t18](t18-audit-actor-on-sub.md): every audit `actorId` is the resolved
+  principal UUID (`audit_events.actor_id` references `principals.id`), not
+  the OIDC `sub` or the display name; a missing identity answers 403.
 - [t13](t13-rail-collapses-with-cert-panel.md): the admin rail giving way
   to the Menu button while the 480 px cert panel is open, below a
   viewport of about 1296 px, is intended: a 360 px panel keeps the rail
@@ -77,6 +80,12 @@ or closed as not worth doing. Reached when no ticket here is open.
 - [t20](t20-renew-expired-cert.md): filed 2026-11-26 from the
   cert-revocation Phase 1 inbox: offer renewal for an expired, unrevoked
   cert, after the plan's Phase 5.
+- [t21](t21-cert-row-dates-as-strings.md), [t22](t22-presented-cert-defect-log-and-small-button.md):
+  filed 2026-11-28 from the revoked-cert-notice inbox lines. t20 gained
+  the person's 14-day renewal rule.
+- [t23](t23-revoke-user-actor-principal-id.md), [t24](t24-rearm-abandoned-revocation.md):
+  filed 2026-11-28 from half-built-audit: `revokeUser`'s actor, and an
+  admin re-arm for abandoned revocations.
 - Lessons: drive admin mutations through the brief's URL; `localhost`
   is no longer needed. A feature file's mutation step is what catches
   an origin or CSRF regression: GET journeys never send an Origin.

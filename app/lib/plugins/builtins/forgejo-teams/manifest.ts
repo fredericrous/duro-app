@@ -16,7 +16,7 @@ export const manifest: PluginManifest = {
   version: "1.0.0",
   displayName: "Forgejo team membership",
   description:
-    "Provisions Forgejo org team membership via the admin API. Viewer/editor/admin map to separate teams with different permission levels. Runs alongside gitea-teams for the duration of the forge migration so grants keep both forges in sync.",
+    "Provisions Forgejo org team membership via the admin API. Viewer/editor/admin map to separate teams with different permission levels.",
   capabilities: ["http.call", "vault.secret.read"],
   allowedDomains: ["git.daddyshome.fr"],
   ownedLldapGroups: [],

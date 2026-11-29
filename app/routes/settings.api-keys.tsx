@@ -15,17 +15,24 @@ export function meta() {
 
 export async function loader({ request }: Route.LoaderArgs) {
   const auth = await requireAuth(request)
-  const apiKeys = await runEffect(
+  const { apiKeys, loadFailed } = await runEffect(
     Effect.gen(function* () {
       const apiKeyRepo = yield* ApiKeyRepo
       const principals = yield* PrincipalRepo
       const principal = auth.sub ? yield* principals.findByExternalId(auth.sub) : null
-      return principal
-        ? yield* apiKeyRepo.listForPrincipal(principal.id).pipe(Effect.catchAll(() => Effect.succeed([])))
-        : []
+      if (!principal) return { apiKeys: [], loadFailed: false }
+      return yield* apiKeyRepo.listForPrincipal(principal.id).pipe(
+        Effect.map((apiKeys) => ({ apiKeys, loadFailed: false })),
+        Effect.catchAll((cause) =>
+          Effect.logError("settings.api-keys: listing API keys failed").pipe(
+            Effect.annotateLogs({ cause: String(cause) }),
+            Effect.as({ apiKeys: [], loadFailed: true }),
+          ),
+        ),
+      )
     }).pipe(Effect.orDie),
   )
-  return { apiKeys }
+  return { apiKeys, loadFailed }
 }
 
 export async function action({ request }: Route.ActionArgs) {
@@ -40,7 +47,7 @@ export default function ApiKeysSettings({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation()
   return (
     <CardSection title={t("settings.apiKeys.heading")}>
-      <ApiKeysSection apiKeys={loaderData.apiKeys} />
+      <ApiKeysSection apiKeys={loaderData.apiKeys} loadFailed={loaderData.loadFailed} />
     </CardSection>
   )
 }

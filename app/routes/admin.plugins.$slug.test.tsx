@@ -37,11 +37,11 @@ describe("/admin/plugins/:slug loader", () => {
   it("returns manifest + (empty) installs when the plugin has no connected systems", async () => {
     await seedTestDb(seedApp)
 
-    // gitea-teams is one of the built-in plugins registered by PluginRegistry.
-    const result = await callLoader(loader, { params: { slug: "gitea-teams" } })
-    const data = expectData<{ manifest: { slug: string }; installs: unknown[] }>(result)
-    expect(data.manifest.slug).toBe("gitea-teams")
-    expect(data.installs).toEqual([])
+    // forgejo-teams is one of the built-in plugins registered by PluginRegistry.
+    const pluginPage = await callLoader(loader, { params: { slug: "forgejo-teams" } })
+    const detail = expectData<{ manifest: { slug: string }; installs: unknown[] }>(pluginPage)
+    expect(detail.manifest.slug).toBe("forgejo-teams")
+    expect(detail.installs).toEqual([])
   })
 
   it("returns the installs array populated when an app has the plugin configured", async () => {
@@ -53,21 +53,21 @@ describe("/admin/plugins/:slug loader", () => {
         yield* sql`INSERT INTO applications (id, slug, display_name, access_mode, owner_id)
                    VALUES ('app-1', 'app-1', 'App 1', 'request', 'p-admin')`
         yield* sql`INSERT INTO connected_systems (id, application_id, connector_type, config, status, plugin_slug, plugin_version)
-                   VALUES ('cs-1', 'app-1', 'plugin', '{}'::jsonb, 'active', 'gitea-teams', '1.0.0')`
+                   VALUES ('cs-1', 'app-1', 'plugin', '{}'::jsonb, 'active', 'forgejo-teams', '1.0.0')`
       }) as Effect.Effect<void, never, never>,
     )
 
-    const result = await callLoader(loader, { params: { slug: "gitea-teams" } })
-    const data = expectData<{ installs: Array<{ applicationSlug: string }> }>(result)
-    expect(data.installs).toHaveLength(1)
-    expect(data.installs[0].applicationSlug).toBe("app-1")
+    const pluginPage = await callLoader(loader, { params: { slug: "forgejo-teams" } })
+    const detail = expectData<{ installs: Array<{ applicationSlug: string }> }>(pluginPage)
+    expect(detail.installs).toHaveLength(1)
+    expect(detail.installs[0].applicationSlug).toBe("app-1")
   })
 
   it("denies a non-admin caller (403) when the guard rejects", async () => {
     vi.mocked(requireAdmin).mockRejectedValueOnce(new Response("Forbidden", { status: 403 }))
-    const result = await callLoader(loader, { params: { slug: "gitea-teams" } })
-    expect(result.kind).toBe("response")
-    if (result.kind === "response") expect(result.response.status).toBe(403)
+    const pluginPage = await callLoader(loader, { params: { slug: "forgejo-teams" } })
+    expect(pluginPage.kind).toBe("response")
+    if (pluginPage.kind === "response") expect(pluginPage.response.status).toBe(403)
   })
 })
 
@@ -112,7 +112,7 @@ const renderPage = (
       path: "/admin/plugins/gitea-teams",
       Component: AdminPluginDetailPage as never,
       loader: () => ({
-        manifest: data.manifest ?? mkManifest("gitea-teams"),
+        manifest: data.manifest ?? mkManifest("forgejo-teams"),
         installs: data.installs ?? [],
         recentEvents: data.recentEvents ?? [],
       }),
@@ -141,7 +141,7 @@ describe("AdminPluginDetailPage component", () => {
             connectorType: "plugin",
             config: {},
             status: "active" as const,
-            pluginSlug: "gitea-teams",
+            pluginSlug: "forgejo-teams",
             pluginVersion: "1.0.0",
             createdAt: "2026-01-01T00:00:00Z",
             updatedAt: "2026-01-01T00:00:00Z",

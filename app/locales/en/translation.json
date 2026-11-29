@@ -228,6 +228,7 @@
       "revoked": "Certificate revoked.",
       "revokeFailed": "Revocation failed. Retry?",
       "empty": "No devices yet.",
+      "loadFailed": "Your devices could not be loaded. Reload the page or try again later.",
       "expired": "Expired",
       "expiresInDays_one": "Expires in {{count}} day",
       "expiresInDays_other": "Expires in {{count}} days"
@@ -264,6 +265,7 @@
       "retry": "Try again"
     },
     "pending": {
+      "checkFailed": "Whether a device link is pending could not be checked. Reload the page or try again later.",
       "emailAction": "Email the link again",
       "body": "A device setup is waiting — the link is still valid until {{time}}.",
       "action": "Show the link again"
@@ -298,6 +300,7 @@
     },
     "apiKeys": {
       "heading": "API keys",
+      "loadFailed": "Your API keys could not be loaded. Reload the page or try again later.",
       "empty": "You haven't minted any API keys yet. Use one to let a CLI or script call duro on your behalf.",
       "created": "created {{date}}",
       "expires": "expires {{date}}",

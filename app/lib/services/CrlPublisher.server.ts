@@ -62,7 +62,7 @@ export class RerevokeTimeout extends Data.TaggedError("RerevokeTimeout")<{ reado
 }
 
 export class CrlDbError extends Data.TaggedError("CrlDbError")<{
-  readonly operation: "watermark" | "completedSerials" | "pendingCount"
+  readonly operation: "watermark" | "completedSerials" | "pendingCount" | "abandonedCount"
   readonly cause: unknown
 }> {}
 
@@ -94,8 +94,10 @@ export class CrlDb extends Context.Tag("CrlDb")<
     readonly revocationWatermark: Effect.Effect<string, CrlDbError>
     /** Serials revoked in Vault (`completed`) that have not expired: each must be on the CRL. */
     readonly completedUnexpiredSerials: Effect.Effect<ReadonlyArray<string>, CrlDbError>
-    /** Revocations not yet done in Vault (`pending` or `failed`), unexpired. */
+    /** Revocations not yet done in Vault (`pending` or `failed`), unexpired, still under the attempt cap. */
     readonly pendingRevocations: Effect.Effect<number, CrlDbError>
+    /** Unexpired revocations the sweeper gave up on (attempt cap reached): the device stays trusted. */
+    readonly abandonedRevocations: Effect.Effect<number, CrlDbError>
   }
 >() {}
 
@@ -314,6 +316,7 @@ export const crlPublisherLoop = (state: Ref.Ref<CrlPublisherState>) =>
 export interface CrlMetricsSnapshot {
   readonly lastGood: Option.Option<LastGoodCycle>
   readonly pendingRevocations: number
+  readonly abandonedRevocations: number
 }
 
 export const crlMetricsSnapshot = (
@@ -321,5 +324,9 @@ export const crlMetricsSnapshot = (
 ): Effect.Effect<CrlMetricsSnapshot, CrlDbError, CrlDb> =>
   Effect.gen(function* () {
     const db = yield* CrlDb
-    return { lastGood: (yield* Ref.get(state)).lastGood, pendingRevocations: yield* db.pendingRevocations }
+    return {
+      lastGood: (yield* Ref.get(state)).lastGood,
+      pendingRevocations: yield* db.pendingRevocations,
+      abandonedRevocations: yield* db.abandonedRevocations,
+    }
   })

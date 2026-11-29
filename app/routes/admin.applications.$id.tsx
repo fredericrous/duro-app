@@ -129,7 +129,13 @@ export async function action({ request, params }: Route.ActionArgs) {
 
   // CRUD intents propagate infra failures to the error boundary (orDie);
   // syncNow/createGrant already map their failures to result values inside.
-  return await runEffect(handleAdminApplicationMutation(params.id, actor, parsed).pipe(Effect.orDie))
+  // A missing application is expected, not a defect: it answers 404.
+  return await runEffect(
+    handleAdminApplicationMutation(params.id, actor, parsed).pipe(
+      Effect.catchTag("ApplicationNotFound", () => Effect.succeed(new Response("Not Found", { status: 404 }))),
+      Effect.orDie,
+    ),
+  )
 }
 
 // ---------------------------------------------------------------------------

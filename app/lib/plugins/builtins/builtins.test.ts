@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
-import { giteaTeamsPlugin } from "./gitea-teams"
 import { immichAdminBitPlugin } from "./immich-admin-bit"
 import { lldapGroupMembershipPlugin } from "./lldap-group-membership"
 import { plexLibrariesPlugin } from "./plex-libraries"
@@ -11,7 +10,6 @@ import type { Plugin } from "../contracts"
 // failure here rather than at runtime in production.
 
 const allPlugins: Array<{ name: string; plugin: Plugin }> = [
-  { name: "gitea-teams", plugin: giteaTeamsPlugin },
   { name: "immich-admin-bit", plugin: immichAdminBitPlugin },
   { name: "lldap-group-membership", plugin: lldapGroupMembershipPlugin },
   { name: "plex-libraries", plugin: plexLibrariesPlugin },
@@ -61,16 +59,6 @@ describe("lldap-group-membership specifics", () => {
   it("includes provisioning templates for nextcloud, gitea, and immich", () => {
     const slugs = (lldapGroupMembershipPlugin.provisioningTemplates ?? []).map((t) => t.appSlug)
     expect(slugs).toEqual(expect.arrayContaining(["nextcloud", "gitea", "immich"]))
-  })
-})
-
-describe("gitea-teams specifics", () => {
-  it("is imperative (calls Gitea HTTP API)", () => {
-    expect(giteaTeamsPlugin.manifest.imperative).toBe(true)
-  })
-
-  it("allowedDomains is non-empty (HTTP scope contract)", () => {
-    expect(giteaTeamsPlugin.manifest.allowedDomains.length).toBeGreaterThan(0)
   })
 })
 

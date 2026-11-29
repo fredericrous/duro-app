@@ -10,9 +10,15 @@ import { makeTestDbLayer } from "~/lib/db/client.server"
 // Bump the file's test timeout to absorb the cold start.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
-import { ProvisioningService, ProvisioningServiceLive } from "./ProvisioningService.server"
+import {
+  ProvisioningService,
+  ProvisioningServiceLive,
+  exhaustedJobCount,
+  staleFailedJobs,
+} from "./ProvisioningService.server"
+import m0039 from "~/lib/db/migrations/pg/0039_fail_removed_plugin_jobs"
 import { PluginHost } from "~/lib/plugins/PluginHost.server"
-import { PluginHostError } from "~/lib/plugins/errors"
+import { PluginHostError, PluginNotFound } from "~/lib/plugins/errors"
 
 // ---------------------------------------------------------------------------
 // Shared mutable PluginHost stub + shared ManagedRuntime
@@ -32,15 +38,17 @@ interface HostCall {
 }
 
 let currentHostShouldFail = false
+let currentHostPluginMissing = false
 const sharedHostCalls: HostCall[] = []
 
-function makeHostStub(opts: { fail?: boolean } = {}): { layer: null; calls: HostCall[] } {
+function makeHostStub(opts: { fail?: boolean; pluginMissing?: boolean } = {}): { layer: null; calls: HostCall[] } {
   // Reset shared state, return a reference to the (still-shared) calls
   // array so existing tests asserting `expect(calls).toEqual(...)` still
   // work. The `layer` field is kept for back-compat with the previous
   // tuple shape; it's no longer used since the SharedHostLayer is baked
   // into the shared runtime.
   currentHostShouldFail = opts.fail ?? false
+  currentHostPluginMissing = opts.pluginMissing ?? false
   sharedHostCalls.length = 0
   return { layer: null, calls: sharedHostCalls }
 }
@@ -48,15 +56,19 @@ function makeHostStub(opts: { fail?: boolean } = {}): { layer: null; calls: Host
 const SharedHostLayer = Layer.succeed(PluginHost, {
   runProvision: (pluginSlug: string, grantId: string, connectedSystemId: string) => {
     sharedHostCalls.push({ method: "runProvision", pluginSlug, grantId, connectedSystemId })
-    return currentHostShouldFail
-      ? Effect.fail(new PluginHostError({ pluginSlug, grantId, message: "boom" }))
-      : Effect.void
+    return currentHostPluginMissing
+      ? Effect.fail(new PluginNotFound({ slug: pluginSlug }))
+      : currentHostShouldFail
+        ? Effect.fail(new PluginHostError({ pluginSlug, grantId, message: "boom" }))
+        : Effect.void
   },
   runDeprovision: (pluginSlug: string, grantId: string, connectedSystemId: string) => {
     sharedHostCalls.push({ method: "runDeprovision", pluginSlug, grantId, connectedSystemId })
-    return currentHostShouldFail
-      ? Effect.fail(new PluginHostError({ pluginSlug, grantId, message: "boom" }))
-      : Effect.void
+    return currentHostPluginMissing
+      ? Effect.fail(new PluginNotFound({ slug: pluginSlug }))
+      : currentHostShouldFail
+        ? Effect.fail(new PluginHostError({ pluginSlug, grantId, message: "boom" }))
+        : Effect.void
   },
 })
 
@@ -265,6 +277,90 @@ describe("ProvisioningService — processJob dispatch", () => {
       }) as Effect.Effect<string, never, never>,
     )
     expect(status).toBe("completed")
+  })
+
+  it("fails a job terminally when its plugin is no longer registered", async () => {
+    const { layer } = makeHostStub({ pluginMissing: true })
+    const rt = makeRuntime(layer)
+    await rt.runPromise(seed({ pluginSlug: "gitea-teams" }))
+
+    const jobId = await rt.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const rows = yield* sql<{ id: string }>`
+          INSERT INTO provisioning_jobs (connected_system_id, grant_id, operation)
+          VALUES ('cs-1', 'g-1', 'provision') RETURNING id`
+        return rows[0].id
+      }) as Effect.Effect<string, never, never>,
+    )
+
+    const exit = await rt.runPromiseExit(
+      Effect.gen(function* () {
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.processJob(jobId)
+      }),
+    )
+    expect(exit._tag).toBe("Failure")
+
+    const row = await rt.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const rows = yield* sql<{ status: string; attempts: number; lastError: string | null }>`
+          SELECT status, attempts, last_error FROM provisioning_jobs WHERE id = ${jobId}`
+        // The worker's stale-retry query: failed, older than 5 minutes, attempts < 5.
+        const requeueable = yield* sql`
+          SELECT id FROM provisioning_jobs WHERE id = ${jobId} AND status = 'failed' AND attempts < 5`
+        return { ...rows[0], requeueable: requeueable.length }
+      }) as Effect.Effect<
+        { status: string; attempts: number; lastError: string | null; requeueable: number },
+        never,
+        never
+      >,
+    )
+    expect(row).toEqual({ status: "failed", attempts: 5, lastError: "plugin removed", requeueable: 0 })
+  })
+
+  it("lists only retryable failed jobs as stale and counts terminal ones as exhausted", async () => {
+    makeHostStub({ pluginMissing: true })
+    const rt = makeRuntime()
+    await rt.runPromise(seed())
+
+    await rt.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`INSERT INTO connected_systems
+                   (id, application_id, connector_type, config, status, plugin_slug, plugin_version)
+                   VALUES ('cs-removed', 'app-1', 'plugin', '{}'::jsonb, 'active', 'gitea-teams', '1.0.0')`
+        yield* sql`INSERT INTO provisioning_jobs (id, connected_system_id, grant_id, operation, status, attempts)
+                   VALUES ('j-retryable', 'cs-1', 'g-1', 'provision', 'failed', 2),
+                          ('j-last-chance', 'cs-1', 'g-1', 'provision', 'failed', 4),
+                          ('j-by-migration', 'cs-removed', 'g-1', 'provision', 'pending', 0),
+                          ('j-by-not-found', 'cs-1', 'g-1', 'provision', 'pending', 0)`
+        yield* m0039
+      }) as Effect.Effect<void, never, never>,
+    )
+    await rt.runPromiseExit(
+      Effect.gen(function* () {
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.processJob("j-by-not-found")
+      }),
+    )
+    await rt.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`UPDATE provisioning_jobs SET created_at = NOW() - INTERVAL '1 hour'`
+      }) as Effect.Effect<void, never, never>,
+    )
+
+    const staleIds = await rt.runPromise(
+      staleFailedJobs(10).pipe(Effect.map((jobs) => jobs.map((job) => job.id).sort())) as Effect.Effect<
+        string[],
+        never,
+        never
+      >,
+    )
+    expect(staleIds).toEqual(["j-last-chance", "j-retryable"])
+    expect(await rt.runPromise(exhaustedJobCount() as Effect.Effect<number, never, never>)).toBe(2)
   })
 
   it("marks the job 'failed' + records last_error when PluginHost fails", async () => {

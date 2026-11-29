@@ -42,6 +42,7 @@ interface RevealData {
 
 interface Props {
   apiKeys: ApiKey[]
+  loadFailed?: boolean
 }
 
 const styles = css.create({
@@ -102,7 +103,7 @@ function statusBadgeVariant(status: KeyStatus): "success" | "default" | "warning
   return "default"
 }
 
-export function ApiKeysSection({ apiKeys }: Props) {
+export function ApiKeysSection({ apiKeys, loadFailed = false }: Props) {
   const { t } = useTranslation()
   const { formatDate: fmtDate } = useDisplayFormat()
   // Null-safe: keep the old "no date → render nothing" behaviour.
@@ -189,11 +190,14 @@ export function ApiKeysSection({ apiKeys }: Props) {
   return (
     <Stack gap="lg">
       {errorMessage && <Alert variant="error">{errorMessage}</Alert>}
+      {loadFailed && <Alert variant="error">{t("settings.apiKeys.loadFailed")}</Alert>}
 
       {sortedKeys.length === 0 ? (
-        <Text as="p" color="muted">
-          {t("settings.apiKeys.empty")}
-        </Text>
+        loadFailed ? null : (
+          <Text as="p" color="muted">
+            {t("settings.apiKeys.empty")}
+          </Text>
+        )
       ) : (
         <html.div>
           {sortedKeys.map((key, idx) => {

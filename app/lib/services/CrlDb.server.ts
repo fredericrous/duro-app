@@ -8,6 +8,7 @@
 import { Effect, Layer } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import { CrlDb, CrlDbError } from "~/lib/services/CrlPublisher.server"
+import { MAX_REVOKE_ATTEMPTS } from "~/lib/services/CertificateRepo.server"
 
 export const CrlDbLive = Layer.effect(
   CrlDb,
@@ -35,8 +36,14 @@ export const CrlDbLive = Layer.effect(
       ).pipe(Effect.map((rows) => rows.map((row) => row.serialNumber))),
       pendingRevocations: named("pendingCount")(
         sql<{ pending: string | number }>`SELECT count(*) AS pending FROM user_certificates
-          WHERE revoke_state IN ('pending', 'failed') AND revoked_at IS NULL AND expires_at > NOW()`,
+          WHERE revoke_state IN ('pending', 'failed') AND revoked_at IS NULL AND expires_at > NOW()
+            AND revoke_attempts < ${MAX_REVOKE_ATTEMPTS}`,
       ).pipe(Effect.map((rows) => Number(rows[0]?.pending ?? 0))),
+      abandonedRevocations: named("abandonedCount")(
+        sql<{ abandoned: string | number }>`SELECT count(*) AS abandoned FROM user_certificates
+          WHERE revoke_state IN ('pending', 'failed') AND revoked_at IS NULL AND expires_at > NOW()
+            AND revoke_attempts >= ${MAX_REVOKE_ATTEMPTS}`,
+      ).pipe(Effect.map((rows) => Number(rows[0]?.abandoned ?? 0))),
     }
   }),
 )

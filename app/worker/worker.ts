@@ -18,8 +18,13 @@ import {
   initialCrlPublisherState,
 } from "~/lib/services/CrlPublisher.server"
 import { CrlDbLive } from "~/lib/services/CrlDb.server"
-import { formatCrlMetrics } from "~/worker/metrics"
-import { ProvisioningService, ProvisioningServiceLive } from "~/lib/governance/ProvisioningService.server"
+import { formatWorkerMetrics } from "~/worker/metrics"
+import {
+  ProvisioningService,
+  ProvisioningServiceLive,
+  exhaustedJobCount,
+  staleFailedJobs,
+} from "~/lib/governance/ProvisioningService.server"
 import { expireGrants } from "~/lib/workflows/grant-activation.server"
 import { PluginHostLive } from "~/lib/plugins/PluginHost.server"
 import { PluginRegistryLive } from "~/lib/plugins/PluginRegistry.server"
@@ -91,20 +96,13 @@ const pollOnce = Effect.gen(function* () {
   )
 
   // 2. Retry failed jobs older than 5 minutes
-  const staleJobs = yield* sql<{ id: string }>`
-    SELECT id FROM provisioning_jobs
-    WHERE status = 'failed'
-      AND created_at < NOW() - INTERVAL '300 seconds'
-      AND attempts < 5
-    ORDER BY created_at ASC
-    LIMIT 3
-  `.pipe(
+  const staleJobs = yield* staleFailedJobs(3).pipe(
     // Best-effort like every step here, but never SILENTLY so — a broken
     // retry path must be distinguishable from a quiet one in the logs.
     Effect.tapErrorCause((cause) =>
       Effect.logError("worker: stale-failed query failed").pipe(Effect.annotateLogs({ cause: String(cause) })),
     ),
-    Effect.catchAll(() => Effect.succeed([] as Array<{ id: string }>)),
+    Effect.catchAll(() => Effect.succeed([] as ReadonlyArray<{ id: string }>)),
   )
 
   for (const job of staleJobs) {
@@ -181,14 +179,27 @@ const HEALTH_PORT = parseInt(process.env.WORKER_HEALTH_PORT ?? "3001", 10)
 // /health/ready hits the DB so kubelet can detect a wedged pool and
 // restart the worker. /health (and /) stay as cheap liveness checks
 // — the process being up does not imply the pool is healthy.
-// /metrics serves the CRL publisher's gauges in Prometheus text format, on the
+// /metrics serves the CRL publisher's and worker loops' gauges in Prometheus text format, on the
 // same port, scraped through the worker Service's ServiceMonitor.
-const startHealthServer = (crlState: Ref.Ref<CrlPublisherState>) =>
+const startHealthServer = (
+  crlState: Ref.Ref<CrlPublisherState>,
+  revocationSweepEnabled: Ref.Ref<boolean>,
+  crlPublisherEnabled: Ref.Ref<boolean>,
+) =>
   Effect.gen(function* () {
     const runtime = yield* Effect.runtime<SqlClient.SqlClient | CrlDb>()
     const runProbe = <A>(eff: Effect.Effect<A, unknown, SqlClient.SqlClient | CrlDb>) =>
       Effect.runPromise(Effect.provide(eff, runtime))
-    const metrics = crlMetricsSnapshot(crlState).pipe(Effect.map(formatCrlMetrics), Effect.timeout("3 seconds"))
+    const metrics = Effect.gen(function* () {
+      const crl = yield* crlMetricsSnapshot(crlState)
+      const exhausted = yield* exhaustedJobCount()
+      return formatWorkerMetrics({
+        crl,
+        revocationSweepEnabled: yield* Ref.get(revocationSweepEnabled),
+        crlPublisherEnabled: yield* Ref.get(crlPublisherEnabled),
+        provisioningJobsExhausted: exhausted,
+      })
+    }).pipe(Effect.timeout("3 seconds"))
     return yield* Effect.acquireRelease(
       Effect.sync(() => {
         const server = Http.createServer((req, res) => {
@@ -240,17 +251,19 @@ const startHealthServer = (crlState: Ref.Ref<CrlPublisherState>) =>
 const main = Effect.gen(function* () {
   yield* Effect.log("duro worker starting")
   const crlState = yield* Ref.make(initialCrlPublisherState)
-  yield* startHealthServer(crlState)
+  const revocationSweepEnabled = yield* Ref.make(true)
+  const crlPublisherEnabled = yield* Ref.make(true)
+  yield* startHealthServer(crlState, revocationSweepEnabled, crlPublisherEnabled)
   // The sync loop never fails (each tick recovers), so the poll loop alone
   // decides whether the worker lives: its crash still exits the process.
   yield* Effect.forkScoped(appSyncLoop)
   // Retries cert revocations left pending or failed, on its own fiber so a slow
   // Vault never delays provisioning. Its Vault layer is built inside the loop:
   // unset NAS_VAULT_* disables the sweeper, never the worker.
-  yield* Effect.forkScoped(revocationSweepLoop(FetchHttpClient.layer))
+  yield* Effect.forkScoped(revocationSweepLoop(FetchHttpClient.layer, revocationSweepEnabled))
   // Publishes the pki-client CRL for Envoy: at start, every 6 h, and after a
   // revocation completes. Its own fiber; unset NAS_VAULT_* disables it only.
-  yield* Effect.forkScoped(crlPublisherWorkerLoop(FetchHttpClient.layer, crlState))
+  yield* Effect.forkScoped(crlPublisherWorkerLoop(FetchHttpClient.layer, crlState, crlPublisherEnabled))
   yield* pollLoop
 }).pipe(Effect.scoped)
 

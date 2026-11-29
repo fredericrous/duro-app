@@ -50,3 +50,16 @@ known user that expired within the cap, and only after a fresh OIDC login as
 that user. Both checks are named, with the test that proves each.
 
 Filed 2026-11-26 from the cert-revocation Phase 1 session's inbox.
+
+## The person's rule (2026-11-26)
+
+For a family homelab: security, but simple.
+
+- A certificate expired less than 14 days ago and not revoked keeps the full
+  flow, a QR code and an email, as before the revoked-cert-notice branch.
+- A revoked certificate is email-only and confined to /devices.
+- Past 14 days it is undecided. The lean is email-only plus a fresh sign-in,
+  not a hard refusal.
+
+The revoked-cert-notice code already treats a merely expired, unrevoked cert
+as NotRevoked, so it needs no change. The work is the dedicated listener.

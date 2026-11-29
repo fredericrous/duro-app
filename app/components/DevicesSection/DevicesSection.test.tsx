@@ -63,6 +63,13 @@ function renderSection(
   })
 }
 
+const alertWithText = async (text: string) => {
+  const alerts = await screen.findAllByRole("alert")
+  const match = alerts.find((alert) => alert.textContent?.includes(text))
+  if (!match) throw new Error(`no alert says: ${text}`)
+  return match
+}
+
 describe("DevicesSection", () => {
   it("renders the empty-state copy when there are no devices", async () => {
     renderSection()
@@ -372,5 +379,23 @@ describe("the claimed-platform column", () => {
     renderSection({ certificates: [certExpiringIn(60, "PLATFRM2", { label: "iPhone", claimedPlatform: "iPhone" })] })
     await screen.findByText("iPhone")
     expect(screen.getAllByText("iPhone")).toHaveLength(1)
+  })
+
+  it("shows an error alert, not the empty state, when the certificates could not be loaded", async () => {
+    renderSection({ certificatesFailed: true })
+    expect(await alertWithText(t("devices.list.loadFailed"))).toBeInTheDocument()
+    expect(screen.queryByText(t("devices.list.empty"))).not.toBeInTheDocument()
+  })
+
+  it("disables both issue buttons when the pending claim could not be checked", async () => {
+    renderSection({
+      pendingClaimFailed: true,
+      presentedRevoked: { revokedAt: new Date().toISOString(), label: null },
+    })
+    expect(await alertWithText(t("devices.pending.checkFailed"))).toBeInTheDocument()
+    // The header button and the revoked-certificate remedy carry the same name.
+    const issueButtons = screen.getAllByRole("button", { name: t("devices.newCert") })
+    expect(issueButtons).toHaveLength(2)
+    for (const button of issueButtons) expect(button).toBeDisabled()
   })
 })

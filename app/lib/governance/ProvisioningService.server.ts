@@ -3,6 +3,7 @@ import * as SqlClient from "@effect/sql/SqlClient"
 import * as SqlError from "@effect/sql/SqlError"
 import { MigrationsRan } from "~/lib/db/client.server"
 import { PluginHost } from "~/lib/plugins/PluginHost.server"
+import type { PluginNotFound } from "~/lib/plugins/errors"
 import { decodeProvisioningJob, type ProvisioningJob } from "./types"
 
 // ---------------------------------------------------------------------------
@@ -143,6 +144,51 @@ const markFailed = (sql: SqlClient.SqlClient, jobId: string, errorMsg: string) =
     "Failed to mark job as failed",
   )
 
+/** Attempts value the worker's stale-retry loop (attempts < 5) never requeues. */
+export const TERMINAL_ATTEMPTS = 5
+
+/** A job whose plugin is no longer registered can never succeed: fail it for good. */
+const markRemovedPlugin = (sql: SqlClient.SqlClient, jobId: string) =>
+  withErr(
+    sql`
+      UPDATE provisioning_jobs
+      SET status = 'failed', attempts = ${TERMINAL_ATTEMPTS}, last_error = 'plugin removed'
+      WHERE id = ${jobId}
+    `.pipe(Effect.asVoid),
+    "Failed to mark job as failed (plugin removed)",
+  )
+
+/** Failed jobs older than five minutes with attempts left, oldest first. */
+export const staleFailedJobs = (limit: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    return yield* withErr(
+      sql<{ id: string }>`
+        SELECT id FROM provisioning_jobs
+        WHERE status = 'failed'
+          AND created_at < NOW() - INTERVAL '300 seconds'
+          AND attempts < ${TERMINAL_ATTEMPTS}
+        ORDER BY created_at ASC
+        LIMIT ${limit}
+      `,
+      "Failed to list stale failed jobs",
+    )
+  })
+
+/** Count of failed jobs that have used all their attempts. */
+export const exhaustedJobCount = () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    const rows = yield* withErr(
+      sql<{ exhausted: string | number }>`
+        SELECT count(*) AS exhausted FROM provisioning_jobs
+        WHERE status = 'failed' AND attempts >= ${TERMINAL_ATTEMPTS}
+      `,
+      "Failed to count exhausted jobs",
+    )
+    return Number(rows[0]?.exhausted ?? 0)
+  })
+
 /** Core processing logic shared by processNextPending and processJob. */
 const processJobInternal = (sql: SqlClient.SqlClient, job: ProvisioningJob) =>
   Effect.gen(function* () {
@@ -182,7 +228,7 @@ const processJobInternal = (sql: SqlClient.SqlClient, job: ProvisioningJob) =>
     const connectorType = system.connectorType ?? "http"
 
     // 3. Dispatch on connector_type
-    const dispatchEffect: Effect.Effect<void, ProvisioningError, PluginHost> =
+    const dispatchEffect: Effect.Effect<void, ProvisioningError | PluginNotFound, PluginHost> =
       connectorType === "plugin" && system.pluginSlug
         ? Effect.gen(function* () {
             const host = yield* PluginHost
@@ -190,7 +236,11 @@ const processJobInternal = (sql: SqlClient.SqlClient, job: ProvisioningJob) =>
               job.operation === "provision"
                 ? host.runProvision(system.pluginSlug!, job.grantId, job.connectedSystemId)
                 : host.runDeprovision(system.pluginSlug!, job.grantId, job.connectedSystemId)
-            yield* op.pipe(Effect.mapError((e) => new ProvisioningError({ message: e.message, cause: e })))
+            yield* op.pipe(
+              Effect.mapError((e) =>
+                e._tag === "PluginNotFound" ? e : new ProvisioningError({ message: e.message, cause: e }),
+              ),
+            )
           })
         : connectorType === "http"
           ? (() => {
@@ -235,7 +285,10 @@ const processJobInternal = (sql: SqlClient.SqlClient, job: ProvisioningJob) =>
                 Effect.logWarning("provisioning job: marking completed failed", { error: String(e) }),
               ),
             )
-          : markFailed(sql, job.id, Cause.pretty(exit.cause)).pipe(
+          : (Array.from(Cause.failures(exit.cause)).some((failure) => failure._tag === "PluginNotFound")
+              ? markRemovedPlugin(sql, job.id)
+              : markFailed(sql, job.id, Cause.pretty(exit.cause))
+            ).pipe(
               Effect.tap(() =>
                 Effect.logError("provisioning job failed").pipe(
                   Effect.annotateLogs({
@@ -250,6 +303,9 @@ const processJobInternal = (sql: SqlClient.SqlClient, job: ProvisioningJob) =>
                 Effect.logWarning("provisioning job: marking failed failed", { error: String(e) }),
               ),
             ),
+      ),
+      Effect.mapError((e) =>
+        e._tag === "PluginNotFound" ? new ProvisioningError({ message: `Plugin not found: ${e.slug}`, cause: e }) : e,
       ),
     )
   })

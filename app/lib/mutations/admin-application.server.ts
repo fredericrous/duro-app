@@ -1,4 +1,4 @@
-import { Effect, Either, Schema } from "effect"
+import { Data, Effect, Either, type Context, Schema } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import { decodeForm, FormNonEmptyText, FormOptionalText, normalizeDateInput } from "~/lib/form.server"
 import { ApplicationRepo } from "~/lib/governance/ApplicationRepo.server"
@@ -140,46 +140,130 @@ export type AdminApplicationResult =
   | { success: true; message: string; total?: number; created?: number; updated?: number; disabled?: number }
   | { error: string; detail?: string }
 
+export class ApplicationNotFound extends Data.TaggedError("ApplicationNotFound")<{
+  readonly applicationId: string
+}> {}
+
+type ApplicationUpdate = Parameters<Context.Tag.Service<typeof ApplicationRepo>["update"]>[1]
+
 /**
  * Handle an application-admin mutation. Infrastructure failures on the simple
  * CRUD intents propagate (the route orDies them to its error boundary, as
- * before); syncNow and createGrant map failures to result values because the
+ * before), and updateSettings fails with ApplicationNotFound for a missing
+ * application (the route answers 404); syncNow and createGrant map failures to result values because the
  * UI renders their outcome inline.
  */
 export function handleAdminApplicationMutation(appId: string, actor: Principal, mutation: AdminApplicationMutation) {
   return Effect.gen(function* () {
     switch (mutation.intent) {
       case "createRole": {
+        const sql = yield* SqlClient.SqlClient
         const repo = yield* RbacRepo
-        yield* repo.createRole(appId, mutation.slug, mutation.displayName, mutation.description)
+        const audit = yield* AuditService
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            const role = yield* repo.createRole(appId, mutation.slug, mutation.displayName, mutation.description)
+            yield* audit.emit({
+              eventType: "role.created",
+              actorId: actor.id,
+              targetType: "role",
+              targetId: role.id,
+              applicationId: appId,
+              metadata: { slug: mutation.slug, displayName: mutation.displayName, description: mutation.description },
+            })
+          }),
+        )
         return { success: true, message: "role_created" as const }
       }
 
       case "createEntitlement": {
+        const sql = yield* SqlClient.SqlClient
         const repo = yield* RbacRepo
-        yield* repo.createEntitlement(appId, mutation.slug, mutation.displayName, mutation.description)
+        const audit = yield* AuditService
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            const entitlement = yield* repo.createEntitlement(
+              appId,
+              mutation.slug,
+              mutation.displayName,
+              mutation.description,
+            )
+            yield* audit.emit({
+              eventType: "entitlement.created",
+              actorId: actor.id,
+              targetType: "entitlement",
+              targetId: entitlement.id,
+              applicationId: appId,
+              metadata: { slug: mutation.slug, displayName: mutation.displayName, description: mutation.description },
+            })
+          }),
+        )
         return { success: true, message: "entitlement_created" as const }
       }
 
       case "updateSettings": {
+        const sql = yield* SqlClient.SqlClient
         const repo = yield* ApplicationRepo
-        const fields: Record<string, unknown> = {}
+        const audit = yield* AuditService
+        const fields: ApplicationUpdate = {}
         if (mutation.accessMode) fields.accessMode = mutation.accessMode
         fields.enabled = mutation.enabled === "true"
         if (mutation.ownerId !== undefined) fields.ownerId = mutation.ownerId
-        yield* repo.update(appId, fields)
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            const before = yield* repo.findById(appId)
+            if (before === null) return yield* new ApplicationNotFound({ applicationId: appId })
+            yield* repo.update(appId, fields)
+            const beforeValues: Record<string, unknown> = {}
+            const afterValues: Record<string, unknown> = {}
+            const beforeRow: Record<string, unknown> = { ...before }
+            for (const [field, value] of Object.entries(fields)) {
+              if (beforeRow[field] !== value) {
+                beforeValues[field] = beforeRow[field]
+                afterValues[field] = value
+              }
+            }
+            yield* audit.emit({
+              eventType: "application.settings_updated",
+              actorId: actor.id,
+              targetType: "application",
+              targetId: appId,
+              applicationId: appId,
+              metadata: { before: beforeValues, after: afterValues },
+            })
+          }),
+        )
         return { success: true, message: "settings_updated" as const }
       }
 
       case "createResource": {
+        const sql = yield* SqlClient.SqlClient
         const repo = yield* RbacRepo
-        yield* repo.createResource({
-          applicationId: appId,
-          resourceType: mutation.resourceType,
-          displayName: mutation.displayName,
-          externalId: mutation.externalId,
-          path: mutation.path,
-        })
+        const audit = yield* AuditService
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            const resource = yield* repo.createResource({
+              applicationId: appId,
+              resourceType: mutation.resourceType,
+              displayName: mutation.displayName,
+              externalId: mutation.externalId,
+              path: mutation.path,
+            })
+            yield* audit.emit({
+              eventType: "resource.created",
+              actorId: actor.id,
+              targetType: "resource",
+              targetId: resource.id,
+              applicationId: appId,
+              metadata: {
+                resourceType: mutation.resourceType,
+                displayName: mutation.displayName,
+                externalId: mutation.externalId,
+                path: mutation.path,
+              },
+            })
+          }),
+        )
         return { success: true, message: "resource_created" as const }
       }
 
