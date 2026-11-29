@@ -1,0 +1,19 @@
+greengate-provenance-v1
+commit 7267e8e1f6935775d73c08a9cfbfed4c2a4dd05f
+tree 9fd2a6a37a7734c3f7f36a535bbce6fb0057b3a1
+canon 7e6b61f1d17da1e03b0491cc76ba014087e71729
+patch 397c2aefa3d81c29ee6f392c99eb035f0ce78c02
+plan docs/plans/2026-11-28-half-built-audit.md 5829ff81bf33bcd0190f9f1577f2257c035f2c7739e5d1c108152ae096551284
+review reviewed 1da57180116261a731dc5e893680b566585dd7175dbe9b99e62d67a7200831b5
+code-review backend reviewed 1da57180116261a731dc5e893680b566585dd7175dbe9b99e62d67a7200831b5
+code-review lang:typescript reviewed 1da57180116261a731dc5e893680b566585dd7175dbe9b99e62d67a7200831b5
+code-review react carried eb7145a5cbe0e082c08b4ea583aa7d5bd4e243158af7774cfaa6678419d32f4e
+preview approved
+producer greenbelay 6.18.4
+
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg7UOvJ8myo4dhW907VFty7T/bUV
+RFQerK+MWJ4bjChwcAAAAUZ3JlZW5nYXRlLXByb3ZlbmFuY2UAAAAAAAAABnNoYTUxMgAA
+AFMAAAALc3NoLWVkMjU1MTkAAABAVM7MzF2bNEie4ZPdzXEzxkPqGRoZnFlLB9BYHUrGaa
+S/xTzSKwS0pHRKEk2fr3iXOtLH4Qiw+di+rp7WsgnJCw==
+-----END SSH SIGNATURE-----
