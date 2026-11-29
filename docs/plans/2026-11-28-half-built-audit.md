@@ -1,6 +1,5 @@
 ---
-status: active
-next: Phase 5 — merge the homelab alerts PR, then release and deploy duro-app, then the post-deploy checks
+status: done
 branch: fix/half-built-audit
 repos: [duro-app, homelab]
 adrs: []
@@ -238,6 +237,7 @@ Observed 2026-11-28 in `duro-app-wt-half-built`, before the push (input → expe
 - Migration 0039 after seeding pre-migration rows (`0039_fail_removed_plugin_jobs.test.ts`) → the gitea-teams connector is disabled, its unfinished jobs are `failed`/5/`plugin removed`, completed history and other connectors are untouched → passed. A late job for an unregistered plugin (`ProvisioningService.server.test.ts`) → terminal after one processing, not in `staleFailedJobs`, counted by `exhaustedJobCount` → passed.
 - Pending and abandoned boundaries (`app/worker/revocation-loop.test.ts`, "CrlDbLive on the real schema"; the plan named `CrlDb.server.test.ts`, and the cases sit beside the existing CrlDbLive ones instead) → a row at the cap is abandoned and not pending; a row at cap − 1 is pending; an expired row at the cap is neither → passed. `/metrics` text (`metrics.test.ts`) → one HELP/TYPE pair for `duro_worker_loop_enabled` with both series, and a disabled loop reads 0 → passed. A layer failure or defect sets the loop's Ref to false (`revocation-loop.test.ts`) → passed.
 - Browser check (verify-duro-app, browser-check on chrome-devtools, isolated contexts, 1280×800 and 390×844), against a normal dev server and a throwaway copy whose repository calls are forced to fail:
+
   - normal → no load-error alert, lists rendered, no overflow → as expected;
   - forced failure → `/settings/api-keys` shows "Your API keys could not be loaded…" inside its section with no empty-state text; `/devices` shows both alerts, no empty text, "Add a device" disabled, scrollWidth = clientWidth at 390, and no console errors → as expected.
 
@@ -259,6 +259,7 @@ Observed 2026-11-28 in `duro-app-wt-half-built`, before the push (input → expe
 ## Implementation review
 
 - implementation-review (opus): approve-with-changes in 3 rounds. Fixed:
+
   - the misplaced doc comment and the placeholder test names;
   - a missing app now answers 404 instead of dying;
   - recovery returns its 403s instead of throwing them;
@@ -269,5 +270,16 @@ Observed 2026-11-28 in `duro-app-wt-half-built`, before the push (input → expe
 - backend (opus): approve-with-changes. Fixed: provisioning queries moved to ProvisioningService with DB tests, a typed PluginNotFound pinned by a test, defects disable a loop's gauge, and not-found on updateSettings. Deliberate: no `FOR UPDATE`, and no route-level 404 test.
 - lang:typescript (opus): approve-with-changes. Fixed: the typed PluginNotFound, the decoded count, the dropped cast, the squashed cause in the log, and the tag asserted in tests. Deliberate: flags over unions (as the plan chose them), no shared actor helper, the derived `ApplicationUpdate`, and a returned `Response` rather than `data()`.
 - react (opus): approve. Fixed: the devices alerts moved first in their Stack. Deliberate: no `aria-describedby`, and no accessible name on the Alert (greenrack's Alert exposes none).
+
+## Outcome
+
+Live 2026-11-29. Order as planned: homelab #1378 merged first (its three new rules were loaded in the cluster before the deploy), then duro-app #201, release v1.69.0 (chart 1.69.0), and homelab #1380 deployed it at 12:44 UTC (HelmRelease `duro.v154`).
+
+- Pre-deploy counts (psql on `duro`) → recorded → 0 abandoned revocations, 0 pending, 0 exhausted provisioning jobs, 0 unfinished gitea-teams jobs.
+- Migration 0039 in production → applied, connector disabled → `_migrations` row 39 `fail_removed_plugin_jobs` at 12:44:10 UTC (the web pod; the worker then logged "already applied 39"); the `gitea-teams` connected system is `disabled`.
+- Worker `/metrics` after the rollout → the three gauges, both loops at 1 → `duro_revocations_pending 0`, `duro_revocations_abandoned 0`, `duro_worker_loop_enabled{loop="revocation_sweep"} 1`, `{loop="crl_publisher"} 1`, `duro_provisioning_jobs_exhausted 0`.
+- Prometheus contract counts → 1, 2, 1 → 1, 2, 1. None of `ClientCertRevocationAbandoned`, `DuroWorkerLoopDisabled` or `DuroProvisioningJobsExhausted` fires.
+- Not caused by this change, found during observation: the CRL publisher's cycles fail with `ECONNRESET` on `nas-vault.vault.mesh:15443` from both the web and worker pods. `CrossClusterMeshUnreachable` has been firing since 07:59 UTC, and the last good publish was 02:18; the 08:18 cycle failed on the previous worker (`duro-worker-69886f67b5`, image 1.68.0), before this deploy. `ClientCRLPublishStale` fires about 14:30 if the mesh stays down; the CRL itself is valid until about 2026-12-06. The mesh outage is homelab's, tracked by its own firing alert, outside this plan.
+- Still to observe, by 2026-12-13 with t23 (the same audit-actor contract): an audit row from recovery approve or deny, or from settings self-revoke, whose `actor_id` joins to a principal with `external_id` equal to the sub.
 
 <!-- panel: repos=duro-app,homelab adds=contract reviewers=backend,lang:typescript,platform,react,ui-design,po,architect,codex body-sha=a8ead8176cd8 -->
