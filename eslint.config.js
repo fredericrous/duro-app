@@ -1,5 +1,6 @@
 import { react } from "@greenharness/greenrack-eslint-config"
 import { effect, tests, greenspotter } from "@greenharness/greenspotter-eslint-config"
+import sonarjs from "eslint-plugin-sonarjs"
 
 export default [
   { ignores: ["build/**", ".react-router/**"] },
@@ -51,4 +52,11 @@ export default [
     },
   },
   ...greenspotter(),
+  {
+    // ADR-0089 code.size-signals: cognitive complexity is a warning, never a
+    // failure (severity is the gate, not --max-warnings).
+    files: ["app/**/*.{ts,tsx}"],
+    plugins: { sonarjs },
+    rules: { "sonarjs/cognitive-complexity": ["warn", 15] },
+  },
 ]
