@@ -2,6 +2,7 @@ import { Context, Effect, Data, Layer } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import * as SqlError from "@effect/sql/SqlError"
 import { MigrationsRan } from "~/lib/db/client.server"
+import type { GroupSyncChanges, MembershipChange } from "./membership-provisioning.server"
 
 export class GroupSyncError extends Data.TaggedError("GroupSyncError")<{
   readonly message: string
@@ -14,7 +15,12 @@ const withErr = <A>(effect: Effect.Effect<A, SqlError.SqlError>, message: string
 export class GroupSyncService extends Context.Tag("GroupSyncService")<
   GroupSyncService,
   {
-    readonly syncGroups: (principalId: string, oidcGroups: string[]) => Effect.Effect<void, GroupSyncError>
+    /**
+     * Syncs the person's OIDC groups into memberships and auto-synced grants and
+     * returns what it added or removed. It enqueues nothing: the caller does, off
+     * the login path.
+     */
+    readonly syncGroups: (principalId: string, oidcGroups: string[]) => Effect.Effect<GroupSyncChanges, GroupSyncError>
   }
 >() {}
 
@@ -28,6 +34,9 @@ export const GroupSyncServiceLive = Layer.effect(
       syncGroups: (principalId, oidcGroups) =>
         withErr(
           Effect.gen(function* () {
+            const membershipsAdded: MembershipChange[] = []
+            const grantsAdded: string[] = []
+
             // Get all mappings for the user's OIDC groups
             const mappings = yield* sql`SELECT * FROM group_mappings WHERE oidc_group_name = ANY(${oidcGroups})`
 
@@ -35,11 +44,13 @@ export const GroupSyncServiceLive = Layer.effect(
               const m = mapping as any
               if (m.principalGroupId) {
                 // Ensure group membership
-                yield* sql`
+                const inserted = yield* sql`
                   INSERT INTO group_memberships (group_id, member_id)
                   VALUES (${m.principalGroupId}, ${principalId})
                   ON CONFLICT (group_id, member_id) DO NOTHING
+                  RETURNING group_id
                 `
+                if (inserted.length > 0) membershipsAdded.push({ groupId: m.principalGroupId, memberId: principalId })
               }
               if (m.roleId && m.applicationId) {
                 // Check if a synced grant already exists (avoid duplicates)
@@ -51,16 +62,18 @@ export const GroupSyncServiceLive = Layer.effect(
                     AND reason = 'auto-synced from OIDC group'
                 `
                 if (existing.length === 0) {
-                  yield* sql`
+                  const granted = yield* sql<{ id: string }>`
                     INSERT INTO grants (principal_id, role_id, granted_by, reason)
                     VALUES (${principalId}, ${m.roleId}, ${principalId}, 'auto-synced from OIDC group')
+                    RETURNING id
                   `
+                  grantsAdded.push(...granted.map((row) => row.id))
                 }
               }
             }
 
             // Remove memberships for groups no longer in OIDC claims
-            yield* sql`
+            const removed = yield* sql<{ groupId: string }>`
               DELETE FROM group_memberships
               WHERE member_id = ${principalId}
                 AND group_id IN (
@@ -68,10 +81,12 @@ export const GroupSyncServiceLive = Layer.effect(
                   WHERE principal_group_id IS NOT NULL
                     AND oidc_group_name != ALL(${oidcGroups})
                 )
+              RETURNING group_id
             `
+            const membershipsRemoved = removed.map((row) => ({ groupId: row.groupId, memberId: principalId }))
 
             // Revoke auto-synced grants for roles whose OIDC group is no longer present
-            yield* sql`
+            const revoked = yield* sql<{ id: string }>`
               UPDATE grants SET revoked_at = NOW(), revoked_by = ${principalId}
               WHERE principal_id = ${principalId}
                 AND reason = 'auto-synced from OIDC group'
@@ -81,7 +96,15 @@ export const GroupSyncServiceLive = Layer.effect(
                   WHERE role_id IS NOT NULL
                     AND oidc_group_name != ALL(${oidcGroups})
                 )
+              RETURNING id
             `
+
+            return {
+              membershipsAdded,
+              membershipsRemoved,
+              grantsAdded,
+              grantsRevoked: revoked.map((row) => row.id),
+            } satisfies GroupSyncChanges
           }),
           "Failed to sync groups",
         ),

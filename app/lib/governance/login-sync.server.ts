@@ -1,7 +1,9 @@
 import { Effect } from "effect"
+import * as SqlClient from "@effect/sql/SqlClient"
 import { PrincipalRepo } from "./PrincipalRepo.server"
 import { GroupSyncService } from "./GroupSyncService.server"
 import { AuditService } from "./AuditService.server"
+import { enqueueGroupSyncChanges } from "./membership-provisioning.server"
 
 export interface LoginUser {
   readonly sub: string
@@ -27,7 +29,12 @@ export const syncLogin = (user: LoginUser, ipAddress?: string) =>
     const audit = yield* AuditService
 
     const principal = yield* principalRepo.ensureUser(user.sub, user.name, user.email)
-    yield* groupSync.syncGroups(principal.id, user.groups)
+    const changes = yield* groupSync.syncGroups(principal.id, user.groups)
+
+    // Provisioning rides behind the login: enqueueing runs in the background
+    // and never fails or delays the sign-in (the worker processes the jobs).
+    const sql = yield* SqlClient.SqlClient
+    yield* enqueueGroupSyncChanges(sql, changes).pipe(Effect.forkDaemon)
 
     yield* audit
       .emit({

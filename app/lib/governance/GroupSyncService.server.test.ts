@@ -8,6 +8,7 @@ import { GroupSyncService, GroupSyncServiceLive } from "~/lib/governance/GroupSy
 import { PrincipalRepoLive } from "~/lib/governance/PrincipalRepo.server"
 import { GrantRepoLive } from "~/lib/governance/GrantRepo.server"
 import { RbacRepoLive } from "~/lib/governance/RbacRepo.server"
+import { enqueueGroupSyncChanges } from "~/lib/governance/membership-provisioning.server"
 import { ApplicationRepoLive } from "~/lib/governance/ApplicationRepo.server"
 
 const TestLayer = Layer.mergeAll(
@@ -147,6 +148,43 @@ describe("GroupSyncService", () => {
           WHERE member_id = 'p-sync-user' AND group_id = 'g-alpha'
         `
         expect(memberships.length).toBe(1)
+      }),
+    )
+  })
+})
+
+describe("GroupSyncService — reported changes", () => {
+  it.layer(TestLayer)("returns what it added and removed", (it) => {
+    it.effect("reports memberships and auto-synced grants, and nothing on a repeat sync", () =>
+      Effect.gen(function* () {
+        yield* seedTestData
+        const groupSync = yield* GroupSyncService
+
+        const first = yield* groupSync.syncGroups("p-sync-user", ["alpha", "admin"])
+        expect(first.membershipsAdded).toEqual([{ groupId: "g-alpha", memberId: "p-sync-user" }])
+        expect(first.grantsAdded).toHaveLength(1)
+        expect(first.membershipsRemoved).toEqual([])
+
+        const repeat = yield* groupSync.syncGroups("p-sync-user", ["alpha", "admin"])
+        expect(repeat).toEqual({ membershipsAdded: [], membershipsRemoved: [], grantsAdded: [], grantsRevoked: [] })
+
+        const dropped = yield* groupSync.syncGroups("p-sync-user", [])
+        expect(dropped.membershipsRemoved).toEqual([{ groupId: "g-alpha", memberId: "p-sync-user" }])
+        expect(dropped.grantsRevoked).toEqual(first.grantsAdded)
+      }),
+    )
+  })
+
+  it.layer(TestLayer)("enqueues behind the sync", (it) => {
+    it.effect("an enqueue failure is logged and does not fail the caller", () =>
+      Effect.gen(function* () {
+        yield* seedTestData
+        const groupSync = yield* GroupSyncService
+        const sql = yield* SqlClient.SqlClient
+        const changes = yield* groupSync.syncGroups("p-sync-user", ["alpha"])
+        yield* sql`DROP TABLE grants CASCADE`
+        // Completing at all is the assertion: the failing enqueue is logged.
+        yield* enqueueGroupSyncChanges(sql, changes)
       }),
     )
   })

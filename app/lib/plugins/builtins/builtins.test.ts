@@ -58,7 +58,9 @@ describe("lldap-group-membership specifics", () => {
 
   it("includes provisioning templates for nextcloud, gitea, and immich", () => {
     const slugs = (lldapGroupMembershipPlugin.provisioningTemplates ?? []).map((t) => t.appSlug)
-    expect(slugs).toEqual(expect.arrayContaining(["nextcloud", "gitea", "immich"]))
+    expect(slugs).toEqual(
+      expect.arrayContaining(["nextcloud", "gitea", "immich", "seerr", "sonarr", "radarr", "prowlarr", "qbittorrent"]),
+    )
   })
 })
 

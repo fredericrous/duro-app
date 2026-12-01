@@ -7,6 +7,7 @@ import { makeScopedHttpClient } from "./scoped/ScopedHttpClient"
 import { makeScopedVaultClient } from "./scoped/ScopedVaultClient"
 import { makeScopedAuditService } from "./scoped/ScopedAuditService"
 import type { GrantContext, PluginManifest, PluginServices } from "./contracts"
+import { ACCESS_GRANT_APP_SLUGS, type Grant } from "~/lib/governance/types"
 import { GrantRepo } from "~/lib/governance/GrantRepo.server"
 import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
 import { RbacRepo } from "~/lib/governance/RbacRepo.server"
@@ -27,11 +28,13 @@ export class PluginHost extends Context.Tag("PluginHost")<
       pluginSlug: string,
       grantId: string,
       connectedSystemId: string,
+      memberPrincipalId: string | null,
     ) => Effect.Effect<void, PluginHostError | PluginNotFound>
     readonly runDeprovision: (
       pluginSlug: string,
       grantId: string,
       connectedSystemId: string,
+      memberPrincipalId: string | null,
     ) => Effect.Effect<void, PluginHostError | PluginNotFound>
   }
 >() {}
@@ -53,29 +56,59 @@ export const PluginHostLive = Layer.effect(
     const lldap = yield* LldapClient
     const audit = yield* AuditService
 
-    const loadGrantContext = (grantId: string, connectedSystemId: string) =>
+    /**
+     * The role whose mapping a grant resolves to. A role grant is its own role;
+     * an `access` entitlement grant on one of the access-enforced apps resolves
+     * to that app's viewer role, which every template maps to the app's group.
+     */
+    const resolveEffectiveRole = (grant: Grant, grantId: string) =>
+      Effect.gen(function* () {
+        if (grant.roleId) {
+          const role = yield* rbac.findRoleById(grant.roleId)
+          if (!role)
+            return yield* new PluginHostError({ pluginSlug: "", grantId, message: `Role ${grant.roleId} not found` })
+          return role
+        }
+        const entitlement = grant.entitlementId ? yield* rbac.findEntitlementById(grant.entitlementId) : null
+        if (!entitlement || entitlement.slug !== "access")
+          return yield* new PluginHostError({
+            pluginSlug: "",
+            grantId,
+            message: "Only role grants and access entitlement grants are supported by the plugin host",
+          })
+        const entitlementApp = yield* appRepo.findById(entitlement.applicationId)
+        if (!entitlementApp || !ACCESS_GRANT_APP_SLUGS.includes(entitlementApp.slug))
+          return yield* new PluginHostError({
+            pluginSlug: "",
+            grantId,
+            message: `Access entitlement grants are not supported for application ${entitlement.applicationId}`,
+          })
+        const roles = yield* rbac.listRoles(entitlement.applicationId)
+        const viewer = roles.find((candidate) => candidate.slug === "viewer")
+        if (!viewer)
+          return yield* new PluginHostError({
+            pluginSlug: "",
+            grantId,
+            message: `Application ${entitlementApp.slug} has no viewer role to resolve its access entitlement`,
+          })
+        return viewer
+      })
+
+    const loadGrantContext = (grantId: string, connectedSystemId: string, memberPrincipalId: string | null) =>
       Effect.gen(function* () {
         const grant = yield* grantRepo.findById(grantId)
         if (!grant)
           return yield* new PluginHostError({ pluginSlug: "", grantId, message: `Grant ${grantId} not found` })
-        if (!grant.roleId)
-          return yield* new PluginHostError({
-            pluginSlug: "",
-            grantId,
-            message: "Only role grants are supported by the plugin host",
-          })
 
-        const principal = yield* principalRepo.findById(grant.principalId)
+        const principal = yield* principalRepo.findById(memberPrincipalId ?? grant.principalId)
         if (!principal)
           return yield* new PluginHostError({
             pluginSlug: "",
             grantId,
-            message: `Principal ${grant.principalId} not found`,
+            message: `Principal ${memberPrincipalId ?? grant.principalId} not found`,
           })
 
-        const role = yield* rbac.findRoleById(grant.roleId)
-        if (!role)
-          return yield* new PluginHostError({ pluginSlug: "", grantId, message: `Role ${grant.roleId} not found` })
+        const role = yield* resolveEffectiveRole(grant, grantId)
 
         const app = yield* appRepo.findById(role.applicationId)
         if (!app)
@@ -133,21 +166,65 @@ export const PluginHostLive = Layer.effect(
       }
     }
 
+    const emitSkipped = (
+      pluginSlug: string,
+      grantId: string,
+      grantContext: GrantContext,
+      operation: "provision" | "deprovision",
+      reason: string,
+    ) =>
+      audit
+        .emit({
+          eventType: "plugin.action.skipped",
+          targetType: "grant",
+          targetId: grantId,
+          applicationId: grantContext.applicationId,
+          metadata: { plugin: pluginSlug, operation, reason },
+        })
+        .pipe(
+          Effect.catchAll((e) => Effect.logWarning("plugin.action.skipped audit emit failed", { error: String(e) })),
+        )
+
+    /** A group principal or a principal with no external id names no LLDAP user to act on. */
+    const hasNoUserToActOn = (grantContext: GrantContext) =>
+      grantContext.principal.principalType === "group" || !grantContext.principal.externalId
+
     return {
-      runProvision: (pluginSlug, grantId, connectedSystemId) =>
+      runProvision: (pluginSlug, grantId, connectedSystemId, memberPrincipalId) =>
         Effect.gen(function* () {
           const plugin = yield* registry.get(pluginSlug)
-          const ctx = yield* loadGrantContext(grantId, connectedSystemId)
+          const grantContext = yield* loadGrantContext(grantId, connectedSystemId, memberPrincipalId)
           const { manifest } = plugin
 
           // Validate config against schema
           yield* Effect.try({
-            try: () => Schema.decodeUnknownSync(manifest.configSchema)(ctx.config),
+            try: () => Schema.decodeUnknownSync(manifest.configSchema)(grantContext.config),
             catch: (e) =>
               new PluginHostError({ pluginSlug, grantId, message: `Config validation failed: ${e}`, cause: e }),
           })
 
-          const svc = buildServices(pluginSlug, manifest, ctx.config)
+          if (hasNoUserToActOn(grantContext)) {
+            yield* emitSkipped(pluginSlug, grantId, grantContext, "provision", "principal_has_no_external_user")
+            return
+          }
+
+          // A retried add must not outlive the access it was enqueued for: the
+          // desired membership is recomputed now, so an add that runs after a
+          // revoke or a membership removal is a no-op.
+          const stillDesired = yield* grantRepo
+            .isActiveFor(grantId, grantContext.principal.id)
+            .pipe(
+              Effect.mapError(
+                (e) =>
+                  new PluginHostError({ pluginSlug, grantId, message: `Desired-membership check failed`, cause: e }),
+              ),
+            )
+          if (!stillDesired) {
+            yield* emitSkipped(pluginSlug, grantId, grantContext, "provision", "grant_no_longer_active_for_principal")
+            return
+          }
+
+          const pluginServices = buildServices(pluginSlug, manifest, grantContext.config)
 
           // Audit: invoked
           yield* audit
@@ -155,12 +232,12 @@ export const PluginHostLive = Layer.effect(
               eventType: "plugin.action.invoked",
               targetType: "grant",
               targetId: grantId,
-              applicationId: ctx.applicationId,
+              applicationId: grantContext.applicationId,
               metadata: {
                 plugin: pluginSlug,
                 operation: "provision",
-                roleSlug: ctx.role.slug,
-                principalId: ctx.principal.id,
+                roleSlug: grantContext.role.slug,
+                principalId: grantContext.principal.id,
               },
             })
             .pipe(
@@ -172,8 +249,12 @@ export const PluginHostLive = Layer.effect(
           // Dispatch: declarative or imperative
           const work =
             manifest.imperative && plugin.provision
-              ? plugin.provision(ctx, svc)
-              : applyPermissionStrategy(manifest.permissionStrategy.byRoleSlug[ctx.role.slug] ?? [], ctx, svc)
+              ? plugin.provision(grantContext, pluginServices)
+              : applyPermissionStrategy(
+                  manifest.permissionStrategy.byRoleSlug[grantContext.role.slug] ?? [],
+                  grantContext,
+                  pluginServices,
+                )
 
           // Timeout + audit envelope
           yield* work.pipe(
@@ -193,7 +274,7 @@ export const PluginHostLive = Layer.effect(
                   eventType: Exit.isSuccess(exit) ? "plugin.action.completed" : "plugin.action.failed",
                   targetType: "grant",
                   targetId: grantId,
-                  applicationId: ctx.applicationId,
+                  applicationId: grantContext.applicationId,
                   metadata: {
                     plugin: pluginSlug,
                     operation: "provision",
@@ -207,22 +288,42 @@ export const PluginHostLive = Layer.effect(
           )
         }),
 
-      runDeprovision: (pluginSlug, grantId, connectedSystemId) =>
+      runDeprovision: (pluginSlug, grantId, connectedSystemId, memberPrincipalId) =>
         Effect.gen(function* () {
           const plugin = yield* registry.get(pluginSlug)
-          const ctx = yield* loadGrantContext(grantId, connectedSystemId)
+          const grantContext = yield* loadGrantContext(grantId, connectedSystemId, memberPrincipalId)
           const { manifest } = plugin
 
           yield* Effect.try({
-            try: () => Schema.decodeUnknownSync(manifest.configSchema)(ctx.config),
+            try: () => Schema.decodeUnknownSync(manifest.configSchema)(grantContext.config),
             catch: (e) =>
               new PluginHostError({ pluginSlug, grantId, message: `Config validation failed: ${e}`, cause: e }),
           })
 
+          if (hasNoUserToActOn(grantContext)) {
+            yield* emitSkipped(pluginSlug, grantId, grantContext, "deprovision", "principal_has_no_external_user")
+            return
+          }
+
+          // A stale deprovision must not outlive a re-grant: when the member
+          // has regained access since the job was enqueued, there is nothing to remove.
+          const regainedAccess = yield* grantRepo
+            .isActiveFor(grantId, grantContext.principal.id)
+            .pipe(
+              Effect.mapError(
+                (e) =>
+                  new PluginHostError({ pluginSlug, grantId, message: `Desired-membership check failed`, cause: e }),
+              ),
+            )
+          if (regainedAccess) {
+            yield* emitSkipped(pluginSlug, grantId, grantContext, "deprovision", "member_regained_access")
+            return
+          }
+
           // Over-revoke safety check (invariant 1): use the SPECIFIC
           // connected system for this job, not any system on the app.
           const mapping = yield* connectorMappings
-            .findByConnectedSystemAndRole(connectedSystemId, ctx.role.id)
+            .findByConnectedSystemAndRole(connectedSystemId, grantContext.role.id)
             .pipe(
               Effect.mapError(
                 (e) => new PluginHostError({ pluginSlug, grantId, message: `Failed to load mapping`, cause: e }),
@@ -233,7 +334,7 @@ export const PluginHostLive = Layer.effect(
             const hasOther = yield* grantRepo
               .hasOtherActiveMappingTo({
                 excludeGrantId: grantId,
-                principalId: ctx.principal.id,
+                principalId: grantContext.principal.id,
                 connectedSystemId: mapping.connectedSystemId,
                 externalRoleIdentifier: mapping.externalRoleIdentifier,
               })
@@ -249,7 +350,7 @@ export const PluginHostLive = Layer.effect(
                   eventType: "plugin.action.skipped",
                   targetType: "grant",
                   targetId: grantId,
-                  applicationId: ctx.applicationId,
+                  applicationId: grantContext.applicationId,
                   metadata: {
                     plugin: pluginSlug,
                     operation: "deprovision",
@@ -265,19 +366,19 @@ export const PluginHostLive = Layer.effect(
             }
           }
 
-          const svc = buildServices(pluginSlug, manifest, ctx.config)
+          const pluginServices = buildServices(pluginSlug, manifest, grantContext.config)
 
           yield* audit
             .emit({
               eventType: "plugin.action.invoked",
               targetType: "grant",
               targetId: grantId,
-              applicationId: ctx.applicationId,
+              applicationId: grantContext.applicationId,
               metadata: {
                 plugin: pluginSlug,
                 operation: "deprovision",
-                roleSlug: ctx.role.slug,
-                principalId: ctx.principal.id,
+                roleSlug: grantContext.role.slug,
+                principalId: grantContext.principal.id,
               },
             })
             .pipe(
@@ -288,8 +389,12 @@ export const PluginHostLive = Layer.effect(
 
           const work =
             manifest.imperative && plugin.deprovision
-              ? plugin.deprovision(ctx, svc)
-              : reversePermissionStrategy(manifest.permissionStrategy.byRoleSlug[ctx.role.slug] ?? [], ctx, svc)
+              ? plugin.deprovision(grantContext, pluginServices)
+              : reversePermissionStrategy(
+                  manifest.permissionStrategy.byRoleSlug[grantContext.role.slug] ?? [],
+                  grantContext,
+                  pluginServices,
+                )
 
           yield* work.pipe(
             Effect.timeout(Duration.millis(manifest.timeoutMs)),
@@ -308,7 +413,7 @@ export const PluginHostLive = Layer.effect(
                   eventType: Exit.isSuccess(exit) ? "plugin.action.completed" : "plugin.action.failed",
                   targetType: "grant",
                   targetId: grantId,
-                  applicationId: ctx.applicationId,
+                  applicationId: grantContext.applicationId,
                   metadata: {
                     plugin: pluginSlug,
                     operation: "deprovision",

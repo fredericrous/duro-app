@@ -60,6 +60,13 @@ export type ConnectorStatus = typeof ConnectorStatus.Type
 export const ConnectorDirection = Schema.Literal("push", "pull", "bidirectional")
 export type ConnectorDirection = typeof ConnectorDirection.Type
 
+/**
+ * Applications whose direct `access` entitlement grants provision through the
+ * plugin host, as the app's viewer role. Duro grants are the source of truth
+ * for these apps' gateway access.
+ */
+export const ACCESS_GRANT_APP_SLUGS: ReadonlyArray<string> = ["seerr", "sonarr", "radarr", "prowlarr", "qbittorrent"]
+
 export const JobOperation = Schema.Literal("provision", "deprovision")
 export type JobOperation = typeof JobOperation.Type
 
@@ -317,6 +324,7 @@ export const ProvisioningJobRow = Schema.Struct({
   id: Schema.String,
   connectedSystemId: Schema.String,
   grantId: Schema.String,
+  memberPrincipalId: Coerced.NullableString,
   operation: JobOperation,
   status: JobStatus,
   attempts: Schema.optionalWith(Schema.Number, { default: () => 0 }),
