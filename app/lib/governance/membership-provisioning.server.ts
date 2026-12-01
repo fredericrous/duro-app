@@ -201,20 +201,23 @@ export interface UnresolvedGrant {
 export interface AccessBackfillReport {
   readonly grantsEnqueued: number
   readonly jobsEnqueued: number
-  /** Grants that already have a pending, running or completed provision job: nothing to add. */
+  /** Grants that already have a provision job, in any status: nothing to add, retries are the worker's. */
   readonly grantsAlreadyProvisioned: number
   readonly unresolved: ReadonlyArray<UnresolvedGrant>
   /** Grants whose enqueue failed; the rest of the backfill still ran. */
   readonly failed: ReadonlyArray<string>
 }
 
-/** Has a provision job that is still live or finished? A failed one is retried by the backfill. */
+/**
+ * Has the grant ever had a provision job, in any status? A failed one counts:
+ * the worker retries failed jobs, and a backfill that enqueued again would stack
+ * a second, unbounded retry on top of it.
+ */
 const hasProvisionJob = (sql: SqlClient.SqlClient, grantId: string) =>
   sql<{ id: string }>`
     SELECT id FROM provisioning_jobs
     WHERE grant_id = ${grantId}
       AND operation = 'provision'
-      AND status IN ('pending', 'running', 'completed')
     LIMIT 1
   `.pipe(Effect.map((rows) => rows.length > 0))
 

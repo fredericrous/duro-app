@@ -98,4 +98,30 @@ describe("backfillAccessGrants", () => {
       }),
     )
   })
+
+  it.layer(makeTestDbLayer())("backfill, failed jobs", (it) => {
+    it.effect("a grant whose provision job failed is left to the worker's retries, not enqueued again", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`INSERT INTO principals (id, principal_type, external_id, display_name, email)
+                   VALUES ('p-admin4', 'user', 'admin4', 'Admin', 'ad4@x'), ('p-dave', 'user', 'dave', 'Dave', 'd@x')`
+        yield* sql`INSERT INTO applications (id, slug, display_name, access_mode, owner_id)
+                   VALUES ('app-radarr2', 'radarr', 'Radarr', 'request', 'p-admin4')`
+        yield* sql`INSERT INTO roles (id, application_id, slug, display_name)
+                   VALUES ('role-radarr2', 'app-radarr2', 'viewer', 'Viewer')`
+        yield* sql`INSERT INTO connected_systems (id, application_id, connector_type, config, status, plugin_slug, plugin_version)
+                   VALUES ('cs-radarr2', 'app-radarr2', 'plugin', '{}'::jsonb, 'active', 'p', '1.0.0')`
+        yield* sql`INSERT INTO grants (id, principal_id, role_id, granted_by)
+                   VALUES ('g-failed', 'p-dave', 'role-radarr2', 'p-admin4')`
+        yield* sql`INSERT INTO provisioning_jobs (connected_system_id, grant_id, operation, status)
+                   VALUES ('cs-radarr2', 'g-failed', 'provision', 'failed')`
+
+        const report = yield* backfillAccessGrants(sql)
+        const jobs = yield* sql<{ id: string }>`SELECT id FROM provisioning_jobs WHERE grant_id = 'g-failed'`
+
+        expect(report.grantsAlreadyProvisioned).toBeGreaterThanOrEqual(1)
+        expect(jobs).toHaveLength(1)
+      }),
+    )
+  })
 })
