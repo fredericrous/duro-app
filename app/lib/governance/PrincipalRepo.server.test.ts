@@ -182,4 +182,39 @@ describe("PrincipalRepo membership provisioning", () => {
       }),
     )
   })
+
+  it.layer(TestLayer)("PrincipalRepo membership rollback", (it) => {
+    it.effect("rolls the membership change back when the enqueue fails", () =>
+      Effect.gen(function* () {
+        const repo = yield* PrincipalRepo
+        const sql = yield* SqlClient.SqlClient
+        const admin = yield* repo.ensureUser("admin-sub", "Admin", "admin@example.com")
+        const alice = yield* repo.ensureUser("alice-sub", "Alice", "alice@example.com")
+        const group = yield* repo.createGroup("Media")
+        yield* sql`INSERT INTO applications (id, slug, display_name, access_mode, owner_id)
+                   VALUES ('app-1', 'sonarr', 'Sonarr', 'request', ${admin.id})`
+        yield* sql`INSERT INTO roles (id, application_id, slug, display_name) VALUES ('role-1', 'app-1', 'viewer', 'Viewer')`
+        yield* sql`INSERT INTO grants (id, principal_id, role_id, granted_by) VALUES ('g-1', ${group.id}, 'role-1', ${admin.id})`
+        yield* sql`INSERT INTO connected_systems (id, application_id, connector_type, config, status, plugin_slug, plugin_version)
+                   VALUES ('cs-1', 'app-1', 'plugin', '{}'::jsonb, 'active', 'lldap-group-membership', '1.0.0')`
+        yield* sql`CREATE FUNCTION refuse_job() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'enqueue refused'; END; $$ LANGUAGE plpgsql`
+        yield* sql`CREATE TRIGGER refuse_job BEFORE INSERT ON provisioning_jobs FOR EACH ROW EXECUTE FUNCTION refuse_job()`
+
+        const added = yield* Effect.either(repo.addMembership(group.id, alice.id))
+        const afterAdd = yield* sql`SELECT 1 FROM group_memberships WHERE group_id = ${group.id}`
+
+        expect(added._tag).toBe("Left")
+        expect(afterAdd).toHaveLength(0)
+
+        yield* sql`DROP TRIGGER refuse_job ON provisioning_jobs`
+        yield* repo.addMembership(group.id, alice.id)
+        yield* sql`CREATE TRIGGER refuse_job BEFORE INSERT ON provisioning_jobs FOR EACH ROW EXECUTE FUNCTION refuse_job()`
+        const removed = yield* Effect.either(repo.removeMembership(group.id, alice.id))
+        const afterRemove = yield* sql`SELECT 1 FROM group_memberships WHERE group_id = ${group.id}`
+
+        expect(removed._tag).toBe("Left")
+        expect(afterRemove).toHaveLength(1)
+      }),
+    )
+  })
 })

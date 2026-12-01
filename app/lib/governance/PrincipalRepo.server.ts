@@ -13,16 +13,6 @@ export class PrincipalRepoError extends Data.TaggedError("PrincipalRepoError")<{
 const withErr = <A>(effect: Effect.Effect<A, SqlError.SqlError | ParseResult.ParseError>, message: string) =>
   effect.pipe(Effect.mapError((e) => new PrincipalRepoError({ message, cause: e })))
 
-/** The membership change is committed; a failed enqueue is logged, never undoes it. */
-const logEnqueueFailure = <A, R>(effect: Effect.Effect<A, SqlError.SqlError, R>) =>
-  effect.pipe(
-    Effect.catchAll((e) =>
-      Effect.logWarning("membership change: provisioning enqueue failed").pipe(
-        Effect.annotateLogs({ error: String(e) }),
-      ),
-    ),
-  )
-
 export class PrincipalRepo extends Context.Tag("PrincipalRepo")<
   PrincipalRepo,
   {
@@ -109,8 +99,8 @@ export const PrincipalRepoLive = Layer.effect(
               ON CONFLICT DO NOTHING
               RETURNING member_id`
             if (added.length === 0) return
-            yield* enqueueMembershipJobs(sql, { groupId, memberId }, "provision").pipe(logEnqueueFailure)
-          }),
+            yield* enqueueMembershipJobs(sql, { groupId, memberId }, "provision")
+          }).pipe(sql.withTransaction),
           "Failed to add membership",
         ),
 
@@ -121,8 +111,8 @@ export const PrincipalRepoLive = Layer.effect(
               WHERE group_id = ${groupId} AND member_id = ${memberId}
               RETURNING member_id`
             if (removed.length === 0) return
-            yield* enqueueMembershipJobs(sql, { groupId, memberId }, "deprovision").pipe(logEnqueueFailure)
-          }),
+            yield* enqueueMembershipJobs(sql, { groupId, memberId }, "deprovision")
+          }).pipe(sql.withTransaction),
           "Failed to remove membership",
         ),
 

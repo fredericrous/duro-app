@@ -70,7 +70,10 @@ const fakePlugin = mkFakePlugin
  * Typed signature for a plugin lifecycle callback. Used to type vi.fn so
  * the `provision: provision as never` casts can drop.
  */
-type PluginLifecycle = (ctx: GrantContext, svc: PluginServices) => ReturnType<NonNullable<Plugin["provision"]>>
+type PluginLifecycle = (
+  grantContext: GrantContext,
+  pluginServices: PluginServices,
+) => ReturnType<NonNullable<Plugin["provision"]>>
 
 // Mutable plugin map — lets us share a single ManagedRuntime across all
 // tests in the file. Each `beforeEach` resets the map; individual tests
@@ -274,7 +277,7 @@ describe("PluginHost.runProvision — loadGrantContext gates", () => {
     rt.runPromiseExit(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runProvision("fake-plugin", "g-1", "cs-1")
+        yield* host.runProvision("fake-plugin", "g-1", "cs-1", null)
       }),
     )
 
@@ -297,7 +300,7 @@ describe("PluginHost.runProvision — loadGrantContext gates", () => {
     const exit = await rt.runPromiseExit(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runProvision("fake-plugin", "g-1", "cs-does-not-exist")
+        yield* host.runProvision("fake-plugin", "g-1", "cs-does-not-exist", null)
       }),
     )
     expect(exit._tag).toBe("Failure")
@@ -310,7 +313,7 @@ describe("PluginHost.runProvision — loadGrantContext gates", () => {
       const refusal = await rt.runPromise(
         Effect.gen(function* () {
           const host = yield* PluginHost
-          return yield* host[method]("does-not-exist", "g-1", "cs-1").pipe(Effect.flip)
+          return yield* host[method]("does-not-exist", "g-1", "cs-1", null).pipe(Effect.flip)
         }),
       )
       // ProvisioningService fails a removed plugin's job for good on this tag:
@@ -333,7 +336,7 @@ describe("PluginHost.runProvision — dispatch", () => {
     await rt.runPromise(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runProvision("fake-plugin", "g-1", "cs-1")
+        yield* host.runProvision("fake-plugin", "g-1", "cs-1", null)
       }),
     )
 
@@ -356,7 +359,7 @@ describe("PluginHost.runProvision — dispatch", () => {
     const exit = await rt.runPromiseExit(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runProvision("fake-plugin", "g-1", "cs-1")
+        yield* host.runProvision("fake-plugin", "g-1", "cs-1", null)
       }),
     )
     expect(exit._tag).toBe("Success")
@@ -373,7 +376,7 @@ describe("PluginHost.runProvision — dispatch", () => {
     await rt.runPromise(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runProvision("fake-plugin", "g-1", "cs-1")
+        yield* host.runProvision("fake-plugin", "g-1", "cs-1", null)
       }),
     )
 
@@ -390,7 +393,7 @@ describe("PluginHost.runProvision — dispatch", () => {
     const exit = await rt.runPromiseExit(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runProvision("fake-plugin", "g-1", "cs-1")
+        yield* host.runProvision("fake-plugin", "g-1", "cs-1", null)
       }),
     )
     expect(exit._tag).toBe("Failure")
@@ -404,7 +407,7 @@ describe("PluginHost.runProvision — dispatch", () => {
     const exit = await rt.runPromiseExit(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runProvision("fake-plugin", "g-1", "cs-1")
+        yield* host.runProvision("fake-plugin", "g-1", "cs-1", null)
       }),
     )
     expect(exit._tag).toBe("Failure")
@@ -439,7 +442,7 @@ describe("PluginHost.runDeprovision — over-revoke safety", () => {
     await rt.runPromise(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runDeprovision("fake-plugin", "g-1", "cs-1")
+        yield* host.runDeprovision("fake-plugin", "g-1", "cs-1", null)
       }),
     )
 
@@ -452,15 +455,19 @@ describe("PluginHost.runDeprovision — over-revoke safety", () => {
     const provision = vi.fn<PluginLifecycle>(() => Effect.void)
     const rt = makeRuntime([fakePlugin({ imperative: true, deprovision, provision })])
     await rt.runPromise(
-      seed({
-        mappings: [{ connectedSystemId: "cs-1", localRoleId: "role-editor", externalRoleIdentifier: "ext-editor" }],
+      Effect.gen(function* () {
+        yield* seed({
+          mappings: [{ connectedSystemId: "cs-1", localRoleId: "role-editor", externalRoleIdentifier: "ext-editor" }],
+        })
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`UPDATE grants SET revoked_at = NOW() WHERE id = 'g-1'`
       }) as Effect.Effect<void, never, never>,
     )
 
     await rt.runPromise(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runDeprovision("fake-plugin", "g-1", "cs-1")
+        yield* host.runDeprovision("fake-plugin", "g-1", "cs-1", null)
       }),
     )
 
@@ -472,12 +479,18 @@ describe("PluginHost.runDeprovision — over-revoke safety", () => {
     const deprovision = vi.fn<PluginLifecycle>(() => Effect.void)
     const provision = vi.fn<PluginLifecycle>(() => Effect.void)
     const rt = makeRuntime([fakePlugin({ imperative: true, deprovision, provision })])
-    await rt.runPromise(seed())
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* seed()
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`UPDATE grants SET revoked_at = NOW() WHERE id = 'g-1'`
+      }) as Effect.Effect<void, never, never>,
+    )
 
     await rt.runPromise(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runDeprovision("fake-plugin", "g-1", "cs-1")
+        yield* host.runDeprovision("fake-plugin", "g-1", "cs-1", null)
       }),
     )
 
@@ -587,7 +600,7 @@ describe("PluginHost.runProvision — FK-protected gates (via repo stubs)", () =
     const exit = await rt.runPromiseExit(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runProvision("fake-plugin", "g-1", "cs-1")
+        yield* host.runProvision("fake-plugin", "g-1", "cs-1", null)
       }),
     )
     expect(exit._tag).toBe("Failure")
@@ -599,7 +612,7 @@ describe("PluginHost.runProvision — FK-protected gates (via repo stubs)", () =
     const exit = await rt.runPromiseExit(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runProvision("fake-plugin", "g-1", "cs-1")
+        yield* host.runProvision("fake-plugin", "g-1", "cs-1", null)
       }),
     )
     expect(exit._tag).toBe("Failure")
@@ -611,16 +624,12 @@ describe("PluginHost.runProvision — FK-protected gates (via repo stubs)", () =
     const exit = await rt.runPromiseExit(
       Effect.gen(function* () {
         const host = yield* PluginHost
-        yield* host.runProvision("fake-plugin", "g-1", "cs-1")
+        yield* host.runProvision("fake-plugin", "g-1", "cs-1", null)
       }),
     )
     expect(exit._tag).toBe("Failure")
   })
 })
-
-// ---------------------------------------------------------------------------
-// Tests — access-enforced apps: group members, entitlement grants, shared group
-// ---------------------------------------------------------------------------
 
 /**
  * Sonarr and Radarr both map their viewer role to the one `arr-user` group on
@@ -680,7 +689,7 @@ const revokeGrant = (id: string) =>
 
 describe("PluginHost — access-enforced apps", () => {
   const provisionedPrincipals = (calls: ReadonlyArray<ReadonlyArray<unknown>>) =>
-    calls.map(([ctx]) => (ctx as GrantContext).principal.id)
+    calls.map(([grantContext]) => (grantContext as GrantContext).principal.id)
 
   it("provisions the member a group grant job names, not the group", async () => {
     const provision = vi.fn<PluginLifecycle>(() => Effect.void)
@@ -820,9 +829,9 @@ describe("PluginHost — access-enforced apps", () => {
       }),
     )
     expect(provision).toHaveBeenCalledTimes(1)
-    const ctx = provision.mock.calls[0][0]
-    expect(ctx.role.id).toBe("role-seerr-viewer")
-    expect(ctx.grant.id).toBe("g-access")
+    const grantContext = provision.mock.calls[0][0]
+    expect(grantContext.role.id).toBe("role-seerr-viewer")
+    expect(grantContext.grant.id).toBe("g-access")
 
     await rt.runPromise(
       Effect.gen(function* () {
@@ -873,6 +882,29 @@ describe("PluginHost — access-enforced apps", () => {
         yield* host.runDeprovision("fake-plugin", "g-role", "cs-seerr", null)
       }),
     )
+    expect(deprovision).not.toHaveBeenCalled()
+  })
+
+  it("skips a stale deprovision when the member was removed and re-added", async () => {
+    const deprovision = vi.fn<PluginLifecycle>(() => Effect.void)
+    const rt = makeRuntime([fakePlugin({ imperative: true, provision: () => Effect.void, deprovision })])
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* seedArrStack
+        yield* insertGrant("g-group", "g-media", { roleId: "role-sonarr-viewer" })
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`DELETE FROM group_memberships WHERE group_id = 'g-media' AND member_id = 'p-alice'`
+        yield* sql`INSERT INTO group_memberships (group_id, member_id) VALUES ('g-media', 'p-alice')`
+      }) as Effect.Effect<void, never, never>,
+    )
+
+    await rt.runPromise(
+      Effect.gen(function* () {
+        const host = yield* PluginHost
+        yield* host.runDeprovision("fake-plugin", "g-group", "cs-sonarr", "p-alice")
+      }),
+    )
+
     expect(deprovision).not.toHaveBeenCalled()
   })
 

@@ -1,0 +1,51 @@
+// @vitest-environment node
+import { describe, expect } from "vitest"
+import { it } from "@effect/vitest"
+import { Effect } from "effect"
+import * as SqlClient from "@effect/sql/SqlClient"
+import { makeTestDbLayer } from "~/lib/db/client.server"
+import { backfillAccessGrants } from "./membership-provisioning.server"
+
+describe("backfillAccessGrants", () => {
+  it.layer(makeTestDbLayer())("backfill", (it) => {
+    it.effect(
+      "enqueues active grants on the access apps, skips revoked, expired and other apps, reports unresolved",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient
+          yield* sql`INSERT INTO principals (id, principal_type, external_id, display_name, email)
+                   VALUES ('p-admin', 'user', 'admin', 'Admin', 'ad@x'), ('p-alice', 'user', 'alice', 'Alice', 'a@x')`
+          yield* sql`INSERT INTO applications (id, slug, display_name, access_mode, owner_id)
+                   VALUES ('app-sonarr', 'sonarr', 'Sonarr', 'request', 'p-admin'),
+                          ('app-seerr', 'seerr', 'Seerr', 'request', 'p-admin'),
+                          ('app-radarr', 'radarr', 'Radarr', 'request', 'p-admin'),
+                          ('app-other', 'other', 'Other', 'request', 'p-admin')`
+          yield* sql`INSERT INTO roles (id, application_id, slug, display_name)
+                   VALUES ('role-sonarr', 'app-sonarr', 'viewer', 'Viewer'),
+                          ('role-radarr', 'app-radarr', 'viewer', 'Viewer'),
+                          ('role-other', 'app-other', 'viewer', 'Viewer')`
+          yield* sql`INSERT INTO entitlements (id, application_id, slug, display_name)
+                   VALUES ('ent-seerr', 'app-seerr', 'access', 'Access')`
+          yield* sql`INSERT INTO connected_systems (id, application_id, connector_type, config, status, plugin_slug, plugin_version)
+                   VALUES ('cs-sonarr', 'app-sonarr', 'plugin', '{}'::jsonb, 'active', 'p', '1.0.0'),
+                          ('cs-seerr', 'app-seerr', 'plugin', '{}'::jsonb, 'active', 'p', '1.0.0'),
+                          ('cs-other', 'app-other', 'plugin', '{}'::jsonb, 'active', 'p', '1.0.0')`
+          yield* sql`INSERT INTO grants (id, principal_id, role_id, entitlement_id, granted_by, revoked_at, expires_at)
+                   VALUES ('g-role', 'p-alice', 'role-sonarr', NULL, 'p-admin', NULL, NULL),
+                          ('g-ent', 'p-alice', NULL, 'ent-seerr', 'p-admin', NULL, NULL),
+                          ('g-revoked', 'p-alice', 'role-sonarr', NULL, 'p-admin', NOW(), NULL),
+                          ('g-expired', 'p-alice', 'role-sonarr', NULL, 'p-admin', NULL, NOW() - INTERVAL '1 day'),
+                          ('g-other', 'p-alice', 'role-other', NULL, 'p-admin', NULL, NULL),
+                          ('g-unresolved', 'p-alice', 'role-radarr', NULL, 'p-admin', NULL, NULL)`
+
+          const report = yield* backfillAccessGrants(sql)
+          const jobs = yield* sql<{ grantId: string }>`SELECT grant_id FROM provisioning_jobs ORDER BY grant_id`
+
+          expect(report.grantsEnqueued).toBe(2)
+          expect(report.jobsEnqueued).toBe(2)
+          expect(report.unresolved).toEqual([{ grantId: "g-unresolved", applicationSlug: "radarr" }])
+          expect(jobs.map((job) => job.grantId)).toEqual(["g-ent", "g-role"])
+        }),
+    )
+  })
+})

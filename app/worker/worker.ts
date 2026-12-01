@@ -25,6 +25,7 @@ import {
   exhaustedJobCount,
   staleFailedJobs,
 } from "~/lib/governance/ProvisioningService.server"
+import { backfillAccessGrants } from "~/lib/governance/membership-provisioning.server"
 import { expireGrants } from "~/lib/workflows/grant-activation.server"
 import { PluginHostLive } from "~/lib/plugins/PluginHost.server"
 import { PluginRegistryLive } from "~/lib/plugins/PluginRegistry.server"
@@ -248,12 +249,36 @@ const startHealthServer = (
 
 // Main
 
+// Grants made before access enforcement existed get their jobs once per start.
+// A failure is logged and never stops the worker: the next start retries it.
+const runAccessBackfill = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+  const report = yield* backfillAccessGrants(sql)
+  yield* Effect.log("access backfill done").pipe(
+    Effect.annotateLogs({
+      grantsEnqueued: String(report.grantsEnqueued),
+      jobsEnqueued: String(report.jobsEnqueued),
+      unresolved: String(report.unresolved.length),
+    }),
+  )
+  for (const grant of report.unresolved) {
+    yield* Effect.logWarning("access backfill: grant resolves to no connected system").pipe(
+      Effect.annotateLogs({ grantId: grant.grantId, application: grant.applicationSlug }),
+    )
+  }
+}).pipe(
+  Effect.catchAll((error) =>
+    Effect.logError("access backfill failed").pipe(Effect.annotateLogs({ error: String(error) })),
+  ),
+)
+
 const main = Effect.gen(function* () {
   yield* Effect.log("duro worker starting")
   const crlState = yield* Ref.make(initialCrlPublisherState)
   const revocationSweepEnabled = yield* Ref.make(true)
   const crlPublisherEnabled = yield* Ref.make(true)
   yield* startHealthServer(crlState, revocationSweepEnabled, crlPublisherEnabled)
+  yield* runAccessBackfill
   // The sync loop never fails (each tick recovers), so the poll loop alone
   // decides whether the worker lives: its crash still exits the process.
   yield* Effect.forkScoped(appSyncLoop)

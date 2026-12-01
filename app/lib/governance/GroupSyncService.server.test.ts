@@ -158,17 +158,17 @@ describe("GroupSyncService — reported changes", () => {
     it.effect("reports memberships and auto-synced grants, and nothing on a repeat sync", () =>
       Effect.gen(function* () {
         yield* seedTestData
-        const svc = yield* GroupSyncService
+        const groupSync = yield* GroupSyncService
 
-        const first = yield* svc.syncGroups("p-sync-user", ["alpha", "admin"])
+        const first = yield* groupSync.syncGroups("p-sync-user", ["alpha", "admin"])
         expect(first.membershipsAdded).toEqual([{ groupId: "g-alpha", memberId: "p-sync-user" }])
         expect(first.grantsAdded).toHaveLength(1)
         expect(first.membershipsRemoved).toEqual([])
 
-        const repeat = yield* svc.syncGroups("p-sync-user", ["alpha", "admin"])
+        const repeat = yield* groupSync.syncGroups("p-sync-user", ["alpha", "admin"])
         expect(repeat).toEqual({ membershipsAdded: [], membershipsRemoved: [], grantsAdded: [], grantsRevoked: [] })
 
-        const dropped = yield* svc.syncGroups("p-sync-user", [])
+        const dropped = yield* groupSync.syncGroups("p-sync-user", [])
         expect(dropped.membershipsRemoved).toEqual([{ groupId: "g-alpha", memberId: "p-sync-user" }])
         expect(dropped.grantsRevoked).toEqual(first.grantsAdded)
       }),
@@ -179,9 +179,9 @@ describe("GroupSyncService — reported changes", () => {
     it.effect("an enqueue failure is logged and does not fail the caller", () =>
       Effect.gen(function* () {
         yield* seedTestData
-        const svc = yield* GroupSyncService
+        const groupSync = yield* GroupSyncService
         const sql = yield* SqlClient.SqlClient
-        const changes = yield* svc.syncGroups("p-sync-user", ["alpha"])
+        const changes = yield* groupSync.syncGroups("p-sync-user", ["alpha"])
         yield* sql`DROP TABLE grants CASCADE`
         // Completing at all is the assertion: the failing enqueue is logged.
         yield* enqueueGroupSyncChanges(sql, changes)

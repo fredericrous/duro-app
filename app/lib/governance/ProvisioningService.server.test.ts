@@ -54,12 +54,7 @@ function makeHostStub(opts: { fail?: boolean; pluginMissing?: boolean } = {}): {
 }
 
 const SharedHostLayer = Layer.succeed(PluginHost, {
-  runProvision: (
-    pluginSlug: string,
-    grantId: string,
-    connectedSystemId: string,
-    _memberPrincipalId?: string | null,
-  ) => {
+  runProvision: (pluginSlug: string, grantId: string, connectedSystemId: string, _memberPrincipalId: string | null) => {
     sharedHostCalls.push({ method: "runProvision", pluginSlug, grantId, connectedSystemId })
     return currentHostPluginMissing
       ? Effect.fail(new PluginNotFound({ slug: pluginSlug }))
@@ -71,7 +66,7 @@ const SharedHostLayer = Layer.succeed(PluginHost, {
     pluginSlug: string,
     grantId: string,
     connectedSystemId: string,
-    _memberPrincipalId?: string | null,
+    _memberPrincipalId: string | null,
   ) => {
     sharedHostCalls.push({ method: "runDeprovision", pluginSlug, grantId, connectedSystemId })
     return currentHostPluginMissing
@@ -184,8 +179,8 @@ describe("ProvisioningService — onGrantActivated / onGrantRevoked", () => {
 
     const jobIds = await rt.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.onGrantActivated("g-1")
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.onGrantActivated("g-1")
       }),
     )
 
@@ -212,8 +207,8 @@ describe("ProvisioningService — onGrantActivated / onGrantRevoked", () => {
 
     await rt.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.onGrantRevoked("g-1")
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.onGrantRevoked("g-1")
       }),
     )
 
@@ -233,8 +228,8 @@ describe("ProvisioningService — onGrantActivated / onGrantRevoked", () => {
 
     const jobIds = await rt.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.onGrantActivated("g-1")
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.onGrantActivated("g-1")
       }),
     )
     expect(jobIds).toEqual([]) // findConnectedSystems filters status='active'
@@ -264,8 +259,8 @@ describe("ProvisioningService — processJob dispatch", () => {
 
     await rt.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.processJob(jobId)
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.processJob(jobId)
       }),
     )
 
@@ -393,8 +388,8 @@ describe("ProvisioningService — processJob dispatch", () => {
     // recorded as failed via the cleanup branch.
     const exit = await rt.runPromiseExit(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.processJob(jobId)
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.processJob(jobId)
       }),
     )
     expect(exit._tag).toBe("Failure")
@@ -429,8 +424,8 @@ describe("ProvisioningService — processJob dispatch", () => {
 
     const exit = await rt.runPromiseExit(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.processJob(jobId)
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.processJob(jobId)
       }),
     )
     expect(exit._tag).toBe("Failure")
@@ -466,8 +461,8 @@ describe("ProvisioningService — processJob dispatch", () => {
 
     const exit = await rt.runPromiseExit(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.processJob(jobId)
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.processJob(jobId)
       }),
     )
     expect(exit._tag).toBe("Failure")
@@ -507,8 +502,8 @@ describe("ProvisioningService — idempotency + processNextPending", () => {
 
     await rt.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.processJob(jobId)
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.processJob(jobId)
       }),
     )
 
@@ -535,8 +530,8 @@ describe("ProvisioningService — idempotency + processNextPending", () => {
 
     await rt.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.processJob(jobId)
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.processJob(jobId)
       }),
     )
 
@@ -558,8 +553,8 @@ describe("ProvisioningService — idempotency + processNextPending", () => {
 
     await rt.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.processNextPending()
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.processNextPending()
       }),
     )
 
@@ -592,17 +587,13 @@ describe("ProvisioningService — idempotency + processNextPending", () => {
 
     await rt.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.processNextPending()
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.processNextPending()
       }),
     )
     expect(calls).toHaveLength(0)
   })
 })
-
-// ---------------------------------------------------------------------------
-// Group grants expand into one job per member at enqueue time
-// ---------------------------------------------------------------------------
 
 describe("ProvisioningService — group grant expansion", () => {
   const seedGroupGrant = Effect.gen(function* () {
@@ -635,8 +626,8 @@ describe("ProvisioningService — group grant expansion", () => {
     await rt.runPromise(seedGroupGrant)
     const jobIds = await rt.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.onGrantActivated("g-1")
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.onGrantActivated("g-1")
       }),
     )
     expect(jobIds).toHaveLength(2)
@@ -649,12 +640,12 @@ describe("ProvisioningService — group grant expansion", () => {
     await rt.runPromise(seedGroupGrant)
     await rt.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        yield* svc.onGrantActivated("g-1")
+        const provisioning = yield* ProvisioningService
+        yield* provisioning.onGrantActivated("g-1")
         const sql = yield* SqlClient.SqlClient
         yield* sql`DELETE FROM group_memberships WHERE group_id = 'g-media'`
         yield* sql`UPDATE grants SET revoked_at = NOW() WHERE id = 'g-1'`
-        yield* svc.onGrantRevoked("g-1")
+        yield* provisioning.onGrantRevoked("g-1")
       }) as Effect.Effect<void, never, never>,
     )
     expect(await rt.runPromise(jobMembers("deprovision"))).toEqual(["p-alice", "p-bob"])
@@ -664,33 +655,34 @@ describe("ProvisioningService — group grant expansion", () => {
     const { calls } = makeHostStub()
     const rt = makeRuntime()
     await rt.runPromise(seedGroupGrant)
-    const jobIds = await rt.runPromise(
+    await rt.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        return yield* svc.onGrantActivated("g-1")
+        const provisioning = yield* ProvisioningService
+        return yield* provisioning.onGrantActivated("g-1")
       }),
     )
     currentHostShouldFail = true
-    await rt.runPromiseExit(
+    const failedRun = await rt.runPromiseExit(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        yield* svc.processJob(jobIds[0])
+        const provisioning = yield* ProvisioningService
+        yield* provisioning.processNextPending()
       }),
     )
     currentHostShouldFail = false
     await rt.runPromise(
       Effect.gen(function* () {
-        const svc = yield* ProvisioningService
-        yield* svc.processJob(jobIds[1])
+        const provisioning = yield* ProvisioningService
+        yield* provisioning.processNextPending()
       }),
     )
-    const sql = await rt.runPromise(
+    const statuses = await rt.runPromise(
       Effect.gen(function* () {
         const db = yield* SqlClient.SqlClient
         return yield* db<{ status: string }>`SELECT status FROM provisioning_jobs ORDER BY status`
       }) as Effect.Effect<Array<{ status: string }>, never, never>,
     )
-    expect(sql.map((row) => row.status)).toEqual(["completed", "failed"])
+    expect(failedRun._tag).toBe("Failure")
+    expect(statuses.map((row) => row.status)).toEqual(["completed", "failed"])
     expect(calls).toHaveLength(2)
   })
 })

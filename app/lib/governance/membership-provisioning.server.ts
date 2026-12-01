@@ -1,7 +1,7 @@
-import { Cause, Effect } from "effect"
+import { Effect } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import * as SqlError from "@effect/sql/SqlError"
-import type { JobOperation } from "./types"
+import { ACCESS_GRANT_APP_SLUGS, type JobOperation } from "./types"
 
 /**
  * Enqueue side of provisioning, shared by the grant workflows
@@ -53,12 +53,8 @@ const insertJob = (
     RETURNING id
   `.pipe(Effect.map((rows) => rows[0].id))
 
-/**
- * The principals a grant acts on: the grantee itself (null) for a person, the
- * group's members for a group. A deprovision also covers every member an
- * earlier provision job targeted, whether or not they are still in the group.
- */
-const targetsOfGrant = (sql: SqlClient.SqlClient, grantId: string, operation: JobOperation) =>
+/** The grantee itself (null) for a person, the group's current members for a group. */
+const currentTargetsOfGrant = (sql: SqlClient.SqlClient, grantId: string) =>
   Effect.gen(function* () {
     const grantee = yield* sql<{ principalType: string }>`
       SELECT p.principal_type FROM grants g JOIN principals p ON p.id = g.principal_id WHERE g.id = ${grantId}
@@ -72,18 +68,30 @@ const targetsOfGrant = (sql: SqlClient.SqlClient, grantId: string, operation: Jo
       JOIN principals m ON m.id = gm.member_id AND m.principal_type = 'user'
       WHERE g.id = ${grantId}
     `
-    const memberIds = new Set(current.map((row) => row.id))
-    if (operation === "deprovision") {
-      const provisioned = yield* sql<{ id: string }>`
-        SELECT DISTINCT member_principal_id AS id FROM provisioning_jobs
-        WHERE grant_id = ${grantId} AND operation = 'provision' AND member_principal_id IS NOT NULL
-      `
-      for (const row of provisioned) memberIds.add(row.id)
-    }
-    return [...memberIds] as ReadonlyArray<string | null>
+    return current.map((row) => row.id) as ReadonlyArray<string | null>
   })
 
-/** One job per connected system and target for the grant. Returns the job ids. */
+/**
+ * What a deprovision acts on: the current targets plus every member an earlier
+ * provision job targeted, whether or not they are still in the group.
+ */
+const deprovisionTargetsOfGrant = (sql: SqlClient.SqlClient, grantId: string) =>
+  Effect.gen(function* () {
+    const current = yield* currentTargetsOfGrant(sql, grantId)
+    if (current.length === 1 && current[0] === null) return current
+    const targets = new Set<string | null>(current)
+    const provisioned = yield* sql<{ id: string }>`
+      SELECT DISTINCT member_principal_id AS id FROM provisioning_jobs
+      WHERE grant_id = ${grantId} AND operation = 'provision' AND member_principal_id IS NOT NULL
+    `
+    for (const row of provisioned) targets.add(row.id)
+    return [...targets]
+  })
+
+/**
+ * One job per connected system and target for the grant, in one transaction so
+ * a failure leaves no partial set of jobs. Returns the job ids.
+ */
 export const enqueueGrantJobs = (
   sql: SqlClient.SqlClient,
   grantId: string,
@@ -92,7 +100,9 @@ export const enqueueGrantJobs = (
   Effect.gen(function* () {
     const systems = yield* findConnectedSystemIds(sql, grantId)
     if (systems.length === 0) return []
-    const targets = yield* targetsOfGrant(sql, grantId, operation)
+    const targets = yield* operation === "deprovision"
+      ? deprovisionTargetsOfGrant(sql, grantId)
+      : currentTargetsOfGrant(sql, grantId)
     const jobIds: string[] = []
     for (const system of systems) {
       for (const memberPrincipalId of targets) {
@@ -100,7 +110,7 @@ export const enqueueGrantJobs = (
       }
     }
     return jobIds
-  })
+  }).pipe(sql.withTransaction)
 
 /**
  * One job per active grant of the group and connected system, acting on the
@@ -126,28 +136,95 @@ export const enqueueMembershipJobs = (
       }
     }
     return jobIds
-  })
+  }).pipe(sql.withTransaction)
 
 /**
  * Enqueue the provisioning a set of membership and auto-synced grant changes
  * calls for. One failing change is logged and never stops the others, so the
  * caller can run it off the request path.
+ *
+ * holds-until: a reconcile job exists — the enqueue is best-effort here, so a
+ * failed change is only logged and its jobs are lost until then
  */
 export const enqueueGroupSyncChanges = (sql: SqlClient.SqlClient, changes: GroupSyncChanges) =>
   Effect.gen(function* () {
-    const attempts: ReadonlyArray<Effect.Effect<string[], SqlError.SqlError>> = [
-      ...changes.membershipsAdded.map((change) => enqueueMembershipJobs(sql, change, "provision")),
-      ...changes.membershipsRemoved.map((change) => enqueueMembershipJobs(sql, change, "deprovision")),
-      ...changes.grantsAdded.map((grantId) => enqueueGrantJobs(sql, grantId, "provision")),
-      ...changes.grantsRevoked.map((grantId) => enqueueGrantJobs(sql, grantId, "deprovision")),
+    const attempts: ReadonlyArray<{
+      readonly change: string
+      readonly enqueue: Effect.Effect<string[], SqlError.SqlError>
+    }> = [
+      ...changes.membershipsAdded.map((change) => ({
+        change: `provision member ${change.memberId} in group ${change.groupId}`,
+        enqueue: enqueueMembershipJobs(sql, change, "provision"),
+      })),
+      ...changes.membershipsRemoved.map((change) => ({
+        change: `deprovision member ${change.memberId} from group ${change.groupId}`,
+        enqueue: enqueueMembershipJobs(sql, change, "deprovision"),
+      })),
+      ...changes.grantsAdded.map((grantId) => ({
+        change: `provision grant ${grantId}`,
+        enqueue: enqueueGrantJobs(sql, grantId, "provision"),
+      })),
+      ...changes.grantsRevoked.map((grantId) => ({
+        change: `deprovision grant ${grantId}`,
+        enqueue: enqueueGrantJobs(sql, grantId, "deprovision"),
+      })),
     ]
-    for (const attempt of attempts) {
-      yield* attempt.pipe(
-        Effect.catchAllCause((cause) =>
+    for (const { change, enqueue } of attempts) {
+      yield* enqueue.pipe(
+        Effect.catchAll((error) =>
           Effect.logWarning("group sync: provisioning enqueue failed").pipe(
-            Effect.annotateLogs({ cause: Cause.pretty(cause) }),
+            Effect.annotateLogs({ change, error: String(error) }),
           ),
         ),
       )
     }
+  })
+
+/** A grant the backfill could not provision because its application has no active connected system. */
+export interface UnresolvedGrant {
+  readonly grantId: string
+  readonly applicationSlug: string
+}
+
+export interface AccessBackfillReport {
+  readonly grantsEnqueued: number
+  readonly jobsEnqueued: number
+  readonly unresolved: ReadonlyArray<UnresolvedGrant>
+}
+
+/**
+ * Re-enqueues provisioning for every active, unexpired role or entitlement
+ * grant on the access-enforced applications, so grants made before access
+ * enforcement existed reach their groups. Re-running it only adds provision
+ * jobs, and provisioning a member into a group they are in is a no-op.
+ */
+export const backfillAccessGrants = (
+  sql: SqlClient.SqlClient,
+): Effect.Effect<AccessBackfillReport, SqlError.SqlError> =>
+  Effect.gen(function* () {
+    const grants = yield* sql<{ id: string; applicationSlug: string }>`
+      SELECT g.id, a.slug AS application_slug
+      FROM grants g
+      LEFT JOIN roles r ON r.id = g.role_id
+      LEFT JOIN entitlements e ON e.id = g.entitlement_id
+      JOIN applications a ON a.id = COALESCE(r.application_id, e.application_id)
+      WHERE g.revoked_at IS NULL
+        AND (g.expires_at IS NULL OR g.expires_at > NOW())
+        AND a.slug = ANY(${ACCESS_GRANT_APP_SLUGS})
+      ORDER BY g.created_at, g.id
+    `
+    let grantsEnqueued = 0
+    let jobsEnqueued = 0
+    const unresolved: UnresolvedGrant[] = []
+    for (const grant of grants) {
+      const systems = yield* findConnectedSystemIds(sql, grant.id)
+      if (systems.length === 0) {
+        unresolved.push({ grantId: grant.id, applicationSlug: grant.applicationSlug })
+        continue
+      }
+      const jobIds = yield* enqueueGrantJobs(sql, grant.id, "provision")
+      grantsEnqueued += 1
+      jobsEnqueued += jobIds.length
+    }
+    return { grantsEnqueued, jobsEnqueued, unresolved }
   })
