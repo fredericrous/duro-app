@@ -88,6 +88,20 @@ const deprovisionTargetsOfGrant = (sql: SqlClient.SqlClient, grantId: string) =>
     return [...targets]
   })
 
+/** Who a job acts on: every member the grant reaches now, plus (for a deprovision) those provisioned earlier. */
+const targetsFor = (sql: SqlClient.SqlClient, grantId: string, operation: JobOperation) => {
+  switch (operation) {
+    case "provision":
+      return currentTargetsOfGrant(sql, grantId)
+    case "deprovision":
+      return deprovisionTargetsOfGrant(sql, grantId)
+    default: {
+      const unhandled: never = operation
+      return Effect.die(new Error(`Unhandled provisioning operation: ${String(unhandled)}`))
+    }
+  }
+}
+
 /**
  * One job per connected system and target for the grant, in one transaction so
  * a failure leaves no partial set of jobs. Returns the job ids.
@@ -100,9 +114,7 @@ export const enqueueGrantJobs = (
   Effect.gen(function* () {
     const systems = yield* findConnectedSystemIds(sql, grantId)
     if (systems.length === 0) return []
-    const targets = yield* operation === "deprovision"
-      ? deprovisionTargetsOfGrant(sql, grantId)
-      : currentTargetsOfGrant(sql, grantId)
+    const targets = yield* targetsFor(sql, grantId, operation)
     const jobIds: string[] = []
     for (const system of systems) {
       for (const memberPrincipalId of targets) {
@@ -189,14 +201,31 @@ export interface UnresolvedGrant {
 export interface AccessBackfillReport {
   readonly grantsEnqueued: number
   readonly jobsEnqueued: number
+  /** Grants that already have a pending, running or completed provision job: nothing to add. */
+  readonly grantsAlreadyProvisioned: number
   readonly unresolved: ReadonlyArray<UnresolvedGrant>
+  /** Grants whose enqueue failed; the rest of the backfill still ran. */
+  readonly failed: ReadonlyArray<string>
 }
 
+/** Has a provision job that is still live or finished? A failed one is retried by the backfill. */
+const hasProvisionJob = (sql: SqlClient.SqlClient, grantId: string) =>
+  sql<{ id: string }>`
+    SELECT id FROM provisioning_jobs
+    WHERE grant_id = ${grantId}
+      AND operation = 'provision'
+      AND status IN ('pending', 'running', 'completed')
+    LIMIT 1
+  `.pipe(Effect.map((rows) => rows.length > 0))
+
 /**
- * Re-enqueues provisioning for every active, unexpired role or entitlement
- * grant on the access-enforced applications, so grants made before access
- * enforcement existed reach their groups. Re-running it only adds provision
- * jobs, and provisioning a member into a group they are in is a no-op.
+ * Enqueues provisioning for every active, unexpired role or entitlement grant
+ * on the access-enforced applications that has no provision job yet, so grants
+ * made before access enforcement existed reach their groups. A restart or a
+ * second replica finds those jobs and adds none, so the job table does not
+ * grow with restarts. One grant's failure is reported and does not stop the
+ * others. A member removed from a group later is not re-added by a re-run:
+ * only a grant that never had a job is enqueued.
  */
 export const backfillAccessGrants = (
   sql: SqlClient.SqlClient,
@@ -215,16 +244,42 @@ export const backfillAccessGrants = (
     `
     let grantsEnqueued = 0
     let jobsEnqueued = 0
+    let grantsAlreadyProvisioned = 0
     const unresolved: UnresolvedGrant[] = []
+    const failed: string[] = []
     for (const grant of grants) {
-      const systems = yield* findConnectedSystemIds(sql, grant.id)
-      if (systems.length === 0) {
-        unresolved.push({ grantId: grant.id, applicationSlug: grant.applicationSlug })
-        continue
+      const outcome = yield* backfillOneGrant(sql, grant).pipe(
+        Effect.catchAll((cause) =>
+          Effect.logWarning("access backfill: enqueue failed for a grant", {
+            grantId: grant.id,
+            cause: String(cause),
+          }).pipe(Effect.as({ _tag: "Failed" as const })),
+        ),
+      )
+      switch (outcome._tag) {
+        case "AlreadyProvisioned":
+          grantsAlreadyProvisioned += 1
+          break
+        case "Unresolved":
+          unresolved.push({ grantId: grant.id, applicationSlug: grant.applicationSlug })
+          break
+        case "Failed":
+          failed.push(grant.id)
+          break
+        case "Enqueued":
+          grantsEnqueued += 1
+          jobsEnqueued += outcome.jobs
+          break
       }
-      const jobIds = yield* enqueueGrantJobs(sql, grant.id, "provision")
-      grantsEnqueued += 1
-      jobsEnqueued += jobIds.length
     }
-    return { grantsEnqueued, jobsEnqueued, unresolved }
+    return { grantsEnqueued, jobsEnqueued, grantsAlreadyProvisioned, unresolved, failed }
+  })
+
+const backfillOneGrant = (sql: SqlClient.SqlClient, grant: { id: string }) =>
+  Effect.gen(function* () {
+    const systems = yield* findConnectedSystemIds(sql, grant.id)
+    if (systems.length === 0) return { _tag: "Unresolved" as const }
+    if (yield* hasProvisionJob(sql, grant.id)) return { _tag: "AlreadyProvisioned" as const }
+    const jobIds = yield* enqueueGrantJobs(sql, grant.id, "provision")
+    return { _tag: "Enqueued" as const, jobs: jobIds.length }
   })

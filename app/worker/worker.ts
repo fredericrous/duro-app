@@ -249,8 +249,9 @@ const startHealthServer = (
 
 // Main
 
-// Grants made before access enforcement existed get their jobs once per start.
-// A failure is logged and never stops the worker: the next start retries it.
+// Grants made before access enforcement existed get their jobs: a grant that
+// already has a provision job is skipped, so a restart or a second replica adds
+// none. A failure is logged and never stops the worker: the next start retries it.
 const runAccessBackfill = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const report = yield* backfillAccessGrants(sql)
@@ -258,7 +259,9 @@ const runAccessBackfill = Effect.gen(function* () {
     Effect.annotateLogs({
       grantsEnqueued: String(report.grantsEnqueued),
       jobsEnqueued: String(report.jobsEnqueued),
+      alreadyProvisioned: String(report.grantsAlreadyProvisioned),
       unresolved: String(report.unresolved.length),
+      failed: String(report.failed.length),
     }),
   )
   for (const grant of report.unresolved) {

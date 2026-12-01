@@ -47,5 +47,31 @@ describe("backfillAccessGrants", () => {
           expect(jobs.map((job) => job.grantId)).toEqual(["g-ent", "g-role"])
         }),
     )
+
+    it.effect("a second run adds no jobs, so a restart or another replica does not grow the table", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`INSERT INTO principals (id, principal_type, external_id, display_name, email)
+                   VALUES ('p-admin2', 'user', 'admin2', 'Admin', 'ad2@x'), ('p-bob', 'user', 'bob', 'Bob', 'b@x')`
+        yield* sql`INSERT INTO applications (id, slug, display_name, access_mode, owner_id)
+                   VALUES ('app-prowlarr', 'prowlarr', 'Prowlarr', 'request', 'p-admin2')`
+        yield* sql`INSERT INTO roles (id, application_id, slug, display_name)
+                   VALUES ('role-prowlarr', 'app-prowlarr', 'viewer', 'Viewer')`
+        yield* sql`INSERT INTO connected_systems (id, application_id, connector_type, config, status, plugin_slug, plugin_version)
+                   VALUES ('cs-prowlarr', 'app-prowlarr', 'plugin', '{}'::jsonb, 'active', 'p', '1.0.0')`
+        yield* sql`INSERT INTO grants (id, principal_id, role_id, granted_by)
+                   VALUES ('g-prowlarr', 'p-bob', 'role-prowlarr', 'p-admin2')`
+
+        const first = yield* backfillAccessGrants(sql)
+        const second = yield* backfillAccessGrants(sql)
+        const jobs = yield* sql<{ id: string }>`SELECT id FROM provisioning_jobs WHERE grant_id = 'g-prowlarr'`
+
+        expect(first.grantsEnqueued).toBeGreaterThanOrEqual(1)
+        expect(second.grantsEnqueued).toBe(0)
+        expect(second.jobsEnqueued).toBe(0)
+        expect(second.grantsAlreadyProvisioned).toBeGreaterThanOrEqual(1)
+        expect(jobs).toHaveLength(1)
+      }),
+    )
   })
 })
