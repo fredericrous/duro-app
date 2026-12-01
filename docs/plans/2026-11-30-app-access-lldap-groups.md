@@ -75,10 +75,10 @@ its members** in the plugin host.
 Order: Seerr end to end first, then the arr four. Each app's PR sequence is below, so nobody is
 locked out. Phase 3 lands only after Phase 2 is deployed.
 
-- [ ] Phase 1 — homelab, groups only:
+- [x] Phase 1 — homelab, groups only:
       `kubernetes/homelab/apps/lldap/setup-groups-job.yaml` gets `create_group "seerr-user"` and
       `create_group "arr-user"`, with no `ensure_member`.
-- [ ] Phase 2 — duro-app, provisioning and backfill:
+- [x] Phase 2 — duro-app, provisioning and backfill:
   - Templates in `app/lib/plugins/builtins/lldap-group-membership/index.ts`: `seerr` →
     `seerr-user`; `sonarr`, `radarr`, `prowlarr`, `qbittorrent` → `arr-user` (viewer, editor and
     admin all map to the one group, as `immich` does); add the slugs to the list assertion in
@@ -155,5 +155,31 @@ never leave Phase 3 enforced across that gap.
 
 - duro-app: backend, lang:typescript, architect
 - homelab: backend, platform, architect
+
+## Observed before the push
+
+- Phase 1 (homelab #1398, merged): `kustomize build kubernetes/homelab/apps/lldap` → exit 0 with both `create_group` calls and no `ensure_member` for them → observed. After Flux reconciled, the Job log read "Created group 'seerr-user'" and "Created group 'arr-user'" and the Job completed in 6 s.
+- Phase 2, `pnpm exec vitest run app/lib/plugins app/lib/governance app/lib/db app/worker` → every file passes → observed: pass.
+- A group grant provisions every member, one job per member, and a revoke after the membership rows are deleted still deprovisions them (`ProvisioningService.server.test.ts`, `PluginHost.server.test.ts`) → pass.
+- A retried add after a revoke, and a stale deprovision after a remove and re-add, call no plugin (`PluginHost.server.test.ts`) → pass.
+- Sonarr held directly and Radarr through a group: revoking one keeps the person in `arr-user` → pass.
+- An entitlement-only `access` grant provisions and deprovisions through the app's viewer role → pass.
+- A manual membership change rolls back with its enqueue when the enqueue fails (a trigger on `provisioning_jobs`) → pass.
+- Backfill (`membership-provisioning.server.test.ts`): enqueues active grants on the five apps; skips revoked, expired and other-app grants; reports a grant whose app has no connected system; a second pass adds no jobs; a grant whose app gets its connected system after the first pass is provisioned by the next pass; a grant with a failed provision job is left to the worker → pass.
+- Typecheck, lint and prettier pass at every commit gate.
+
+The live checks (a granted test user appears in `seerr-user`, a revoked one disappears; the LLDAP lists equal the active duro grants) need Phase 2 deployed and belong to the Phase 3 precondition.
+
+## Implementation review
+
+- implementation-review: round 1 approve-with-changes (backfill missing, banners, names, optional-and-nullable id, operation flag); four deltas fixed each, last approve on the code; the plan ticks and this section are this commit.
+- backend, lang:typescript, architect: round 1 approve-with-changes; backend found a stale deprovision stripping regained access (fixed, tested); deltas approve.
+- Deliberate: login sync keeps its detached, never-failing enqueue (`holds-until: a reconcile job exists`); the 10-minute backfill loop is a standing job that enqueues only grants that never had a provision job and never reads LLDAP, so it is not the reconcile job this plan lists as a non-goal; no job dedup (provisioning is idempotent); no Tag/Layer for the enqueue module; its lookups stay in one module and its types stay beside it; the new `sql<{...}>` rows are not Schema-decoded; `null` stays the grantee sentinel; concurrent replicas may add harmless duplicate jobs.
+
+## Decision log
+
+- 2026-11-30, at landing: the stale-retry race takes the recommended option; each job rechecks the desired membership when it runs (provision and deprovision).
+- 2026-12-01: Phase 1 shipped in homelab #1398; the homelab pointer plan is closed.
+- 2026-12-01: the first backfill ran before app sync created the connected systems, so it became a loop that repeats every 10 minutes.
 
 <!-- panel: repos=duro-app,homelab adds=contract reviewers=backend,architect,po,lang:typescript,platform,codex body-sha=e58df9945d02 -->
