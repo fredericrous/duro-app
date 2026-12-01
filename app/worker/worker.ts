@@ -249,9 +249,12 @@ const startHealthServer = (
 
 // Main
 
-// Grants made before access enforcement existed get their jobs: a grant that
-// already has a provision job is skipped, so a restart or a second replica adds
-// none. A failure is logged and never stops the worker: the next start retries it.
+// Grants made before access enforcement existed get their jobs. A grant that
+// already has a provision job is skipped, so a restart adds none (replicas that
+// start together may add harmless duplicate provision jobs). A grant whose app has
+// no connected system yet, because the first app sync has not run, is reported
+// unresolved and picked up by a later pass. A failure is logged and never stops
+// the worker: the next pass retries it.
 const runAccessBackfill = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const report = yield* backfillAccessGrants(sql)
@@ -275,13 +278,19 @@ const runAccessBackfill = Effect.gen(function* () {
   ),
 )
 
+const ACCESS_BACKFILL_EVERY = "10 minutes"
+
+const accessBackfillLoop = runAccessBackfill.pipe(Effect.repeat(Schedule.spaced(ACCESS_BACKFILL_EVERY)), Effect.asVoid)
+
 const main = Effect.gen(function* () {
   yield* Effect.log("duro worker starting")
   const crlState = yield* Ref.make(initialCrlPublisherState)
   const revocationSweepEnabled = yield* Ref.make(true)
   const crlPublisherEnabled = yield* Ref.make(true)
   yield* startHealthServer(crlState, revocationSweepEnabled, crlPublisherEnabled)
-  yield* runAccessBackfill
+  // Once at start and then on a schedule, on its own fiber: the first pass can
+  // run before app sync has created the connected systems of the five apps.
+  yield* Effect.forkScoped(accessBackfillLoop)
   // The sync loop never fails (each tick recovers), so the poll loop alone
   // decides whether the worker lives: its crash still exits the process.
   yield* Effect.forkScoped(appSyncLoop)

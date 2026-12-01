@@ -221,9 +221,9 @@ const hasProvisionJob = (sql: SqlClient.SqlClient, grantId: string) =>
 /**
  * Enqueues provisioning for every active, unexpired role or entitlement grant
  * on the access-enforced applications that has no provision job yet, so grants
- * made before access enforcement existed reach their groups. A restart or a
- * second replica finds those jobs and adds none, so the job table does not
- * grow with restarts. One grant's failure is reported and does not stop the
+ * made before access enforcement existed reach their groups. A restart finds
+ * those jobs and adds none, so the job table does not grow with restarts;
+ * replicas starting together may each add harmless duplicate provision jobs. One grant's failure is reported and does not stop the
  * others. A member removed from a group later is not re-added by a re-run:
  * only a grant that never had a job is enqueued.
  */
