@@ -2,6 +2,7 @@
 import { describe, expect } from "vitest"
 import { it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
+import * as SqlClient from "@effect/sql/SqlClient"
 import { makeTestDbLayer } from "~/lib/db/client.server"
 import { PrincipalRepo, PrincipalRepoLive } from "./PrincipalRepo.server"
 
@@ -144,6 +145,40 @@ describe("PrincipalRepo", () => {
         expect(ids).toContain(user1.id)
         expect(ids).toContain(user2.id)
         expect(ids).toContain(group.id)
+      }),
+    )
+  })
+})
+
+describe("PrincipalRepo membership provisioning", () => {
+  it.layer(TestLayer)("PrincipalRepo membership", (it) => {
+    it.effect("enqueues a job per active group grant on add and on remove, and nothing for a missing membership", () =>
+      Effect.gen(function* () {
+        const repo = yield* PrincipalRepo
+        const sql = yield* SqlClient.SqlClient
+        const admin = yield* repo.ensureUser("admin-sub", "Admin", "admin@example.com")
+        const alice = yield* repo.ensureUser("alice-sub", "Alice", "alice@example.com")
+        const group = yield* repo.createGroup("Media")
+        yield* sql`INSERT INTO applications (id, slug, display_name, access_mode, owner_id)
+                   VALUES ('app-1', 'sonarr', 'Sonarr', 'request', ${admin.id})`
+        yield* sql`INSERT INTO roles (id, application_id, slug, display_name) VALUES ('role-1', 'app-1', 'viewer', 'Viewer')`
+        yield* sql`INSERT INTO grants (id, principal_id, role_id, granted_by) VALUES ('g-1', ${group.id}, 'role-1', ${admin.id})`
+        yield* sql`INSERT INTO connected_systems (id, application_id, connector_type, config, status, plugin_slug, plugin_version)
+                   VALUES ('cs-1', 'app-1', 'plugin', '{}'::jsonb, 'active', 'lldap-group-membership', '1.0.0')`
+        const jobs = () =>
+          sql<{ operation: string; memberPrincipalId: string }>`
+            SELECT operation, member_principal_id FROM provisioning_jobs ORDER BY created_at, operation`
+
+        yield* repo.addMembership(group.id, alice.id)
+        yield* repo.addMembership(group.id, alice.id)
+        expect(yield* jobs()).toEqual([{ operation: "provision", memberPrincipalId: alice.id }])
+
+        yield* repo.removeMembership(group.id, alice.id)
+        yield* repo.removeMembership(group.id, alice.id)
+        expect(yield* jobs()).toEqual([
+          { operation: "provision", memberPrincipalId: alice.id },
+          { operation: "deprovision", memberPrincipalId: alice.id },
+        ])
       }),
     )
   })

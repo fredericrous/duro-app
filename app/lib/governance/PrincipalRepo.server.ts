@@ -2,6 +2,7 @@ import { Context, Effect, Data, Layer, ParseResult } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import * as SqlError from "@effect/sql/SqlError"
 import { MigrationsRan } from "~/lib/db/client.server"
+import { enqueueMembershipJobs } from "./membership-provisioning.server"
 import { decodePrincipal, type Principal } from "./types"
 
 export class PrincipalRepoError extends Data.TaggedError("PrincipalRepoError")<{
@@ -11,6 +12,16 @@ export class PrincipalRepoError extends Data.TaggedError("PrincipalRepoError")<{
 
 const withErr = <A>(effect: Effect.Effect<A, SqlError.SqlError | ParseResult.ParseError>, message: string) =>
   effect.pipe(Effect.mapError((e) => new PrincipalRepoError({ message, cause: e })))
+
+/** The membership change is committed; a failed enqueue is logged, never undoes it. */
+const logEnqueueFailure = <A, R>(effect: Effect.Effect<A, SqlError.SqlError, R>) =>
+  effect.pipe(
+    Effect.catchAll((e) =>
+      Effect.logWarning("membership change: provisioning enqueue failed").pipe(
+        Effect.annotateLogs({ error: String(e) }),
+      ),
+    ),
+  )
 
 export class PrincipalRepo extends Context.Tag("PrincipalRepo")<
   PrincipalRepo,
@@ -92,17 +103,26 @@ export const PrincipalRepoLive = Layer.effect(
 
       addMembership: (groupId, memberId) =>
         withErr(
-          sql`INSERT INTO group_memberships (group_id, member_id)
+          Effect.gen(function* () {
+            const added = yield* sql`INSERT INTO group_memberships (group_id, member_id)
               VALUES (${groupId}, ${memberId})
-              ON CONFLICT DO NOTHING`.pipe(Effect.asVoid),
+              ON CONFLICT DO NOTHING
+              RETURNING member_id`
+            if (added.length === 0) return
+            yield* enqueueMembershipJobs(sql, { groupId, memberId }, "provision").pipe(logEnqueueFailure)
+          }),
           "Failed to add membership",
         ),
 
       removeMembership: (groupId, memberId) =>
         withErr(
-          sql`DELETE FROM group_memberships WHERE group_id = ${groupId} AND member_id = ${memberId}`.pipe(
-            Effect.asVoid,
-          ),
+          Effect.gen(function* () {
+            const removed = yield* sql`DELETE FROM group_memberships
+              WHERE group_id = ${groupId} AND member_id = ${memberId}
+              RETURNING member_id`
+            if (removed.length === 0) return
+            yield* enqueueMembershipJobs(sql, { groupId, memberId }, "deprovision").pipe(logEnqueueFailure)
+          }),
           "Failed to remove membership",
         ),
 

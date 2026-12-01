@@ -2,7 +2,7 @@ import { Context, Effect, Data, Layer, ParseResult } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import * as SqlError from "@effect/sql/SqlError"
 import { MigrationsRan } from "~/lib/db/client.server"
-import { decodeGrant, decodeGrantExportRow, type Grant, type GrantExportRow } from "./types"
+import { ACCESS_GRANT_APP_SLUGS, decodeGrant, decodeGrantExportRow, type Grant, type GrantExportRow } from "./types"
 
 export class GrantRepoError extends Data.TaggedError("GrantRepoError")<{
   readonly message: string
@@ -41,8 +41,9 @@ export class GrantRepo extends Context.Tag("GrantRepo")<
     readonly findActiveForApp: (applicationId: string) => Effect.Effect<Grant[], GrantRepoError>
     /**
      * Safety check for LDAP deprovisioning: is there ANY other active, non-expired
-     * grant for the same principal whose role maps to the same external group on
-     * the same connected system?
+     * grant for the same principal, direct or through a group, whose role (or
+     * `access` entitlement on an access-enforced app) maps to the same external
+     * group on any connected system of the same plugin?
      */
     readonly hasOtherActiveMappingTo: (params: {
       excludeGrantId: string
@@ -50,6 +51,12 @@ export class GrantRepo extends Context.Tag("GrantRepo")<
       connectedSystemId: string
       externalRoleIdentifier: string
     }) => Effect.Effect<boolean, GrantRepoError>
+    /**
+     * The desired-membership check a provisioning job repeats when it runs: is
+     * the grant still active (not revoked, not expired) and does it still reach
+     * the principal, directly or through the group it was granted to?
+     */
+    readonly isActiveFor: (grantId: string, principalId: string) => Effect.Effect<boolean, GrantRepoError>
     readonly findExpired: () => Effect.Effect<Grant[], GrantRepoError>
     /**
      * Full "who has access to what" export for machine consumers (CMDB/EA):
@@ -138,15 +145,40 @@ export const GrantRepoLive = Layer.effect(
       hasOtherActiveMappingTo: (params) =>
         withErr(
           sql`SELECT 1 FROM grants g
-              JOIN connector_mappings m ON m.local_role_id = g.role_id
-              WHERE g.principal_id = ${params.principalId}
-                AND m.connected_system_id = ${params.connectedSystemId}
+              LEFT JOIN entitlements e ON e.id = g.entitlement_id AND e.slug = 'access'
+              LEFT JOIN applications ea ON ea.id = e.application_id AND ea.slug = ANY(${ACCESS_GRANT_APP_SLUGS})
+              LEFT JOIN roles vr ON vr.application_id = ea.id AND vr.slug = 'viewer'
+              JOIN connector_mappings m ON m.local_role_id = COALESCE(g.role_id, vr.id)
+              JOIN connected_systems cs ON cs.id = m.connected_system_id
+              JOIN connected_systems own ON own.id = ${params.connectedSystemId}
+              WHERE (
+                  g.principal_id = ${params.principalId}
+                  OR g.principal_id IN (SELECT group_id FROM group_memberships WHERE member_id = ${params.principalId})
+                )
                 AND m.external_role_identifier = ${params.externalRoleIdentifier}
+                AND (
+                  cs.id = own.id
+                  OR (own.plugin_slug IS NOT NULL AND cs.plugin_slug = own.plugin_slug AND cs.status = 'active')
+                )
                 AND g.id != ${params.excludeGrantId}
                 AND g.revoked_at IS NULL
                 AND (g.expires_at IS NULL OR g.expires_at > NOW())
               LIMIT 1`.pipe(Effect.map((rows) => rows.length > 0)),
           "Failed to check for other active mappings",
+        ),
+
+      isActiveFor: (grantId, principalId) =>
+        withErr(
+          sql`SELECT 1 FROM grants g
+              WHERE g.id = ${grantId}
+                AND g.revoked_at IS NULL
+                AND (g.expires_at IS NULL OR g.expires_at > NOW())
+                AND (
+                  g.principal_id = ${principalId}
+                  OR g.principal_id IN (SELECT group_id FROM group_memberships WHERE member_id = ${principalId})
+                )
+              LIMIT 1`.pipe(Effect.map((rows) => rows.length > 0)),
+          "Failed to check that the grant is still active",
         ),
 
       findExpired: () =>

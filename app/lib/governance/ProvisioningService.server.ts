@@ -4,6 +4,7 @@ import * as SqlError from "@effect/sql/SqlError"
 import { MigrationsRan } from "~/lib/db/client.server"
 import { PluginHost } from "~/lib/plugins/PluginHost.server"
 import type { PluginNotFound } from "~/lib/plugins/errors"
+import { enqueueGrantJobs } from "./membership-provisioning.server"
 import { decodeProvisioningJob, type ProvisioningJob } from "./types"
 
 // ---------------------------------------------------------------------------
@@ -42,39 +43,6 @@ interface ConnectedSystemConfig {
   readonly provisionUrl?: string
   readonly deprovisionUrl?: string
 }
-
-/** Find ALL active connected_systems for the grant's application. */
-const findConnectedSystems = (sql: SqlClient.SqlClient, grantId: string) =>
-  withErr(
-    sql<{ id: string }>`
-      SELECT DISTINCT cs.id
-      FROM connected_systems cs
-      JOIN applications a ON a.id = cs.application_id
-      JOIN grants g ON (
-        g.role_id IN (SELECT id FROM roles WHERE application_id = a.id)
-        OR g.entitlement_id IN (SELECT id FROM entitlements WHERE application_id = a.id)
-      )
-      WHERE g.id = ${grantId}
-        AND cs.status = 'active'
-    `,
-    "Failed to look up connected systems for grant",
-  )
-
-/** Insert a provisioning job and return its id. */
-const insertJob = (
-  sql: SqlClient.SqlClient,
-  connectedSystemId: string,
-  grantId: string,
-  operation: "provision" | "deprovision",
-) =>
-  withErr(
-    sql<{ id: string }>`
-      INSERT INTO provisioning_jobs (connected_system_id, grant_id, operation)
-      VALUES (${connectedSystemId}, ${grantId}, ${operation})
-      RETURNING id
-    `.pipe(Effect.map((rows) => rows[0].id)),
-    `Failed to insert provisioning job (${operation})`,
-  )
 
 /** Execute the HTTP connector for a provisioning job. */
 // Bound the raw-fetch connector so a hung endpoint can't strand the job in
@@ -234,8 +202,8 @@ const processJobInternal = (sql: SqlClient.SqlClient, job: ProvisioningJob) =>
             const host = yield* PluginHost
             const op =
               job.operation === "provision"
-                ? host.runProvision(system.pluginSlug!, job.grantId, job.connectedSystemId)
-                : host.runDeprovision(system.pluginSlug!, job.grantId, job.connectedSystemId)
+                ? host.runProvision(system.pluginSlug!, job.grantId, job.connectedSystemId, job.memberPrincipalId)
+                : host.runDeprovision(system.pluginSlug!, job.grantId, job.connectedSystemId, job.memberPrincipalId)
             yield* op.pipe(
               Effect.mapError((e) =>
                 e._tag === "PluginNotFound" ? e : new ProvisioningError({ message: e.message, cause: e }),
@@ -258,7 +226,7 @@ const processJobInternal = (sql: SqlClient.SqlClient, job: ProvisioningJob) =>
                 const grant = grants[0]
                 yield* executeHttpConnector(config, job.operation, {
                   grantId: job.grantId,
-                  principalId: grant?.principalId ?? null,
+                  principalId: job.memberPrincipalId ?? grant?.principalId ?? null,
                   roleId: grant?.roleId ?? null,
                   entitlementId: grant?.entitlementId ?? null,
                   resourceId: grant?.resourceId ?? null,
@@ -321,15 +289,7 @@ export const ProvisioningServiceLive = Layer.effect(
     const sql = yield* SqlClient.SqlClient
 
     const enqueueForAllSystems = (grantId: string, operation: "provision" | "deprovision") =>
-      Effect.gen(function* () {
-        const rows = yield* findConnectedSystems(sql, grantId)
-        const jobIds: string[] = []
-        for (const row of rows) {
-          const id = yield* insertJob(sql, row.id, grantId, operation)
-          jobIds.push(id)
-        }
-        return jobIds
-      })
+      withErr(enqueueGrantJobs(sql, grantId, operation), `Failed to enqueue ${operation} jobs for grant`)
 
     const loadJob = (jobId: string) =>
       withErr(sql`SELECT * FROM provisioning_jobs WHERE id = ${jobId}`, "Failed to fetch job").pipe(

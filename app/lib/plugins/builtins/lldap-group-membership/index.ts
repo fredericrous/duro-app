@@ -17,6 +17,31 @@ const provisioningTemplates: ReadonlyArray<ProvisioningTemplate> = [
     config: { viewerGroup: "immich-user", editorGroup: "immich-user", adminGroup: "immich-user" },
     mappings: { viewer: "immich-user", editor: "immich-user", admin: "immich-user" },
   },
+  {
+    appSlug: "seerr",
+    config: { viewerGroup: "seerr-user", editorGroup: "seerr-user", adminGroup: "seerr-user" },
+    mappings: { viewer: "seerr-user", editor: "seerr-user", admin: "seerr-user" },
+  },
+  {
+    appSlug: "sonarr",
+    config: { viewerGroup: "arr-user", editorGroup: "arr-user", adminGroup: "arr-user" },
+    mappings: { viewer: "arr-user", editor: "arr-user", admin: "arr-user" },
+  },
+  {
+    appSlug: "radarr",
+    config: { viewerGroup: "arr-user", editorGroup: "arr-user", adminGroup: "arr-user" },
+    mappings: { viewer: "arr-user", editor: "arr-user", admin: "arr-user" },
+  },
+  {
+    appSlug: "prowlarr",
+    config: { viewerGroup: "arr-user", editorGroup: "arr-user", adminGroup: "arr-user" },
+    mappings: { viewer: "arr-user", editor: "arr-user", admin: "arr-user" },
+  },
+  {
+    appSlug: "qbittorrent",
+    config: { viewerGroup: "arr-user", editorGroup: "arr-user", adminGroup: "arr-user" },
+    mappings: { viewer: "arr-user", editor: "arr-user", admin: "arr-user" },
+  },
 ]
 
 export const lldapGroupMembershipPlugin: Plugin = {

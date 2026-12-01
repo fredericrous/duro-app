@@ -189,70 +189,75 @@ interface SeedOpts {
   extraGrants?: Array<{ id: string; principalId: string; roleId: string }>
 }
 
-const seed = (opts: SeedOpts = {}) =>
+type Sql = SqlClient.SqlClient
+
+const seedPrincipals = (sql: Sql, opts: SeedOpts) =>
+  opts.skipPrincipal
+    ? // Need an admin principal somewhere for `granted_by` FK below.
+      sql`INSERT INTO principals (id, principal_type, external_id, display_name, email)
+          VALUES ('p-admin', 'user', 'admin', 'Admin', 'ad@x')`
+    : sql`INSERT INTO principals (id, principal_type, external_id, display_name, email)
+          VALUES ('p-alice', 'user', 'alice-sub', 'Alice', 'a@example.com'),
+                 ('p-admin', 'user', 'admin', 'Admin', 'ad@x')`
+
+const seedApplicationRows = (sql: Sql, opts: SeedOpts) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient
-
-    if (!opts.skipPrincipal) {
-      yield* sql`INSERT INTO principals (id, principal_type, external_id, display_name, email)
-                 VALUES ('p-alice', 'user', 'alice-sub', 'Alice', 'a@example.com'),
-                        ('p-admin', 'user', 'admin', 'Admin', 'ad@x')`
-    } else {
-      // Need an admin principal somewhere for `granted_by` FK below.
-      yield* sql`INSERT INTO principals (id, principal_type, external_id, display_name, email)
-                 VALUES ('p-admin', 'user', 'admin', 'Admin', 'ad@x')`
-    }
-
-    if (!opts.skipApplication) {
-      yield* sql`INSERT INTO applications (id, slug, display_name, access_mode, owner_id)
-                 VALUES ('app-1', 'app-1', 'App 1', 'request', 'p-admin')`
-    }
-
-    if (!opts.skipRole && !opts.skipApplication) {
+    if (opts.skipApplication) return
+    yield* sql`INSERT INTO applications (id, slug, display_name, access_mode, owner_id)
+               VALUES ('app-1', 'app-1', 'App 1', 'request', 'p-admin')`
+    if (!opts.skipRole) {
       yield* sql`INSERT INTO roles (id, application_id, slug, display_name)
                  VALUES ('role-editor', 'app-1', 'editor', 'Editor')`
     }
-
-    if (!opts.skipConnectedSystem && !opts.skipApplication) {
+    if (!opts.skipConnectedSystem) {
       yield* sql`INSERT INTO connected_systems
                  (id, application_id, connector_type, config, status, plugin_slug, plugin_version)
                  VALUES ('cs-1', 'app-1', 'plugin',
                          ${opts.systemConfig ?? "{}"}::jsonb, 'active',
                          'fake-plugin', '1.0.0')`
     }
+  })
 
-    if (!opts.skipGrant) {
-      const principalVal = opts.skipPrincipal ? "p-admin" : "p-alice"
-      if (opts.nullRoleId) {
-        // The grants CHECK constraint requires exactly one of role_id /
-        // entitlement_id. To exercise the "no roleId" gate we seed an
-        // entitlement + entitlement-only grant.
-        yield* sql`INSERT INTO entitlements (id, application_id, slug, display_name)
-                   VALUES ('ent-1', 'app-1', 'read', 'Read')`
-        yield* sql`INSERT INTO grants (id, principal_id, entitlement_id, granted_by, created_at)
-                   VALUES ('g-1', ${principalVal}, 'ent-1', 'p-admin', NOW())`
-      } else if (!opts.skipRole) {
-        yield* sql`INSERT INTO grants (id, principal_id, role_id, granted_by, created_at)
-                   VALUES ('g-1', ${principalVal}, 'role-editor', 'p-admin', NOW())`
-      }
+const seedPrimaryGrant = (sql: Sql, opts: SeedOpts) =>
+  Effect.gen(function* () {
+    if (opts.skipGrant) return
+    const principalVal = opts.skipPrincipal ? "p-admin" : "p-alice"
+    if (opts.nullRoleId) {
+      // The grants CHECK constraint requires exactly one of role_id /
+      // entitlement_id. To exercise the "no roleId" gate we seed an
+      // entitlement + entitlement-only grant.
+      yield* sql`INSERT INTO entitlements (id, application_id, slug, display_name)
+                 VALUES ('ent-1', 'app-1', 'read', 'Read')`
+      yield* sql`INSERT INTO grants (id, principal_id, entitlement_id, granted_by, created_at)
+                 VALUES ('g-1', ${principalVal}, 'ent-1', 'p-admin', NOW())`
+    } else if (!opts.skipRole) {
+      yield* sql`INSERT INTO grants (id, principal_id, role_id, granted_by, created_at)
+                 VALUES ('g-1', ${principalVal}, 'role-editor', 'p-admin', NOW())`
     }
+  })
 
-    if (opts.extraGrants) {
-      for (const g of opts.extraGrants) {
-        yield* sql`INSERT INTO grants (id, principal_id, role_id, granted_by, created_at)
-                   VALUES (${g.id}, ${g.principalId}, ${g.roleId}, 'p-admin', NOW())`
-      }
+const seedExtraRows = (sql: Sql, opts: SeedOpts) =>
+  Effect.gen(function* () {
+    for (const g of opts.extraGrants ?? []) {
+      yield* sql`INSERT INTO grants (id, principal_id, role_id, granted_by, created_at)
+                 VALUES (${g.id}, ${g.principalId}, ${g.roleId}, 'p-admin', NOW())`
     }
+    for (const m of opts.mappings ?? []) {
+      yield* sql`INSERT INTO connector_mappings
+                 (id, connected_system_id, local_role_id, external_role_identifier, direction)
+                 VALUES (${m.id ?? "m-" + Math.random().toString(36).slice(2)},
+                         ${m.connectedSystemId}, ${m.localRoleId},
+                         ${m.externalRoleIdentifier}, 'push')`
+    }
+  })
 
-    if (opts.mappings) {
-      for (const m of opts.mappings) {
-        yield* sql`INSERT INTO connector_mappings
-                   (id, connected_system_id, local_role_id, external_role_identifier, direction)
-                   VALUES (${m.id ?? "m-" + Math.random().toString(36).slice(2)},
-                           ${m.connectedSystemId}, ${m.localRoleId},
-                           ${m.externalRoleIdentifier}, 'push')`
-      }
-    }
+const seed = (opts: SeedOpts = {}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    yield* seedPrincipals(sql, opts)
+    yield* seedApplicationRows(sql, opts)
+    yield* seedPrimaryGrant(sql, opts)
+    yield* seedExtraRows(sql, opts)
   }) as Effect.Effect<void, never, never>
 
 // ---------------------------------------------------------------------------
@@ -610,5 +615,287 @@ describe("PluginHost.runProvision — FK-protected gates (via repo stubs)", () =
       }),
     )
     expect(exit._tag).toBe("Failure")
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Tests — access-enforced apps: group members, entitlement grants, shared group
+// ---------------------------------------------------------------------------
+
+/**
+ * Sonarr and Radarr both map their viewer role to the one `arr-user` group on
+ * their own connected system; Seerr has its own group and an `access`
+ * entitlement. p-alice and p-bob are people, g-media is a group of them.
+ */
+const seedArrStack = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient
+  yield* sql`INSERT INTO principals (id, principal_type, external_id, display_name, email)
+             VALUES ('p-admin', 'user', 'admin', 'Admin', 'ad@x'),
+                    ('p-alice', 'user', 'alice-sub', 'Alice', 'a@x'),
+                    ('p-bob', 'user', 'bob-sub', 'Bob', 'b@x'),
+                    ('p-nolldap', 'user', NULL, 'No Id', 'n@x')`
+  yield* sql`INSERT INTO principals (id, principal_type, external_id, display_name)
+             VALUES ('g-media', 'group', 'media', 'Media')`
+  yield* sql`INSERT INTO applications (id, slug, display_name, access_mode, owner_id)
+             VALUES ('app-sonarr', 'sonarr', 'Sonarr', 'request', 'p-admin'),
+                    ('app-radarr', 'radarr', 'Radarr', 'request', 'p-admin'),
+                    ('app-seerr', 'seerr', 'Seerr', 'request', 'p-admin')`
+  yield* sql`INSERT INTO roles (id, application_id, slug, display_name)
+             VALUES ('role-sonarr-viewer', 'app-sonarr', 'viewer', 'Viewer'),
+                    ('role-radarr-viewer', 'app-radarr', 'viewer', 'Viewer'),
+                    ('role-radarr-admin', 'app-radarr', 'admin', 'Admin'),
+                    ('role-seerr-viewer', 'app-seerr', 'viewer', 'Viewer')`
+  yield* sql`INSERT INTO entitlements (id, application_id, slug, display_name)
+             VALUES ('ent-seerr-access', 'app-seerr', 'access', 'Access')`
+  yield* sql`INSERT INTO connected_systems (id, application_id, connector_type, config, status, plugin_slug, plugin_version)
+             VALUES ('cs-sonarr', 'app-sonarr', 'plugin', '{}'::jsonb, 'active', 'fake-plugin', '1.0.0'),
+                    ('cs-radarr', 'app-radarr', 'plugin', '{}'::jsonb, 'active', 'fake-plugin', '1.0.0'),
+                    ('cs-seerr', 'app-seerr', 'plugin', '{}'::jsonb, 'active', 'fake-plugin', '1.0.0')`
+  yield* sql`INSERT INTO connector_mappings (id, connected_system_id, local_role_id, external_role_identifier, direction)
+             VALUES ('m-sonarr', 'cs-sonarr', 'role-sonarr-viewer', 'arr-user', 'push'),
+                    ('m-radarr-v', 'cs-radarr', 'role-radarr-viewer', 'arr-user', 'push'),
+                    ('m-radarr-a', 'cs-radarr', 'role-radarr-admin', 'arr-user', 'push'),
+                    ('m-seerr', 'cs-seerr', 'role-seerr-viewer', 'seerr-user', 'push')`
+  yield* sql`INSERT INTO group_memberships (group_id, member_id)
+             VALUES ('g-media', 'p-alice'), ('g-media', 'p-bob'), ('g-media', 'p-nolldap')`
+}) as Effect.Effect<void, never, never>
+
+const insertGrant = (id: string, principalId: string, target: { roleId: string } | { entitlementId: string }) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    if ("roleId" in target) {
+      yield* sql`INSERT INTO grants (id, principal_id, role_id, granted_by, created_at)
+                 VALUES (${id}, ${principalId}, ${target.roleId}, 'p-admin', NOW())`
+    } else {
+      yield* sql`INSERT INTO grants (id, principal_id, entitlement_id, granted_by, created_at)
+                 VALUES (${id}, ${principalId}, ${target.entitlementId}, 'p-admin', NOW())`
+    }
+  }) as Effect.Effect<void, never, never>
+
+const revokeGrant = (id: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`UPDATE grants SET revoked_at = NOW() WHERE id = ${id}`
+  }) as Effect.Effect<void, never, never>
+
+describe("PluginHost — access-enforced apps", () => {
+  const provisionedPrincipals = (calls: ReadonlyArray<ReadonlyArray<unknown>>) =>
+    calls.map(([ctx]) => (ctx as GrantContext).principal.id)
+
+  it("provisions the member a group grant job names, not the group", async () => {
+    const provision = vi.fn<PluginLifecycle>(() => Effect.void)
+    const rt = makeRuntime([fakePlugin({ imperative: true, provision })])
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* seedArrStack
+        yield* insertGrant("g-group", "g-media", { roleId: "role-sonarr-viewer" })
+      }),
+    )
+
+    await rt.runPromise(
+      Effect.gen(function* () {
+        const host = yield* PluginHost
+        yield* host.runProvision("fake-plugin", "g-group", "cs-sonarr", "p-alice")
+      }),
+    )
+
+    expect(provisionedPrincipals(provision.mock.calls)).toEqual(["p-alice"])
+  })
+
+  it("skips a member with no external id and the bare group principal", async () => {
+    const provision = vi.fn<PluginLifecycle>(() => Effect.void)
+    const rt = makeRuntime([fakePlugin({ imperative: true, provision })])
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* seedArrStack
+        yield* insertGrant("g-group", "g-media", { roleId: "role-sonarr-viewer" })
+      }),
+    )
+
+    await rt.runPromise(
+      Effect.gen(function* () {
+        const host = yield* PluginHost
+        yield* host.runProvision("fake-plugin", "g-group", "cs-sonarr", "p-nolldap")
+        yield* host.runProvision("fake-plugin", "g-group", "cs-sonarr", null)
+      }),
+    )
+
+    expect(provision).not.toHaveBeenCalled()
+  })
+
+  it("makes an add retried after the grant was revoked a no-op", async () => {
+    const provision = vi.fn<PluginLifecycle>(() => Effect.void)
+    const rt = makeRuntime([fakePlugin({ imperative: true, provision })])
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* seedArrStack
+        yield* insertGrant("g-group", "g-media", { roleId: "role-sonarr-viewer" })
+        yield* insertGrant("g-direct", "p-alice", { roleId: "role-radarr-viewer" })
+        yield* revokeGrant("g-group")
+        yield* revokeGrant("g-direct")
+      }),
+    )
+
+    await rt.runPromise(
+      Effect.gen(function* () {
+        const host = yield* PluginHost
+        yield* host.runProvision("fake-plugin", "g-group", "cs-sonarr", "p-alice")
+        yield* host.runProvision("fake-plugin", "g-direct", "cs-radarr", null)
+      }),
+    )
+
+    expect(provision).not.toHaveBeenCalled()
+  })
+
+  it("makes an add for a member who left the group a no-op", async () => {
+    const provision = vi.fn<PluginLifecycle>(() => Effect.void)
+    const rt = makeRuntime([fakePlugin({ imperative: true, provision })])
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* seedArrStack
+        yield* insertGrant("g-group", "g-media", { roleId: "role-sonarr-viewer" })
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`DELETE FROM group_memberships WHERE group_id = 'g-media' AND member_id = 'p-bob'`
+      }) as Effect.Effect<void, never, never>,
+    )
+
+    await rt.runPromise(
+      Effect.gen(function* () {
+        const host = yield* PluginHost
+        yield* host.runProvision("fake-plugin", "g-group", "cs-sonarr", "p-bob")
+      }),
+    )
+
+    expect(provision).not.toHaveBeenCalled()
+  })
+
+  it("keeps the shared group while another grant, direct or through a group, still resolves to it", async () => {
+    const deprovision = vi.fn<PluginLifecycle>(() => Effect.void)
+    const rt = makeRuntime([fakePlugin({ imperative: true, provision: () => Effect.void, deprovision })])
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* seedArrStack
+        // Alice holds Sonarr directly and Radarr through the group.
+        yield* insertGrant("g-sonarr", "p-alice", { roleId: "role-sonarr-viewer" })
+        yield* insertGrant("g-radarr-group", "g-media", { roleId: "role-radarr-viewer" })
+        yield* revokeGrant("g-sonarr")
+      }),
+    )
+
+    await rt.runPromise(
+      Effect.gen(function* () {
+        const host = yield* PluginHost
+        yield* host.runDeprovision("fake-plugin", "g-sonarr", "cs-sonarr", null)
+      }),
+    )
+    expect(deprovision).not.toHaveBeenCalled()
+
+    // Bob only had the group; once it is the last grant to go, he leaves.
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* revokeGrant("g-radarr-group")
+        const host = yield* PluginHost
+        yield* host.runDeprovision("fake-plugin", "g-radarr-group", "cs-radarr", "p-alice")
+        yield* host.runDeprovision("fake-plugin", "g-radarr-group", "cs-radarr", "p-bob")
+      }),
+    )
+    expect(provisionedPrincipals(deprovision.mock.calls)).toEqual(["p-alice", "p-bob"])
+  })
+
+  it("provisions and deprovisions a direct access entitlement grant as the viewer role", async () => {
+    const provision = vi.fn<PluginLifecycle>(() => Effect.void)
+    const deprovision = vi.fn<PluginLifecycle>(() => Effect.void)
+    const rt = makeRuntime([fakePlugin({ imperative: true, provision, deprovision })])
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* seedArrStack
+        yield* insertGrant("g-access", "p-alice", { entitlementId: "ent-seerr-access" })
+      }),
+    )
+
+    await rt.runPromise(
+      Effect.gen(function* () {
+        const host = yield* PluginHost
+        yield* host.runProvision("fake-plugin", "g-access", "cs-seerr", null)
+      }),
+    )
+    expect(provision).toHaveBeenCalledTimes(1)
+    const ctx = provision.mock.calls[0][0]
+    expect(ctx.role.id).toBe("role-seerr-viewer")
+    expect(ctx.grant.id).toBe("g-access")
+
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* revokeGrant("g-access")
+        const host = yield* PluginHost
+        yield* host.runDeprovision("fake-plugin", "g-access", "cs-seerr", null)
+      }),
+    )
+    expect(deprovision).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps a person in the group while a role grant overlaps their revoked entitlement grant", async () => {
+    const deprovision = vi.fn<PluginLifecycle>(() => Effect.void)
+    const rt = makeRuntime([fakePlugin({ imperative: true, provision: () => Effect.void, deprovision })])
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* seedArrStack
+        yield* insertGrant("g-access", "p-alice", { entitlementId: "ent-seerr-access" })
+        yield* insertGrant("g-role", "p-alice", { roleId: "role-seerr-viewer" })
+        yield* revokeGrant("g-access")
+      }),
+    )
+
+    await rt.runPromise(
+      Effect.gen(function* () {
+        const host = yield* PluginHost
+        yield* host.runDeprovision("fake-plugin", "g-access", "cs-seerr", null)
+      }),
+    )
+    expect(deprovision).not.toHaveBeenCalled()
+  })
+
+  it("keeps a person in the group while an entitlement grant overlaps their revoked role grant", async () => {
+    const deprovision = vi.fn<PluginLifecycle>(() => Effect.void)
+    const rt = makeRuntime([fakePlugin({ imperative: true, provision: () => Effect.void, deprovision })])
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* seedArrStack
+        yield* insertGrant("g-access", "p-alice", { entitlementId: "ent-seerr-access" })
+        yield* insertGrant("g-role", "p-alice", { roleId: "role-seerr-viewer" })
+        yield* revokeGrant("g-role")
+      }),
+    )
+
+    await rt.runPromise(
+      Effect.gen(function* () {
+        const host = yield* PluginHost
+        yield* host.runDeprovision("fake-plugin", "g-role", "cs-seerr", null)
+      }),
+    )
+    expect(deprovision).not.toHaveBeenCalled()
+  })
+
+  it("still refuses an entitlement grant that is not an access grant", async () => {
+    const provision = vi.fn<PluginLifecycle>(() => Effect.void)
+    const rt = makeRuntime([fakePlugin({ imperative: true, provision })])
+    await rt.runPromise(
+      Effect.gen(function* () {
+        yield* seedArrStack
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`INSERT INTO entitlements (id, application_id, slug, display_name)
+                   VALUES ('ent-seerr-read', 'app-seerr', 'read', 'Read')`
+        yield* insertGrant("g-read", "p-alice", { entitlementId: "ent-seerr-read" })
+      }) as Effect.Effect<void, never, never>,
+    )
+
+    const exit = await rt.runPromiseExit(
+      Effect.gen(function* () {
+        const host = yield* PluginHost
+        yield* host.runProvision("fake-plugin", "g-read", "cs-seerr", null)
+      }),
+    )
+    expect(exit._tag).toBe("Failure")
+    expect(provision).not.toHaveBeenCalled()
   })
 })
