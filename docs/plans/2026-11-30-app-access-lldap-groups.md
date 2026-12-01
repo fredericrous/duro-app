@@ -67,7 +67,7 @@ its members** in the plugin host.
   re-run of `ensure_member` would re-add people whose duro grant was revoked. Duro grants are the
   source of truth, so the job only creates groups.
 - Authelia runs one replica and restarts on a config change. `subject` takes OR'd groups only as
-  a nested list, `[["group:a"], ["group:b"]]`.
+  a flat list or a nested one, `[["group:a"], ["group:b"]]`: a flat list is OR (checked on the live Authelia with `check-policy`).
 - In-cluster app traffic uses `*.svc.cluster.local` URLs, so a gateway group rule does not break it.
 
 ## Phases
@@ -107,10 +107,10 @@ locked out. Phase 3 lands only after Phase 2 is deployed.
     removes them; one failing member does not block the others; a user holding Sonarr directly
     and Radarr through a group stays in `arr-user` when one is revoked; an enqueue failure does
     not fail `syncGroups`.
-- [ ] Phase 3 — homelab, Authelia rules, last:
+- [x] Phase 3 — homelab, Authelia rules, last:
   - `kubernetes/homelab/apps/authelia/configmap-base.yaml`: before the wildcard rule, for
     `seerr.daddyshome.fr` allow at `two_factor` with
-    `subject: [["group:seerr-user"], ["group:lldap_admin"]]`, then a `deny` rule for that host; the
+    `subject` listing `group:seerr-user` and `group:lldap_admin`, then a `deny` rule for that host; the
     same for sonarr, radarr, prowlarr and qbittorrent with `group:arr-user`. Without the `deny` the
     wildcard rule admits everyone.
   - `kubernetes/homelab/apps/seerr/dashboardapp.yaml` and the four arr siblings: `groups` set to
@@ -176,10 +176,20 @@ The live checks (a granted test user appears in `seerr-user`, a revoked one disa
 - backend, lang:typescript, architect: round 1 approve-with-changes; backend found a stale deprovision stripping regained access (fixed, tested); deltas approve.
 - Deliberate: login sync keeps its detached, never-failing enqueue (`holds-until: a reconcile job exists`); the 10-minute backfill loop is a standing job that enqueues only grants that never had a provision job and never reads LLDAP, so it is not the reconcile job this plan lists as a non-goal; no job dedup (provisioning is idempotent); no Tag/Layer for the enqueue module; its lookups stay in one module and its types stay beside it; the new `sql<{...}>` rows are not Schema-decoded; `null` stays the grantee sentinel; concurrent replicas may add harmless duplicate jobs.
 
+## Observed after Phase 3 (homelab #1401, merged and rolled out)
+
+- The assembled `authelia-config` lists, for each of the five hosts, the allow rule then its deny rule, and `*.daddyshome.fr` last (rules 9-18 of 19) → matches the design.
+- `authelia access-control check-policy` against the live `/config/configuration.yml`: `lldap_admin` → `two_factor` on all five hosts; a `seerr-user` member → `two_factor` on seerr, `deny` on the four arr hosts; an `arr-user` member → `two_factor` on the arr hosts, `deny` on seerr; a `family` member → `deny` on all five; grafana unchanged (`two_factor`, rule 6) → as expected.
+- The new Authelia pod is Ready (2/2) and the rollout succeeded; an unauthenticated request to each host still redirects (302) to `auth.daddyshome.fr`.
+- Before the merge: duro 1.70.0 rolled out, the worker logged `access backfill done ... unresolved=0 failed=0` (twice), the LLDAP API listed `seerr-user` and `arr-user` empty and `lldap_admin` = admin, daddy, daddy2.
+- Not observed from here (needs a browser session through Authelia's 2FA): an admin loading a host, and a non-member getting the 403 page. The 7-day count of denied requests for the five hosts is the standing measure.
+
 ## Decision log
 
 - 2026-11-30, at landing: the stale-retry race takes the recommended option; each job rechecks the desired membership when it runs (provision and deprovision).
 - 2026-12-01: Phase 1 shipped in homelab #1398; the homelab pointer plan is closed.
+- 2026-12-01: Phase 3 shipped in homelab #1401 with the person's choice "admins only for now": duro held no grants on the five apps, so only `lldap_admin` keeps access until people are granted in duro. The flat `subject` list was kept after the live check (the review's nested-list note was over-cautious).
+- 2026-12-01: for grafana, drive, git and photos a non-member also reaches the `*.daddyshome.fr` rule, because nothing denies after their per-host rules; whether those apps refuse non-members themselves is not checked. Phase 4 covers them.
 - 2026-12-01: the first backfill ran before app sync created the connected systems, so it became a loop that repeats every 10 minutes.
 
 <!-- panel: repos=duro-app,homelab adds=contract reviewers=backend,architect,po,lang:typescript,platform,codex body-sha=e58df9945d02 -->
