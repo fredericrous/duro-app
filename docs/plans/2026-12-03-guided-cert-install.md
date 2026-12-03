@@ -54,7 +54,7 @@ A person who opens a device-certificate link on a phone is walked through reveal
 
 ## Code review
 
-- duro-app: backend, lang:typescript, react, ui-design (tui and unix left out: no command line)
+- duro-app: backend, lang:typescript (react and ui-design left out for the backend PR only: it carries no component, style or page; they run on the guided-page PR)
 
 ## Behaviour
 
