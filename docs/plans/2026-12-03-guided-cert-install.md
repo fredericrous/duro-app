@@ -1,7 +1,7 @@
 ---
 status: active
 plan-id: p-01M8YYJXV9S5SM5903B29T9GN6
-branch: feat/cert-identity-probe
+branch: feat/cert-install-guide
 repos: [duro-app]
 adrs: []
 ---
@@ -54,7 +54,7 @@ A person who opens a device-certificate link on a phone is walked through reveal
 
 ## Code review
 
-- duro-app: backend, lang:typescript (react and ui-design left out for the backend PR only: it carries no component, style or page; they run on the guided-page PR)
+- duro-app: backend, lang:typescript, react, ui-design (tui and unix left out: no command line)
 
 ## Behaviour
 
@@ -102,7 +102,7 @@ Carried into implementation, not edited into the body (the person owns the real-
 
 ## Outcome so far
 
-PR 1 of 2 (backend half of Phase 3) is committed on `feat/cert-identity-probe`. Phase 3 stays unticked until the guided page ships. Next: Phase 1 (move from the live checkout), Phase 2 mockups, then the guided page.
+PR 1 of 2 (backend half of Phase 3) merged as #206. PR 2 (`feat/cert-install-guide`) carries Phases 1, 2 and the guided page. Phase 3 stays unticked until the guided page ships. Next: Phase 1 (move from the live checkout), Phase 2 mockups, then the guided page.
 
 Observed, backend half: `app/lib/workflows/cert-reveal.server.test.ts` and `app/routes/health.test.ts` pass with typecheck and eslint; with the `recordClaimedPlatform` catch removed, both regression tests fail (the password is lost), restored afterwards. `presentedMatchesCert` answers true for the expected certificate in any serial spelling, false for another, a revoked or other-CA one, null for no certificate, empty or over-long `expect`, CA unknown, lookup failure and a 300 ms overrun (TestClock, the CA check still finishes). Plain `/health` is unchanged.
 
