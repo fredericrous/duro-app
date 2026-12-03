@@ -100,4 +100,21 @@ Carried into implementation, not edited into the body (the person owns the real-
 - Phase 3: RTL tests with `getByRole` only, one user-agent per case, and the SSR HTML for a CriOS user-agent has no scratch card and no hydration warning. Cases: iOS Chrome guard (no bypass), iOS Safari 1–4, iPad-as-Mac Safari, Android Firefox guard, Android Chrome, desktop; reload mid-flow resumes step and password without a new POST; probe runs once per visit to step 4 (ok, non-ok, reject, timeout, with `AbortSignal.timeout` stubbed away), success clears the key, failure shows the recovery card; invite tests pass unchanged; health contract tests (revoked old certificate, another valid certificate, no identity, untrusted issuer, CA verdict unknown or timeout gives match null, no `expect` parameter keeps today's response, matching replacement); a failed `recordClaimedPlatform` still returns the password; a failed reveal followed by a reload with a stale scratch flag offers a retry. At 320×568 the "I installed it" button needs at most one scroll and the password stays above the step list. Then a real-browser check through `browser-check` at phone width with iPhone and Android Chrome user-agents, compared with the artboards.
 - Phase 2: `greenrack mockup check docs/mockups/cert-install-guide/*.dc.html` passes; the PR body carries `## Mockup` with the artboard beside the screenshot.
 
+## Outcome so far
+
+PR 1 of 2 (backend half of Phase 3) is committed on `feat/cert-identity-probe`. Phase 3 stays unticked until the guided page ships. Next: Phase 1 (move from the live checkout), Phase 2 mockups, then the guided page.
+
+Observed, backend half: `app/lib/workflows/cert-reveal.server.test.ts` and `app/routes/health.test.ts` pass with typecheck and eslint; with the `recordClaimedPlatform` catch removed, both regression tests fail (the password is lost), restored afterwards. `presentedMatchesCert` answers true for the expected certificate in any serial spelling, false for another, a revoked or other-CA one, null for no certificate, empty or over-long `expect`, CA unknown, lookup failure and a 300 ms overrun (TestClock, the CA check still finishes). Plain `/health` is unchanged.
+
+## Implementation review
+
+- implementation-review (opus), round 1 then Delta: approve-with-changes; 2 blocking fixed (logged health catch, banner removed), 1 medium fixed (timeout test); 2 low `deliberate: test title and non-Error log text, no behaviour at stake`.
+- code-review-backend (sonnet): approve after Delta; timeout test and logged catch fixed; interruption swallowed in `recordClaimedPlatform` and the missing route-plus-workflow test `deliberate`.
+- code-review-language typescript (sonnet): approve after Delta; length cap added, log added; `boolean | null` and `as never` fakes `deliberate`.
+- Not run for this PR: react and ui-design profiles (no UI file in it); they review the second PR.
+
+## Decision log (addendum)
+
+- 2026-12-03 — The identity check lives in `cert-reveal.server.ts` as `presentedMatchesCert`, not in `presented-cert.server.ts`, because it answers a question about a reveal's certificate. No `changes/` fragment: the repository has no `changes/` directory or `CHANGELOG.md`.
+
 <!-- panel: repos=duro-app adds=screen reviewers=backend,lang:typescript,react,ui-design,ux-research,game-ux,codex body-sha=b25d5bb45ce7 -->
