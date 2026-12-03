@@ -29,7 +29,7 @@ export type SettingsMutation =
   | { intent: "issueCert"; delivery: "email" | "link"; auth: AuthInfo }
   | { intent: "emailRevealLink"; revealToken: string; auth: AuthInfo }
   | { intent: "showClaimLink"; delivery: "email" | "link"; auth: AuthInfo }
-  | { intent: "renewCert"; serialNumber: string; auth: AuthInfo }
+  | { intent: "renewCert"; serialNumber: string; delivery: "email" | "link"; auth: AuthInfo }
   | { intent: "revokeCert"; serialNumber: string; auth: AuthInfo }
   | { intent: "renameCert"; serialNumber: string; label: string | null; auth: AuthInfo }
   | { intent: "saveLocale"; locale: string; auth: AuthInfo }
@@ -131,7 +131,7 @@ const RENEW_COOLDOWN_MS = 24 * 60 * 60 * 1000
  * link is opened (see consumeReveal), so a renewal the user never completes
  * cannot lock them out.
  */
-function handleRenewCert(serialNumber: string, auth: AuthInfo) {
+function handleRenewCert(serialNumber: string, auth: AuthInfo, delivery: "email" | "link" = "email") {
   return Effect.gen(function* () {
     if (!auth.email) {
       return { certError: "No email associated with your account." } as SettingsResult
@@ -159,8 +159,21 @@ function handleRenewCert(serialNumber: string, auth: AuthInfo) {
 
     // The device name follows the certificate, so the row keeps its identity in
     // the list across a renewal rather than reappearing as "Unnamed device".
-    yield* resendCert(auth.email, auth.user!, { label: existing.label, renewedFromSerial: serialNumber })
+    const result = yield* resendCert(auth.email, auth.user!, {
+      label: existing.label,
+      renewedFromSerial: serialNumber,
+      delivery,
+    })
 
+    // The /devices page shows the link as a QR, like a new device does.
+    if (result.reveal) {
+      return {
+        certLinkReady: true as const,
+        revealToken: result.reveal.token,
+        expiresAt: result.reveal.expiresAt,
+        claimUrl: `${config.inviteBaseUrl}/cert/${result.reveal.token}`,
+      } as SettingsResult
+    }
     return { certSent: true as const }
   }).pipe(
     Effect.catchAll((e) => {
@@ -353,7 +366,7 @@ export function handleSettingsMutation(
     case "showClaimLink":
       return handleShowClaimLink(mutation.auth, mutation.delivery)
     case "renewCert":
-      return handleRenewCert(mutation.serialNumber, mutation.auth)
+      return handleRenewCert(mutation.serialNumber, mutation.auth, mutation.delivery)
     case "revokeCert":
       return handleRevokeCert(mutation.serialNumber, mutation.auth)
     case "renameCert":
@@ -388,45 +401,22 @@ function parseLabel(raw: FormDataEntryValue | null): string | null {
  * plan 2026-11-26-revoked-cert-notice). Applied by the /devices action.
  */
 export function emailOnlyWhileRevoked(mutation: SettingsMutation): SettingsMutation {
-  if (mutation.intent === "issueCert" || mutation.intent === "showClaimLink") {
+  if (mutation.intent === "issueCert" || mutation.intent === "showClaimLink" || mutation.intent === "renewCert") {
     return { ...mutation, delivery: "email" }
   }
   return mutation
 }
 
-export function parseSettingsMutation(formData: FormData, auth: AuthInfo): SettingsMutation | { error: string } {
-  const intent = formData.get("intent") as string | null
+/** Email unless the page asks for the link. */
+const emailUnlessLink = (formData: FormData) =>
+  formData.get("delivery") === "link" ? ("link" as const) : ("email" as const)
 
-  if (intent === "issueCert") {
-    const delivery = formData.get("delivery") === "link" ? ("link" as const) : ("email" as const)
-    return { intent, delivery, auth }
-  }
-  if (intent === "showClaimLink") {
-    const delivery = formData.get("delivery") === "email" ? ("email" as const) : ("link" as const)
-    return { intent, delivery, auth }
-  }
-  if (intent === "emailRevealLink") {
-    const revealToken = formData.get("revealToken") as string
-    if (!revealToken) return { error: "Missing reveal token" }
-    return { intent, revealToken, auth }
-  }
-  if (intent === "renewCert") {
-    // No label from the form — a renewal inherits the device name of the cert
-    // it replaces, which the handler reads server-side.
-    const serialNumber = formData.get("serialNumber") as string
-    if (!serialNumber) return { error: "Missing serial number" }
-    return { intent, serialNumber, auth }
-  }
-  if (intent === "revokeCert") {
-    const serialNumber = formData.get("serialNumber") as string
-    if (!serialNumber) return { error: "Missing serial number" }
-    return { intent, serialNumber, auth }
-  }
-  if (intent === "renameCert") {
-    const serialNumber = formData.get("serialNumber") as string
-    if (!serialNumber) return { error: "Missing serial number" }
-    return { intent, serialNumber, label: parseLabel(formData.get("label")), auth }
-  }
+/** The preference intents; null when `intent` is not one of them. */
+function parsePreferenceMutation(
+  intent: string | null,
+  formData: FormData,
+  auth: AuthInfo,
+): SettingsMutation | { error: string } | null {
   if (intent === "saveLinkTargetMode") {
     // Only the three known modes. Anything else — including 0033's old
     // "true"/"false" encoding from a stale bundle — is rejected loudly rather
@@ -448,6 +438,55 @@ export function parseSettingsMutation(formData: FormData, auth: AuthInfo): Setti
     }
     return { intent, timezone: selectToPref(tzRaw), timeFormat: selectToPref(tfRaw), auth }
   }
+  return null
+}
+
+/** The per-device intents; null when `intent` is not one of them. */
+function parseCertMutation(
+  intent: string | null,
+  formData: FormData,
+  auth: AuthInfo,
+): SettingsMutation | { error: string } | null {
+  if (intent === "renewCert") {
+    // No label from the form — a renewal inherits the device name of the cert
+    // it replaces, which the handler reads server-side.
+    const serialNumber = formData.get("serialNumber") as string
+    if (!serialNumber) return { error: "Missing serial number" }
+    return { intent, serialNumber, delivery: emailUnlessLink(formData), auth }
+  }
+  if (intent === "revokeCert") {
+    const serialNumber = formData.get("serialNumber") as string
+    if (!serialNumber) return { error: "Missing serial number" }
+    return { intent, serialNumber, auth }
+  }
+  if (intent === "renameCert") {
+    const serialNumber = formData.get("serialNumber") as string
+    if (!serialNumber) return { error: "Missing serial number" }
+    return { intent, serialNumber, label: parseLabel(formData.get("label")), auth }
+  }
+  return null
+}
+
+export function parseSettingsMutation(formData: FormData, auth: AuthInfo): SettingsMutation | { error: string } {
+  const intent = formData.get("intent") as string | null
+
+  if (intent === "issueCert") {
+    return { intent, delivery: emailUnlessLink(formData), auth }
+  }
+  if (intent === "showClaimLink") {
+    const delivery = formData.get("delivery") === "email" ? ("email" as const) : ("link" as const)
+    return { intent, delivery, auth }
+  }
+  if (intent === "emailRevealLink") {
+    const revealToken = formData.get("revealToken") as string
+    if (!revealToken) return { error: "Missing reveal token" }
+    return { intent, revealToken, auth }
+  }
+  const cert = parseCertMutation(intent, formData, auth)
+  if (cert !== null) return cert
+
+  const preference = parsePreferenceMutation(intent, formData, auth)
+  if (preference !== null) return preference
 
   // saveLocale is the only intent posted by a real <form> (with an explicit
   // hidden intent field), so nothing depends on an unconditional fallthrough.

@@ -262,7 +262,12 @@
       "cooldownTitle": "You've used today's device setups",
       "cooldownBody": "You can set up {{limit}} new devices a day — a slot frees up {{time}}. Revoking one of today's new devices frees its slot right away, and renewing an existing device is never blocked.",
       "errorTitle": "Couldn’t create the link",
-      "retry": "Try again"
+      "retry": "Try again",
+      "renewTitle": "Install the renewed certificate",
+      "renewCooldownTitle": "This device was renewed recently",
+      "renewCooldownBody": "A device can be renewed once a day — try again {{time}}.",
+      "renewNameHint": "The device keeps its name.",
+      "browserHint": "iPhone or iPad: open the link in Safari — other browsers can’t install certificates. Android: use Chrome, not Firefox, which keeps its own certificate store."
     },
     "pending": {
       "checkFailed": "Whether a device link is pending could not be checked. Reload the page or try again later.",

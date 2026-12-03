@@ -262,7 +262,12 @@
       "cooldownTitle": "Vous avez utilisé vos configurations du jour",
       "cooldownBody": "Vous pouvez configurer {{limit}} nouveaux appareils par jour — une place se libère {{time}}. Révoquer un des nouveaux appareils du jour libère sa place immédiatement, et le renouvellement d’un appareil existant n’est jamais bloqué.",
       "errorTitle": "Impossible de créer le lien",
-      "retry": "Réessayer"
+      "retry": "Réessayer",
+      "renewTitle": "Installer le certificat renouvelé",
+      "renewCooldownTitle": "Cet appareil vient d’être renouvelé",
+      "renewCooldownBody": "Un appareil ne peut être renouvelé qu’une fois par jour — réessayez {{time}}.",
+      "renewNameHint": "L’appareil garde son nom.",
+      "browserHint": "iPhone ou iPad : ouvrez le lien dans Safari — les autres navigateurs ne peuvent pas installer de certificat. Android : utilisez Chrome, pas Firefox, qui a son propre magasin de certificats."
     },
     "pending": {
       "checkFailed": "Impossible de vérifier si un lien d'appareil est en attente. Rechargez la page ou réessayez plus tard.",
