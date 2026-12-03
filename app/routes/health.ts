@@ -4,6 +4,8 @@ import { config } from "~/lib/config.server"
 import { runEffect } from "~/lib/runtime.server"
 import { presentedMatchesCert } from "~/lib/workflows/cert-reveal.server"
 
+const MAX_EXPECT_LENGTH = 128
+
 export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url)
   const returnTo = url.searchParams.get("return")
@@ -18,9 +20,18 @@ export async function loader({ request }: Route.LoaderArgs) {
   // (null: could not be verified). The presented serial is never echoed.
   const expect = url.searchParams.get("expect")
   if (expect !== null) {
-    const match = await runEffect(presentedMatchesCert(request.headers.get("x-forwarded-client-cert"), expect)).catch(
-      () => null,
-    )
+    // A serial is a short hex string: anything longer is not one, and costs no Effect work.
+    const match =
+      expect.length > MAX_EXPECT_LENGTH
+        ? null
+        : await runEffect(presentedMatchesCert(request.headers.get("x-forwarded-client-cert"), expect)).catch(
+            (error: unknown) => {
+              // The workflow logs its own failures; this is the runtime itself failing.
+              // Never the XFCC or the serial: the message only.
+              console.warn("health: the identity check could not run", error instanceof Error ? error.message : "")
+              return null
+            },
+          )
     return Response.json(
       { status: "ok", match },
       { headers: { "Access-Control-Allow-Origin": config.inviteBaseUrl, "Cache-Control": "no-store" } },

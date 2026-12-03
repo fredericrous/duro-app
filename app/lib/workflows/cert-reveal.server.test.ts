@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, beforeEach } from "vitest"
-import { Effect, Layer } from "effect"
+import { it as effectIt } from "@effect/vitest"
+import { Deferred, Effect, Fiber, Layer, Ref, TestClock } from "effect"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { ClientCaTrust, clientCaTrustOf } from "~/lib/services/ClientCaTrust.server"
@@ -383,10 +384,6 @@ describe("consumeReveal — a metadata failure never costs the password", () => 
   })
 })
 
-// ---------------------------------------------------------------------------
-// Which certificate does this device present? (/health?expect=)
-// ---------------------------------------------------------------------------
-
 describe("presentedMatchesCert", () => {
   // The fixture certificate canonicalizes to serial "a1b2c3d4e5f".
   const PEM = readFileSync(
@@ -441,6 +438,30 @@ describe("presentedMatchesCert", () => {
     expect(await check(XFCC, WANT, "unknown")).toBeNull()
     expect(await check(XFCC, WANT, "issued", Effect.fail(new CertificateRepoError({ message: "db down" })))).toBeNull()
   })
+
+  effectIt.effect("is null, without waiting, when the CA check outlasts 300 ms, and the check still finishes", () =>
+    Effect.gen(function* () {
+      const caAnswers = yield* Deferred.make<void>()
+      const finished = yield* Ref.make(false)
+      const slowCa = Layer.succeed(
+        ClientCaTrust,
+        clientCaTrustOf(() =>
+          Deferred.await(caAnswers).pipe(Effect.zipRight(Ref.set(finished, true)), Effect.as("issued" as const)),
+        ),
+      )
+      const run = presentedMatchesCert(XFCC, WANT).pipe(
+        Effect.provide(Layer.mergeAll(repo({ revokedAt: null }), slowCa)),
+      )
+
+      const first = yield* Effect.fork(run)
+      yield* TestClock.adjust("300 millis")
+      expect(yield* Fiber.join(first)).toBeNull()
+
+      yield* Deferred.succeed(caAnswers, undefined)
+      yield* Effect.yieldNow()
+      expect(yield* Ref.get(finished)).toBe(true)
+    }),
+  )
 
   it("is true when the replacement's row was never stored (storing it is best-effort)", async () => {
     expect(await check(XFCC, WANT, "issued", null)).toBe(true)

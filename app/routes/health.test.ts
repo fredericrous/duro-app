@@ -43,7 +43,13 @@ describe("GET /health", () => {
     expect(await res.json()).toEqual({ status: "ok", match: null })
   })
 
-  it("never echoes the presented certificate or the expected serial beyond match", async () => {
+  it("answers match=null without any identity work for an expectation too long to be a serial", async () => {
+    const res = await call(`?expect=${"a".repeat(129)}`)
+    expect(await res.json()).toEqual({ status: "ok", match: null })
+    expect(runEffect).not.toHaveBeenCalled()
+  })
+
+  it("the body carries only status and match", async () => {
     vi.mocked(runEffect).mockResolvedValue(false as never)
     const body = JSON.stringify(await (await call("?expect=SECRET", { "x-forwarded-client-cert": "Cert=PEM" })).json())
     expect(body).not.toContain("SECRET")
