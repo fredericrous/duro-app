@@ -1,13 +1,18 @@
 // @vitest-environment node
 import { describe, expect, it, beforeEach } from "vitest"
-import { Effect } from "effect"
-import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
+import { it as effectIt } from "@effect/vitest"
+import { Deferred, Effect, Fiber, Layer, Ref, TestClock } from "effect"
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { ClientCaTrust, clientCaTrustOf } from "~/lib/services/ClientCaTrust.server"
+import { CertificateRepo, CertificateRepoError } from "~/lib/services/CertificateRepo.server"
 import { CertRevealRepo } from "~/lib/services/CertRevealRepo.server"
 import { CertManager } from "~/lib/services/CertManager.server"
 import {
   consumeReveal,
   findPendingClaim,
   nameDeviceFromReveal,
+  presentedMatchesCert,
   reissueClaimLink,
   resolveReveal,
 } from "./cert-reveal.server"
@@ -333,5 +338,132 @@ describe("a revoked setup stops being resumable", () => {
     // Offering it would hand out a link that downloads a dead certificate.
     expect(await testRunEffect(findPendingClaim("alice") as Effect.Effect<any, unknown, never>)).toBeNull()
     expect(await testRunEffect(reissueClaimLink("alice") as Effect.Effect<any, unknown, never>)).toBeNull()
+  })
+})
+
+describe("consumeReveal — a metadata failure never costs the password", () => {
+  const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
+
+  it("still hands over the password when recording the claiming platform fails", async () => {
+    const { token } = await testRunEffect(seedNamedable() as Effect.Effect<any, unknown, never>)
+
+    const revealed = await testRunEffect(
+      consumeReveal(token, IPHONE_UA).pipe(
+        Effect.provideServiceEffect(
+          CertificateRepo,
+          Effect.map(CertificateRepo, (repo) => ({
+            ...repo,
+            setClaimedPlatform: () => Effect.fail(new CertificateRepoError({ message: "db down" })),
+          })),
+        ),
+      ) as Effect.Effect<any, unknown, never>,
+    )
+
+    expect(revealed.consumed).toBe(true)
+    expect(revealed.password).not.toBeNull()
+  })
+
+  it("also names the device when recording the platform fails", async () => {
+    const { token, serial } = await testRunEffect(seedNamedable() as Effect.Effect<any, unknown, never>)
+
+    const named = await testRunEffect(
+      nameDeviceFromReveal(token, "perso", IPHONE_UA).pipe(
+        Effect.provideServiceEffect(
+          CertificateRepo,
+          Effect.map(CertificateRepo, (repo) => ({
+            ...repo,
+            setClaimedPlatform: () => Effect.die(new RangeError("bad row")),
+          })),
+        ),
+      ) as Effect.Effect<any, unknown, never>,
+    )
+
+    expect(named.named).toBe(true)
+    const cert = await testRunEffect(readCert(serial!) as Effect.Effect<any, unknown, never>)
+    expect(cert?.label).toBe("perso")
+  })
+})
+
+describe("presentedMatchesCert", () => {
+  // The fixture certificate canonicalizes to serial "a1b2c3d4e5f".
+  const PEM = readFileSync(
+    fileURLToPath(new URL("../../test/fixtures/client-cert-fixture.pem", import.meta.url)),
+    "utf8",
+  )
+  const XFCC = `Cert="${encodeURIComponent(PEM)}"`
+  const WANT = "0a:1b:2c:3d:4e:5f"
+
+  const trust = (verdict: "issued" | "not-issued" | "unknown") =>
+    Layer.succeed(
+      ClientCaTrust,
+      clientCaTrustOf(() => Effect.succeed(verdict)),
+    )
+  const repo = (row: { revokedAt: string | null } | null | Effect.Effect<never, CertificateRepoError>) =>
+    Layer.succeed(CertificateRepo, {
+      findBySerialCanonical: () => (Effect.isEffect(row) ? row : Effect.succeed(row)),
+    } as never)
+  const check = (
+    xfcc: string | null,
+    expected: string | null,
+    ca: "issued" | "not-issued" | "unknown" = "issued",
+    row: Parameters<typeof repo>[0] = { revokedAt: null },
+  ) =>
+    testRunEffect(
+      presentedMatchesCert(xfcc, expected).pipe(Effect.provide(Layer.mergeAll(repo(row), trust(ca)))) as Effect.Effect<
+        boolean | null,
+        never,
+        never
+      >,
+    )
+
+  it("is true for the expected, CA-signed, unrevoked certificate (any serial spelling)", async () => {
+    expect(await check(XFCC, WANT)).toBe(true)
+    expect(await check(XFCC, "A1B2C3D4E5F")).toBe(true)
+  })
+
+  it("is false for another certificate, which the old revoked one is", async () => {
+    expect(await check(XFCC, "0f:ff:ff")).toBe(false)
+  })
+
+  it("is false when the expected certificate itself has been revoked, or another CA signed it", async () => {
+    expect(await check(XFCC, WANT, "issued", { revokedAt: "2026-09-23T16:22:23.000Z" })).toBe(false)
+    expect(await check(XFCC, WANT, "not-issued")).toBe(false)
+  })
+
+  it("is null when nothing can be told: no certificate, no expectation, CA unknown, lookup failed", async () => {
+    expect(await check(null, WANT)).toBeNull()
+    expect(await check('Cert="not-a-pem"', WANT)).toBeNull()
+    expect(await check(XFCC, null)).toBeNull()
+    expect(await check(XFCC, "")).toBeNull()
+    expect(await check(XFCC, WANT, "unknown")).toBeNull()
+    expect(await check(XFCC, WANT, "issued", Effect.fail(new CertificateRepoError({ message: "db down" })))).toBeNull()
+  })
+
+  effectIt.effect("is null, without waiting, when the CA check outlasts 300 ms, and the check still finishes", () =>
+    Effect.gen(function* () {
+      const caAnswers = yield* Deferred.make<void>()
+      const finished = yield* Ref.make(false)
+      const slowCa = Layer.succeed(
+        ClientCaTrust,
+        clientCaTrustOf(() =>
+          Deferred.await(caAnswers).pipe(Effect.zipRight(Ref.set(finished, true)), Effect.as("issued" as const)),
+        ),
+      )
+      const run = presentedMatchesCert(XFCC, WANT).pipe(
+        Effect.provide(Layer.mergeAll(repo({ revokedAt: null }), slowCa)),
+      )
+
+      const first = yield* Effect.fork(run)
+      yield* TestClock.adjust("300 millis")
+      expect(yield* Fiber.join(first)).toBeNull()
+
+      yield* Deferred.succeed(caAnswers, undefined)
+      yield* Effect.yieldNow()
+      expect(yield* Ref.get(finished)).toBe(true)
+    }),
+  )
+
+  it("is true when the replacement's row was never stored (storing it is best-effort)", async () => {
+    expect(await check(XFCC, WANT, "issued", null)).toBe(true)
   })
 })
