@@ -1,4 +1,6 @@
-import { Effect } from "effect"
+import { Cause, Duration, Effect, Fiber, Option } from "effect"
+import { canonicalSerial, parseXfccCert } from "~/lib/client-cert.server"
+import { ClientCaTrust } from "~/lib/services/ClientCaTrust.server"
 import { CertRevealRepo } from "~/lib/services/CertRevealRepo.server"
 import { CertManager } from "~/lib/services/CertManager.server"
 import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
@@ -21,7 +23,59 @@ const recordClaimedPlatform = (row: { serialNumber: string | null }, userAgent: 
     if (!platform) return
     const certRepo = yield* CertificateRepo
     yield* certRepo.setClaimedPlatform(row.serialNumber, platform)
-  })
+  }).pipe(
+    // Metadata, never worth the secret: consumeReveal calls this AFTER the
+    // one-time password is burned, so a failure here (every cause, defects
+    // included) used to turn into a null-password response and lose it.
+    Effect.catchAllCause((cause) =>
+      Effect.logWarning("cert-reveal: could not record the claiming platform", { cause: Cause.pretty(cause) }),
+    ),
+  )
+
+/** Budget for the identity check: the claim page waits for it. */
+export const PRESENTED_MATCH_TIMEOUT = Duration.millis(300)
+
+/**
+ * Does the device presenting this request's client certificate hold the
+ * certificate a reveal delivers? `true` only for the expected serial, signed by
+ * the pki-client CA and not revoked; `false` for any other certificate; `null`
+ * when it cannot be told (no certificate, a malformed or empty expectation, the
+ * CA check unavailable, a timeout, a lookup failure).
+ *
+ * Why it exists: the home listener has no CRL on purpose (see
+ * presented-cert.server.ts), so a revoked or superseded certificate still
+ * answers /health. A bare "the probe succeeded" therefore says nothing about
+ * whether the REPLACEMENT is installed; a renewing device still holds the old
+ * one. Read-only, never fails, and never logs or returns the presented serial
+ * or the XFCC.
+ */
+export const presentedMatchesCert = (xfcc: string | null | undefined, expected: string | null | undefined) =>
+  Effect.gen(function* () {
+    const parsed = parseXfccCert(xfcc)
+    if (!parsed || !expected) return null
+    const want = canonicalSerial(expected)
+    if (canonicalSerial(parsed.serial) !== want) return false
+    const certRepo = yield* CertificateRepo
+    const row = yield* certRepo.findBySerialCanonical(want)
+    // A missing row is not proof of revocation (storing it is best-effort).
+    if (row && row.revokedAt !== null) return false
+    // A serial is unique only within one issuer, and this listener also
+    // trusts the break-glass root: prove pki-client signed it. A daemon fiber,
+    // so a request that times out leaves the CA refresh running (see
+    // presentedCertStatus).
+    const trust = yield* ClientCaTrust
+    const verdict = yield* Fiber.join(yield* Effect.forkDaemon(trust.clientCaVerdict(parsed.pem)))
+    if (verdict === "unknown") return null
+    return verdict === "issued"
+  }).pipe(
+    Effect.catchAllCause((cause) =>
+      Effect.logWarning("cert-reveal: identity check failed; the match is unknown", {
+        cause: Cause.pretty(cause),
+      }).pipe(Effect.as(null)),
+    ),
+    Effect.timeoutOption(PRESENTED_MATCH_TIMEOUT),
+    Effect.map((outcome) => (Option.isSome(outcome) ? outcome.value : null)),
+  )
 
 /**
  * Resolve the reveal token to its current state. Shared by the loader, action
