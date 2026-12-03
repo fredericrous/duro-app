@@ -96,19 +96,42 @@ type ClaimDelivery = "qr" | "email"
 /** What the link is for: a new device, or a renewed one's replacement certificate. */
 type ClaimPurpose = "new" | "renewal"
 
+/** The dialog's title for each state, by what the link is for and where it goes. */
+const COOLDOWN_TITLE_KEYS: Record<ClaimPurpose, string> = {
+  new: "devices.qr.cooldownTitle",
+  renewal: "devices.qr.renewCooldownTitle",
+}
+const ERROR_TITLE_KEYS: Record<ClaimDelivery, string> = {
+  qr: "devices.qr.errorTitle",
+  email: "devices.qr.sendErrorTitle",
+}
+const LINK_TITLE_KEYS: Record<ClaimPurpose, string> = {
+  new: "devices.qr.title",
+  renewal: "devices.qr.renewTitle",
+}
+const PENDING_TITLE_KEYS: Record<ClaimDelivery, (purpose: ClaimPurpose) => string> = {
+  qr: (purpose) => LINK_TITLE_KEYS[purpose],
+  email: () => "devices.qr.sendingTitle",
+}
+
 function claimDialogTitleKey(state: ClaimState | null, delivery: ClaimDelivery, purpose: ClaimPurpose): string {
-  switch (state?.kind) {
+  if (state === null) return LINK_TITLE_KEYS[purpose]
+  switch (state.kind) {
     case "cooldown":
-      return purpose === "renewal" ? "devices.qr.renewCooldownTitle" : "devices.qr.cooldownTitle"
+      return COOLDOWN_TITLE_KEYS[purpose]
     case "error":
-      return delivery === "email" ? "devices.qr.sendErrorTitle" : "devices.qr.errorTitle"
+      return ERROR_TITLE_KEYS[delivery]
     case "emailed":
       return "devices.qr.emailedTitle"
     case "pending":
-      if (delivery === "email") return "devices.qr.sendingTitle"
-      break
+      return PENDING_TITLE_KEYS[delivery](purpose)
+    case "ready":
+      return LINK_TITLE_KEYS[purpose]
+    default: {
+      const unhandled: never = state
+      return unhandled
+    }
   }
-  return purpose === "renewal" ? "devices.qr.renewTitle" : "devices.qr.title"
 }
 
 type CopyState = "idle" | "copied" | "failed"
@@ -143,7 +166,7 @@ function useClaimLinkActions() {
 
 function ClaimLinkDialog({
   state,
-  emailOnly,
+  delivery,
   purpose,
   onClose,
   onRetry,
@@ -151,8 +174,8 @@ function ClaimLinkDialog({
   state: ClaimState | null
   /** A renewal's link replaces an existing device's certificate: titles and cooldown say so. */
   purpose: ClaimPurpose
-  /** The link goes to the mailbox only: no QR, no copy, a sending state while it goes. */
-  emailOnly: boolean
+  /** "email": the link goes to the mailbox only — no QR, no copy, a sending state while it goes. */
+  delivery: ClaimDelivery
   onClose: () => void
   onRetry: () => void
 }) {
@@ -161,7 +184,8 @@ function ClaimLinkDialog({
   const { copy, copyState, emailFetcher, emailState } = useClaimLinkActions()
   const renewal = purpose === "renewal"
 
-  const title = t(claimDialogTitleKey(state, emailOnly ? "email" : "qr", purpose))
+  const emailOnly = delivery === "email"
+  const title = t(claimDialogTitleKey(state, delivery, purpose))
 
   return (
     <Dialog.Root
@@ -616,10 +640,11 @@ export function DevicesSection({
 
   // A device presenting its revoked certificate gets the link by email only;
   // the server enforces it, the page just asks for what it will get.
-  const delivery = presentedRevoked !== null ? "email" : "link"
+  const requestDelivery = presentedRevoked !== null ? "email" : "link"
 
   const submitIntent = (intent: "issueCert" | "showClaimLink" | "renewCert", serialNumber?: string) => {
-    fetcher.submit(serialNumber === undefined ? { intent, delivery } : { intent, delivery, serialNumber }, {
+    const fields = { intent, delivery: requestDelivery }
+    fetcher.submit(serialNumber === undefined ? fields : { ...fields, serialNumber }, {
       method: "post",
       action: API_URL,
     })
@@ -741,7 +766,7 @@ export function DevicesSection({
 
         <ClaimLinkDialog
           state={claimState}
-          emailOnly={presentedRevoked !== null}
+          delivery={presentedRevoked !== null ? "email" : "qr"}
           purpose={session?.intent === "renewCert" ? "renewal" : "new"}
           onClose={() => setSession(null)}
           onRetry={retry}

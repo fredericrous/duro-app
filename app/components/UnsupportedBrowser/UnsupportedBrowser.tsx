@@ -6,25 +6,31 @@ import { NumberedSteps } from "~/components/CertInstallSteps/CertInstallSteps"
 /** Which page the card stands on: its copy speaks of an invite or of a certificate link. */
 type UnsupportedCopy = "invite" | "certReveal"
 
-function copyKeys(copy: UnsupportedCopy, os: "ios" | "android") {
-  if (copy === "certReveal") {
-    return {
-      title: `certReveal.guard.${os}.title`,
-      body: `certReveal.guard.${os}.body`,
-      openChrome: "certReveal.guard.openChrome",
-      copyLink: "certReveal.guard.copyLink",
-      copied: "certReveal.guard.copied",
-      copyFailed: "certReveal.guard.copyFailed",
-    }
-  }
-  return {
+type UnsupportedOs = "ios" | "android"
+
+/** The translation keys each page's card reads, by the visitor's platform. */
+type CopyKeyset = Record<"title" | "body" | "openChrome" | "copyLink" | "copied" | "copyFailed", string>
+
+/** The certificate page reassures (the password is safe); the invite page reports a dead end. */
+const CALLOUT_VARIANT: Record<UnsupportedCopy, "warning" | "error"> = { certReveal: "warning", invite: "error" }
+
+const COPY_KEYS: Record<UnsupportedCopy, (os: UnsupportedOs) => CopyKeyset> = {
+  certReveal: (os) => ({
+    title: `certReveal.guard.${os}.title`,
+    body: `certReveal.guard.${os}.body`,
+    openChrome: "certReveal.guard.openChrome",
+    copyLink: "certReveal.guard.copyLink",
+    copied: "certReveal.guard.copied",
+    copyFailed: "certReveal.guard.copyFailed",
+  }),
+  invite: (os) => ({
     title: "invite.cert.unsupported.title",
     body: `invite.cert.unsupported.${os}`,
     openChrome: "invite.cert.unsupported.openChrome",
     copyLink: "invite.cert.unsupported.copyLink",
     copied: "invite.cert.unsupported.copied",
     copyFailed: "invite.cert.unsupported.copyFailed",
-  }
+  }),
 }
 
 /**
@@ -54,7 +60,7 @@ export function UnsupportedBrowser({
 }) {
   const { t } = useTranslation()
   const { copied, copyFailed, copy } = useCopyFeedback()
-  const keys = copyKeys(copyFor, onIos ? "ios" : "android")
+  const keys = COPY_KEYS[copyFor](onIos ? "ios" : "android")
   // With no Chrome link, copying the address IS the way out: make it the primary action.
   const copyVariant = !chromeUrl && steps ? "primary" : "secondary"
 
@@ -62,7 +68,7 @@ export function UnsupportedBrowser({
     <Stack gap="sm">
       {/* On the certificate page nothing is lost yet (the password is unburned),
           so it reads as a warning; the invite flow's dead end stays an error. */}
-      <Callout variant={copyFor === "certReveal" ? "warning" : "error"} icon="alert-triangle" align="start">
+      <Callout variant={CALLOUT_VARIANT[copyFor]} icon="alert-triangle" align="start">
         <Stack gap="xs">
           <Heading level={2} variant="headingSm">
             {t(keys.title)}

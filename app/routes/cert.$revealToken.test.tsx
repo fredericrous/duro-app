@@ -67,15 +67,15 @@ describe("/cert/:revealToken loader", () => {
     } as never)
 
     const loaded = await callLoader(revealLoader, { params: { revealToken: "tok" } })
-    const data = expectData<{ valid: boolean; revealed: boolean; email: string }>(loaded)
-    expect(data.valid).toBe(true)
-    expect(data.revealed).toBe(false)
-    expect(data.email).toBe("daddy@example.com")
+    const loaderData = expectData<{ valid: boolean; revealed: boolean; email: string }>(loaded)
+    expect(loaderData.valid).toBe(true)
+    expect(loaderData.revealed).toBe(false)
+    expect(loaderData.email).toBe("daddy@example.com")
     // The enforceable rule: loader data is SSR-serialized and prefetchable, so
     // the one-time password must never appear in it — only the reveal POST
     // (which burns it) may carry it.
-    expect(JSON.stringify(data)).not.toContain("s3cret-pw")
-    expect("password" in (data as Record<string, unknown>)).toBe(false)
+    expect(JSON.stringify(loaderData)).not.toContain("s3cret-pw")
+    expect("password" in (loaderData as Record<string, unknown>)).toBe(false)
   })
 
   it("classifies the browser on the server and names the certificate to expect", async () => {
@@ -464,9 +464,8 @@ describe("CertRevealPage guided steps", () => {
     act(() => {
       document.dispatchEvent(new Event("visibilitychange"))
     })
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
+    // Any second probe would start from an effect: flush them all.
+    await act(async () => {})
     expect(mockCheckCertMatch).toHaveBeenCalledTimes(1)
   })
 
