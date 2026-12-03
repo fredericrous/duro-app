@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { html } from "react-strict-dom"
 import { Trans, useTranslation } from "react-i18next"
 import { useFetcher, useParams, useRevalidator } from "react-router"
@@ -23,12 +23,19 @@ import {
   Text,
 } from "@greenharness/greenrack-ui"
 import { chromeIntentUrl, classifyCertBrowser, withTouchPlatform, type CertBrowser } from "~/lib/cert-store"
-import { clearRevealSession, loadRevealSession, saveRevealSession, type WizardStep } from "~/lib/cert-reveal-session"
+import {
+  clearRevealSession,
+  loadRevealSession,
+  revealSessionExpiry,
+  saveRevealSession,
+  type WizardStep,
+} from "~/lib/cert-reveal-session"
 import { UnsupportedBrowser } from "~/components/UnsupportedBrowser/UnsupportedBrowser"
 import {
   DownloadStep,
   InstallStep,
   RevealStep,
+  StepHeading,
   TestStep,
   type RevealResponse,
 } from "~/components/CertWizard/CertWizardSteps"
@@ -37,6 +44,17 @@ type CertRevealError = "invalid" | "expired" | "consumed" | "unknown"
 
 export function meta({ data }: Route.MetaArgs) {
   return [{ title: data?.appName ? `Your certificate — ${data.appName}` : "Your certificate" }]
+}
+
+/**
+ * The serial the test step must see, canonical. Null (the test fails closed)
+ * when the row has none, or one with no digits: it canonicalizes to "0",
+ * which no X.509 certificate carries, so it could never be matched honestly.
+ */
+function expectedSerialOf(serialNumber: string | null): string | null {
+  if (!serialNumber) return null
+  const canonical = canonicalSerial(serialNumber)
+  return canonical === "0" ? null : canonical
 }
 
 /**
@@ -58,7 +76,7 @@ function validData(
     pageUrl: `${config.inviteBaseUrl}/cert/${revealToken}`,
     // The test step passes only when the browser presents THIS certificate.
     // A row minted before serials were recorded fails closed.
-    expectedSerial: row.serialNumber ? canonicalSerial(row.serialNumber) : null,
+    expectedSerial: expectedSerialOf(row.serialNumber),
     renewal: row.renewedFromSerial !== null,
   }
 }
@@ -95,7 +113,8 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   if (result.state === "revealed") {
     return { valid: true as const, revealed: true as const, ...validData(result.row, revealToken, userAgent) }
   }
-  return { valid: false as const, error: result.state as CertRevealError, appName: config.appName }
+  const error: CertRevealError = result.state
+  return { valid: false as const, error, appName: config.appName }
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -242,34 +261,40 @@ function RevealedCard({ email, canName, downloadHref }: { email: string; canName
  */
 function BrowserGuard({ browser, pageUrl, onBypass }: { browser: CertBrowser; pageUrl: string; onBypass: () => void }) {
   const { t } = useTranslation()
-  const [confirming, setConfirming] = useState(false)
-  const onIos = browser.guard === "switch-to-safari"
+  // "card" → "confirm" → back: focus follows each swap, since the button that
+  // held it is gone. The first render keeps focus where the browser put it.
+  const [view, setView] = useState<"card" | "returned" | "confirm">("card")
+  const os = browser.guard === "switch-to-safari" ? "ios" : "android"
 
-  if (confirming) {
+  if (view === "confirm") {
     return (
       <Stack gap="md">
+        <StepHeading focus>{t("certReveal.guard.confirm.title")}</StepHeading>
         <Callout variant="warning" align="start">
           <Text as="p">{t("certReveal.guard.confirm.body")}</Text>
         </Callout>
         <Button variant="primary" fullWidth onClick={onBypass}>
           {t("certReveal.guard.confirm.continue")}
         </Button>
-        <Button variant="secondary" fullWidth onClick={() => setConfirming(false)}>
+        <Button variant="secondary" fullWidth onClick={() => setView("returned")}>
           {t("certReveal.guard.confirm.cancel")}
         </Button>
       </Stack>
     )
   }
   return (
-    <UnsupportedBrowser
-      onIos={onIos}
-      copy="certReveal"
-      inviteUrl={pageUrl}
-      chromeUrl={onIos ? null : chromeIntentUrl(pageUrl)}
-      steps={onIos ? [t("certReveal.guard.ios.step1"), t("certReveal.guard.ios.step2")] : undefined}
-      onContinue={browser.bypassable ? () => setConfirming(true) : undefined}
-      continueLabel={t("certReveal.guard.bypass")}
-    />
+    <Stack gap="md">
+      <StepHeading focus={view === "returned"}>{t("certReveal.title")}</StepHeading>
+      <UnsupportedBrowser
+        onIos={os === "ios"}
+        copy="certReveal"
+        inviteUrl={pageUrl}
+        chromeUrl={os === "ios" ? null : chromeIntentUrl(pageUrl)}
+        steps={os === "ios" ? [t("certReveal.guard.ios.step1"), t("certReveal.guard.ios.step2")] : undefined}
+        onContinue={browser.bypassable ? () => setView("confirm") : undefined}
+        continueLabel={t("certReveal.guard.bypass")}
+      />
+    </Stack>
   )
 }
 
@@ -289,12 +314,25 @@ function LoadingCard() {
  * cert-reveal-session) so a reload after the Settings detour resumes here.
  * Mounted only after hydration, so reading sessionStorage is safe.
  */
-function CertFlow({ data, token, browser }: { data: ValidData; token: string; browser: CertBrowser }) {
+function CertFlow({
+  data,
+  token,
+  browser,
+  entry,
+}: {
+  data: ValidData
+  token: string
+  browser: CertBrowser
+  /** "bypassed": the person came through the guard's confirm, so focus moves to the first step. */
+  entry: "direct" | "bypassed"
+}) {
   const revalidator = useRevalidator()
   const [saved] = useState(() => loadRevealSession(token))
   const [stored, setStored] = useState(saved?.password ?? null)
   const [step, setStep] = useState<WizardStep>(saved?.step ?? 1)
-  const [moved, setMoved] = useState(false)
+  const [moved, setMoved] = useState(entry === "bypassed")
+  // Fixed once, at the reveal or from the resumed entry: a step change never extends it.
+  const expiresAt = useRef(saved?.expiresAt ?? null)
   const [attempt, setAttempt] = useState(0)
   const [done, setDone] = useState(false)
   const fetcher = useFetcher<RevealResponse>({ key: `reveal:${token}:${attempt}` })
@@ -304,8 +342,12 @@ function CertFlow({ data, token, browser }: { data: ValidData; token: string; br
   // The one writer of the tab session, so writes land in render order: a
   // clear can never be overtaken by a save still pending from an earlier render.
   useEffect(() => {
-    if (password === null || done) clearRevealSession(token)
-    else saveRevealSession(token, password, step)
+    if (password === null || done) {
+      clearRevealSession(token)
+      return
+    }
+    expiresAt.current ??= revealSessionExpiry()
+    saveRevealSession(token, { password, step, expiresAt: expiresAt.current })
   }, [token, password, step, done])
 
   const onMatched = useCallback(() => setDone(true), [])
@@ -316,6 +358,7 @@ function CertFlow({ data, token, browser }: { data: ValidData; token: string; br
   }
   const clearPassword = () => {
     setStored(null)
+    expiresAt.current = null
     setAttempt((a) => a + 1)
   }
 
@@ -351,6 +394,7 @@ function CertFlow({ data, token, browser }: { data: ValidData; token: string; br
         password={password}
         downloadHref={downloadHref}
         focus={moved}
+        resumed={!moved && saved?.step === 2}
         onClear={clearPassword}
         onContinue={() => goTo(3)}
       />
@@ -398,16 +442,16 @@ function useTouchPoints(): number | null {
 function CertWizard({ data, token }: { data: ValidData; token: string }) {
   const touchPoints = useTouchPoints()
   const browser = touchPoints === null ? data.browser : withTouchPlatform(data.browser, touchPoints)
-  const [bypassed, setBypassed] = useState(false)
+  const [entry, setEntry] = useState<"direct" | "bypassed">("direct")
 
   let body: ReactNode
-  if (browser.guard !== null && !bypassed) {
+  if (browser.guard !== null && entry === "direct") {
     // In the server HTML already: a wrong browser never gets a scratch card.
-    body = <BrowserGuard browser={browser} pageUrl={data.pageUrl} onBypass={() => setBypassed(true)} />
+    body = <BrowserGuard browser={browser} pageUrl={data.pageUrl} onBypass={() => setEntry("bypassed")} />
   } else if (touchPoints === null) {
     body = <LoadingCard />
   } else {
-    body = <CertFlow data={data} token={token} browser={browser} />
+    body = <CertFlow data={data} token={token} browser={browser} entry={entry} />
   }
   return <CenteredCardPage>{body}</CenteredCardPage>
 }

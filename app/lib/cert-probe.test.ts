@@ -30,10 +30,58 @@ describe("checkCertMatch", () => {
     await expect(checkCertMatch("https://home.example", "1a2b")).resolves.toBe(expected)
   })
 
-  it("reads a non-ok answer and a rejection (no certificate, CORS) as unreachable", async () => {
-    vi.stubGlobal("fetch", fetchMock.mockReturnValueOnce(answer({}, false)).mockRejectedValueOnce(new TypeError("x")))
+  it("reads a non-ok answer and a body of the wrong shape as unverified: the handshake passed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      fetchMock
+        .mockReturnValueOnce(answer({}, false))
+        .mockReturnValueOnce(answer(null))
+        .mockReturnValueOnce(
+          Promise.resolve({ ok: true, json: () => Promise.reject(new SyntaxError("x")) } as Response),
+        ),
+    )
+    await expect(checkCertMatch("https://home.example", "1a2b")).resolves.toBe("unverified")
+    await expect(checkCertMatch("https://home.example", "1a2b")).resolves.toBe("unverified")
+    await expect(checkCertMatch("https://home.example", "1a2b")).resolves.toBe("unverified")
+  })
+
+  it("reads a rejection (no certificate, CORS) as unreachable", async () => {
+    vi.stubGlobal("fetch", fetchMock.mockRejectedValueOnce(new TypeError("x")))
     await expect(checkCertMatch("https://home.example", "1a2b")).resolves.toBe("unreachable")
-    await expect(checkCertMatch("https://home.example", "1a2b")).resolves.toBe("unreachable")
+  })
+
+  it("aborts the request when the caller's signal fires", async () => {
+    vi.stubGlobal(
+      "fetch",
+      fetchMock.mockImplementation(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted")))),
+      ),
+    )
+    const caller = new AbortController()
+    const pending = checkCertMatch("https://home.example", "1a2b", { signal: caller.signal })
+    caller.abort()
+    await expect(pending).resolves.toBe("unreachable")
+    expect((fetchMock.mock.calls[0] as [string, RequestInit])[1].signal?.aborted).toBe(true)
+  })
+
+  it("keeps the timeout running while the body is read", async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      "fetch",
+      fetchMock.mockImplementation((_url: string, init: RequestInit) =>
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            new Promise((_resolve, reject) =>
+              init.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
+            ),
+        } as Response),
+      ),
+    )
+    const stalled = checkCertMatch("https://home.example", "1a2b", { timeoutMs: 8_000 })
+    await vi.advanceTimersByTimeAsync(8_000)
+    await expect(stalled).resolves.toBe("unverified")
   })
 
   it("gives up after the timeout, with no AbortSignal.timeout (Safari before 16)", async () => {
@@ -50,9 +98,9 @@ describe("checkCertMatch", () => {
           new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted")))),
       ),
     )
-    const result = checkCertMatch("https://home.example", "1a2b", 8_000)
+    const pending = checkCertMatch("https://home.example", "1a2b", { timeoutMs: 8_000 })
     await vi.advanceTimersByTimeAsync(8_000)
-    await expect(result).resolves.toBe("unreachable")
+    await expect(pending).resolves.toBe("unreachable")
   })
 })
 

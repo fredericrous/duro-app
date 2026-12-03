@@ -11,17 +11,34 @@
  */
 export const CERT_PROBE_TIMEOUT_MS = 8_000
 
-function probe(url: string, timeoutMs: number): Promise<Response> {
+/**
+ * Fetch `url` and read it with `read`, all inside one timeout: the timer is
+ * cleared only once the body is read, so a stalled body cannot hang the
+ * caller. A caller's `signal` (an effect's cleanup) aborts it too.
+ */
+async function probe<T>(
+  url: string,
+  timeoutMs: number,
+  read: (response: Response) => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
-  return fetch(url, { mode: "cors", cache: "no-store", signal: controller.signal }).finally(() => clearTimeout(timer))
+  const forward = () => controller.abort()
+  signal?.addEventListener("abort", forward)
+  if (signal?.aborted) controller.abort()
+  try {
+    const response = await fetch(url, { mode: "cors", cache: "no-store", signal: controller.signal })
+    return await read(response)
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener("abort", forward)
+  }
 }
 
 /** Liveness probe (the invite flow): any certificate the home host accepts. */
 export function checkCert(healthUrl: string, timeoutMs = CERT_PROBE_TIMEOUT_MS): Promise<boolean> {
-  return probe(healthUrl, timeoutMs)
-    .then((r) => r.ok)
-    .catch(() => false)
+  return probe(healthUrl, timeoutMs, async (response) => response.ok).catch(() => false)
 }
 
 /**
@@ -32,19 +49,32 @@ export function checkCert(healthUrl: string, timeoutMs = CERT_PROBE_TIMEOUT_MS):
  */
 export type CertMatch = "match" | "other" | "unverified" | "unreachable"
 
-/** Identity probe (the certificate page): is it THIS certificate the browser presents? */
+/** What `/health?expect=` answered, read without trusting its shape. */
+function matchFromBody(body: unknown): CertMatch {
+  if (typeof body !== "object" || body === null || !("match" in body)) return "unverified"
+  if (body.match === true) return "match"
+  if (body.match === false) return "other"
+  return "unverified"
+}
+
+/**
+ * Identity probe (the certificate page): is it THIS certificate the browser
+ * presents? An HTTP answer that is not OK, or a body of the wrong shape, came
+ * through the handshake, so it reads "unverified", never "unreachable".
+ */
 export async function checkCertMatch(
   homeUrl: string,
   expectedSerial: string,
-  timeoutMs = CERT_PROBE_TIMEOUT_MS,
+  { timeoutMs = CERT_PROBE_TIMEOUT_MS, signal }: { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<CertMatch> {
+  const url = `${homeUrl}/health?expect=${encodeURIComponent(expectedSerial)}`
   try {
-    const response = await probe(`${homeUrl}/health?expect=${encodeURIComponent(expectedSerial)}`, timeoutMs)
-    if (!response.ok) return "unreachable"
-    const body = (await response.json()) as { match?: unknown }
-    if (body.match === true) return "match"
-    if (body.match === false) return "other"
-    return "unverified"
+    return await probe(
+      url,
+      timeoutMs,
+      async (response) => (response.ok ? matchFromBody(await response.json().catch(() => null)) : "unverified"),
+      signal,
+    )
   } catch {
     return "unreachable"
   }

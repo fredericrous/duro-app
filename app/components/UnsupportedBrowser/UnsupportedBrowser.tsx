@@ -6,8 +6,7 @@ import { NumberedSteps } from "~/components/CertInstallSteps/CertInstallSteps"
 /** Which page the card stands on: its copy speaks of an invite or of a certificate link. */
 type UnsupportedCopy = "invite" | "certReveal"
 
-function copyKeys(copy: UnsupportedCopy, onIos: boolean) {
-  const os = onIos ? "ios" : "android"
+function copyKeys(copy: UnsupportedCopy, os: "ios" | "android") {
   if (copy === "certReveal") {
     return {
       title: `certReveal.guard.${os}.title`,
@@ -55,13 +54,15 @@ export function UnsupportedBrowser({
 }) {
   const { t } = useTranslation()
   const { copied, copyFailed, copy } = useCopyFeedback()
-  const keys = copyKeys(copyFor, onIos)
+  const keys = copyKeys(copyFor, onIos ? "ios" : "android")
   // With no Chrome link, copying the address IS the way out: make it the primary action.
   const copyVariant = !chromeUrl && steps ? "primary" : "secondary"
 
   return (
     <Stack gap="sm">
-      <Callout variant="error" icon="alert-triangle" align="start">
+      {/* On the certificate page nothing is lost yet (the password is unburned),
+          so it reads as a warning; the invite flow's dead end stays an error. */}
+      <Callout variant={copyFor === "certReveal" ? "warning" : "error"} icon="alert-triangle" align="start">
         <Stack gap="xs">
           <Heading level={2} variant="headingSm">
             {t(keys.title)}

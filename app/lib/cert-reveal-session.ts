@@ -23,9 +23,17 @@ const isStep = (n: unknown): n is WizardStep => n === 1 || n === 2 || n === 3 ||
 function parse(raw: string | null): RevealSession | null {
   if (raw === null) return null
   try {
-    const value = JSON.parse(raw) as Partial<RevealSession>
-    if (typeof value.password !== "string" || typeof value.expiresAt !== "number" || !isStep(value.step)) return null
-    return { password: value.password, step: value.step, expiresAt: value.expiresAt }
+    const stored = JSON.parse(raw) as Partial<RevealSession>
+    if (typeof stored.password !== "string" || typeof stored.expiresAt !== "number" || !isStep(stored.step)) return null
+    return { password: stored.password, step: stored.step, expiresAt: stored.expiresAt }
+  } catch {
+    return null
+  }
+}
+
+function readSaved(token: string): RevealSession | null {
+  try {
+    return parse(sessionStorage.getItem(keyFor(token)))
   } catch {
     return null
   }
@@ -40,12 +48,7 @@ export function clearRevealSession(token: string): void {
 }
 
 export function loadRevealSession(token: string, now = Date.now()): RevealSession | null {
-  let saved: RevealSession | null
-  try {
-    saved = parse(sessionStorage.getItem(keyFor(token)))
-  } catch {
-    return null
-  }
+  const saved = readSaved(token)
   if (saved !== null && saved.expiresAt <= now) {
     clearRevealSession(token)
     return null
@@ -53,11 +56,22 @@ export function loadRevealSession(token: string, now = Date.now()): RevealSessio
   return saved
 }
 
-/** Save the password and step; the expiry counts from the first save. */
-export function saveRevealSession(token: string, password: string, step: WizardStep, now = Date.now()): void {
-  const expiresAt = loadRevealSession(token, now)?.expiresAt ?? now + REVEAL_SESSION_TTL_MS
+/** When a password revealed at `now` stops being kept. */
+export const revealSessionExpiry = (now = Date.now()) => now + REVEAL_SESSION_TTL_MS
+
+/**
+ * Save the password and step under the expiry the wizard fixed at the reveal
+ * (or read back on resume). It is never pushed back: past it, nothing is
+ * written and the entry is dropped, so a step change cannot keep the password
+ * longer than 30 minutes.
+ */
+export function saveRevealSession(token: string, session: RevealSession, now = Date.now()): void {
+  if (session.expiresAt <= now) {
+    clearRevealSession(token)
+    return
+  }
   try {
-    sessionStorage.setItem(keyFor(token), JSON.stringify({ password, step, expiresAt }))
+    sessionStorage.setItem(keyFor(token), JSON.stringify(session))
   } catch {
     // storage unavailable: the flow still works until the tab reloads
   }

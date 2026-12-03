@@ -159,19 +159,19 @@ function handleRenewCert(serialNumber: string, auth: AuthInfo, delivery: "email"
 
     // The device name follows the certificate, so the row keeps its identity in
     // the list across a renewal rather than reappearing as "Unnamed device".
-    const result = yield* resendCert(auth.email, auth.user!, {
+    const replacement = yield* resendCert(auth.email, auth.user!, {
       label: existing.label,
       renewedFromSerial: serialNumber,
       delivery,
     })
 
     // The /devices page shows the link as a QR, like a new device does.
-    if (result.reveal) {
+    if (replacement.reveal) {
       return {
         certLinkReady: true as const,
-        revealToken: result.reveal.token,
-        expiresAt: result.reveal.expiresAt,
-        claimUrl: `${config.inviteBaseUrl}/cert/${result.reveal.token}`,
+        revealToken: replacement.reveal.token,
+        expiresAt: replacement.reveal.expiresAt,
+        claimUrl: `${config.inviteBaseUrl}/cert/${replacement.reveal.token}`,
       } as SettingsResult
     }
     return { certSent: true as const }

@@ -206,7 +206,6 @@
     "description": "Each device you use gets its own certificate. Add a device to set one up, or renew one that is expiring.",
     "renew": "Renew",
     "newCert": "Add a device",
-    "renewing": "Sending...",
     "issuing": "Sending...",
     "devicePlaceholder": "Device name (e.g. MacBook Pro)",
     "confirm": "A certificate for your new device will be sent to {{email}}. Continue?",
@@ -267,7 +266,9 @@
       "renewCooldownTitle": "This device was renewed recently",
       "renewCooldownBody": "A device can be renewed once a day — try again {{time}}.",
       "renewNameHint": "The device keeps its name.",
-      "browserHint": "iPhone or iPad: open the link in Safari — other browsers can’t install certificates. Android: use Chrome, not Firefox, which keeps its own certificate store."
+      "browserHint": "Open the link in the right browser — the certificate installs from nowhere else.",
+      "browserHintIos": "iPhone or iPad: Safari.",
+      "browserHintAndroid": "Android: Chrome, not Firefox (it keeps its own certificate store)."
     },
     "pending": {
       "checkFailed": "Whether a device link is pending could not be checked. Reload the page or try again later.",
@@ -1530,6 +1531,7 @@
       "copyFailed": "Couldn’t copy automatically. Copy the address from the address bar instead.",
       "bypass": "I’m already in Safari",
       "confirm": {
+        "title": "Is this Safari?",
         "body": "The password is shown only once. If this isn’t Safari, the certificate won’t install and you’ll need a new link from your devices page.",
         "continue": "Continue in this browser",
         "cancel": "Go back"
@@ -1552,7 +1554,8 @@
       "foundAndroid": "Downloaded. certificate.p12 is in your Downloads folder.",
       "foundDesktop": "Downloaded. certificate.p12 is in your Downloads folder.",
       "again": "Download again",
-      "continue": "Continue"
+      "continue": "Continue",
+      "downloadedBefore": "You may have downloaded it already. Look in Settings for a profile, or in your Downloads for certificate.p12."
     },
     "installStep": {
       "title": "Install it in Settings",

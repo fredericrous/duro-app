@@ -30,15 +30,22 @@ export type RevealResponse = { revealed?: boolean; password?: string | null }
 const TOTAL_STEPS = 4
 const STEP_KEYS = ["reveal", "download", "install", "test"] as const
 
-/** "Step n of 4", a meter, and the step list for assistive tech with the current one marked. */
+/**
+ * "Step n of 4", a meter, and the step list for assistive tech with the
+ * current one marked. The visible line is hidden from assistive tech: the
+ * meter's value and the list already say it (see the plan's Decision log on
+ * the Meter in place of SteppedList).
+ */
 function WizardHeader({ step }: { step: WizardStep }) {
   const { t } = useTranslation()
   const progress = t("certReveal.progress", { step, total: TOTAL_STEPS })
   return (
     <Stack gap="xs">
-      <Text as="p" variant="bodySm" color="muted">
-        {progress}
-      </Text>
+      <html.div aria-hidden={true}>
+        <Text as="p" variant="bodySm" color="muted">
+          {progress}
+        </Text>
+      </html.div>
       <Meter value={step} max={TOTAL_STEPS} label={t("certReveal.progressLabel")} valueText={progress} />
       <VisuallyHidden>
         <html.ol>
@@ -54,7 +61,7 @@ function WizardHeader({ step }: { step: WizardStep }) {
 }
 
 /** The step's heading; it takes focus when the person moved to this step. */
-function StepHeading({ children, focus }: { children: string; focus: boolean }) {
+export function StepHeading({ children, focus }: { children: string; focus: boolean }) {
   const ref = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     if (focus) ref.current?.focus()
@@ -143,7 +150,7 @@ export function RevealStep({
             onReveal={() => setFoilOff(true)}
             label={t("common.scratchToReveal")}
           >
-            <Input value={password ?? ""} readOnly />
+            <Input value={password ?? ""} readOnly aria-label={t("certReveal.password.label")} />
           </ScratchCard>
           <InputGroup.Addon disabled={!ready} minWidth="fieldMinWSm" onClick={() => ready && copy(password)}>
             {t(copied ? "invite.password.copied" : "invite.password.copy")}
@@ -181,12 +188,17 @@ export function RevealStep({
 const foundKey = (platform: CertPlatform | null) =>
   platform === "ios" ? "foundIos" : platform === "android" ? "foundAndroid" : "foundDesktop"
 
-/** Step 2: the password beside the download; Continue opens once the download was tapped. */
+/**
+ * Step 2: the password beside the download; Continue opens once the download
+ * was tapped, or at once when the step was resumed after a reload (the file
+ * may already be on the device, and the tap is not remembered).
+ */
 export function DownloadStep({
   platform,
   password,
   downloadHref,
   focus,
+  resumed,
   onClear,
   onContinue,
 }: {
@@ -194,11 +206,13 @@ export function DownloadStep({
   password: string
   downloadHref: string
   focus: boolean
+  resumed: boolean
   onClear: () => void
   onContinue: () => void
 }) {
   const { t } = useTranslation()
   const [downloaded, setDownloaded] = useState(false)
+  const canContinue = downloaded || resumed
 
   return (
     <Stack gap="lg">
@@ -210,24 +224,32 @@ export function DownloadStep({
         </Text>
       </Stack>
       <PasswordBox password={password} onClear={onClear} />
-      {/* After the tap, where the file went comes first; another download second. */}
-      {downloaded && (
-        <Callout variant="success" align="start">
-          {t(`certReveal.downloadStep.${foundKey(platform)}`)}
-        </Callout>
-      )}
       {/* A real link, so the download works as a link; the wrapper only notes the tap. */}
       <html.div onClick={() => setDownloaded(true)}>
         <LinkButton href={downloadHref} variant={downloaded ? "secondary" : "primary"} fullWidth>
           {t(downloaded ? "certReveal.downloadStep.again" : "certReveal.download")}
         </LinkButton>
       </html.div>
-      {platform === "ios" && !downloaded && (
+      {/* Mounted from the start so the swap to "where the file went" is
+          announced; below the button, so the button does not move under the tap. */}
+      <LiveRegion>
+        {downloaded ? (
+          <Callout variant="success" align="start">
+            {t(`certReveal.downloadStep.${foundKey(platform)}`)}
+          </Callout>
+        ) : null}
+      </LiveRegion>
+      {!downloaded && resumed && (
+        <Text as="p" variant="bodySm" color="muted">
+          {t("certReveal.downloadStep.downloadedBefore")}
+        </Text>
+      )}
+      {platform === "ios" && !downloaded && !resumed && (
         <Text as="p" variant="bodySm" color="muted">
           {t("certReveal.downloadStep.iosOutcomes")}
         </Text>
       )}
-      <Button variant={downloaded ? "primary" : "secondary"} fullWidth disabled={!downloaded} onClick={onContinue}>
+      <Button variant={canContinue ? "primary" : "secondary"} fullWidth disabled={!canContinue} onClick={onContinue}>
         {t("certReveal.downloadStep.continue")}
       </Button>
     </Stack>
@@ -321,24 +343,41 @@ function RecoveryCard({ outcome, platform }: { outcome: CertMatch; platform: Cer
   )
 }
 
-/** Runs the identity probe once per visit, and again for each nonce. */
+/**
+ * Runs the identity probe once per visit, and again for each nonce. Leaving
+ * the step, or a re-run, aborts the request still in flight.
+ */
 function useCertMatch(homeUrl: string, expectedSerial: string | null, nonce: number, onMatched: () => void) {
-  const [result, setResult] = useState<{ nonce: number; match: CertMatch } | null>(null)
+  const [answered, setAnswered] = useState<{ nonce: number; match: CertMatch } | null>(null)
   useEffect(() => {
     if (expectedSerial === null) return
-    let live = true
-    void checkCertMatch(homeUrl, expectedSerial).then((match) => {
-      if (!live) return
-      setResult({ nonce, match })
+    const controller = new AbortController()
+    void checkCertMatch(homeUrl, expectedSerial, { signal: controller.signal }).then((match) => {
+      if (controller.signal.aborted) return
+      setAnswered({ nonce, match })
       if (match === "match") onMatched()
     })
-    return () => {
-      live = false
-    }
+    return () => controller.abort()
   }, [homeUrl, expectedSerial, nonce, onMatched])
   // A row with no serial cannot be matched: it fails closed to the recovery card.
   if (expectedSerial === null) return "unreachable"
-  return result?.nonce === nonce ? result.match : "checking"
+  return answered?.nonce === nonce ? answered.match : "checking"
+}
+
+/** False on the first render, true from the next frame: a live region mounted empty, then filled, is announced. */
+function useAfterMount(): boolean {
+  const [after, setAfter] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setAfter(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return after
+}
+
+const OUTCOME_TITLE_KEYS: Record<Exclude<CertMatch, "match">, string> = {
+  other: "certReveal.testStep.otherTitle",
+  unverified: "certReveal.testStep.unverifiedTitle",
+  unreachable: "certReveal.testStep.failTitle",
 }
 
 /** Step 4: test that this browser presents the new certificate. */
@@ -368,7 +407,14 @@ export function TestStep({
   const { t } = useTranslation()
   const [nonce, setNonce] = useState(0)
   const outcome = useCertMatch(homeUrl, expectedSerial, nonce, onMatched)
+  const afterMount = useAfterMount()
   const checking = outcome === "checking"
+
+  // One region, mounted empty and kept across every state: "checking", then
+  // the failure's title. A match moves focus to its heading, which says it.
+  let announcement = ""
+  if (afterMount && checking) announcement = t("certReveal.testStep.checking")
+  else if (outcome !== "checking" && outcome !== "match") announcement = t(OUTCOME_TITLE_KEYS[outcome])
 
   if (outcome === "match") {
     const device = defaultDeviceName(navigator.userAgent) ?? t("certReveal.testStep.thisDevice")
@@ -376,13 +422,13 @@ export function TestStep({
       <Stack gap="lg">
         <WizardHeader step={4} />
         <StepHeading focus>{t("certReveal.testStep.readyTitle", { device })}</StepHeading>
+        <LiveRegion visuallyHidden>{announcement}</LiveRegion>
         <Callout variant="success" align="start">
           <Stack gap="xs">
             <Text as="p">{t("certReveal.testStep.readyBody")}</Text>
             {renewal && <Text as="p">{t("certReveal.testStep.renewalNote")}</Text>}
           </Stack>
         </Callout>
-        <LiveRegion visuallyHidden>{t("certReveal.testStep.readyTitle", { device })}</LiveRegion>
         <LinkButton href={homeUrl} variant="primary" fullWidth>
           {t("certReveal.testStep.openApp", { appName })}
         </LinkButton>
@@ -394,7 +440,7 @@ export function TestStep({
     <Stack gap="lg">
       <WizardHeader step={4} />
       <StepHeading focus={focus}>{t("certReveal.testStep.title")}</StepHeading>
-      <LiveRegion visuallyHidden>{checking ? t("certReveal.testStep.checking") : ""}</LiveRegion>
+      <LiveRegion visuallyHidden>{announcement}</LiveRegion>
       {checking ? (
         <Inline gap="sm" align="center">
           <Spinner size="sm" />

@@ -206,7 +206,6 @@
     "description": "Chaque appareil que vous utilisez a son propre certificat. Ajoutez un appareil pour en configurer un, ou renouvelez celui qui expire.",
     "renew": "Renouveler",
     "newCert": "Ajouter un appareil",
-    "renewing": "Envoi...",
     "issuing": "Envoi...",
     "devicePlaceholder": "Nom de l'appareil (ex. MacBook Pro)",
     "confirm": "Un certificat pour votre nouvel appareil sera envoyé à {{email}}. Continuer ?",
@@ -267,7 +266,9 @@
       "renewCooldownTitle": "Cet appareil vient d’être renouvelé",
       "renewCooldownBody": "Un appareil ne peut être renouvelé qu’une fois par jour — réessayez {{time}}.",
       "renewNameHint": "L’appareil garde son nom.",
-      "browserHint": "iPhone ou iPad : ouvrez le lien dans Safari — les autres navigateurs ne peuvent pas installer de certificat. Android : utilisez Chrome, pas Firefox, qui a son propre magasin de certificats."
+      "browserHint": "Ouvrez le lien dans le bon navigateur : le certificat ne s’installe que depuis celui-ci.",
+      "browserHintIos": "iPhone ou iPad : Safari.",
+      "browserHintAndroid": "Android : Chrome, pas Firefox (il a son propre magasin de certificats)."
     },
     "pending": {
       "checkFailed": "Impossible de vérifier si un lien d'appareil est en attente. Rechargez la page ou réessayez plus tard.",
@@ -1530,6 +1531,7 @@
       "copyFailed": "Copie automatique impossible. Copiez l’adresse depuis la barre d’adresse.",
       "bypass": "Je suis déjà dans Safari",
       "confirm": {
+        "title": "Est-ce bien Safari ?",
         "body": "Le mot de passe ne s’affiche qu’une fois. Si ce n’est pas Safari, le certificat ne s’installera pas et il vous faudra un nouveau lien depuis la page de vos appareils.",
         "continue": "Continuer dans ce navigateur",
         "cancel": "Revenir"
@@ -1552,7 +1554,8 @@
       "foundAndroid": "Téléchargé. certificate.p12 est dans votre dossier Téléchargements.",
       "foundDesktop": "Téléchargé. certificate.p12 est dans votre dossier Téléchargements.",
       "again": "Télécharger à nouveau",
-      "continue": "Continuer"
+      "continue": "Continuer",
+      "downloadedBefore": "Vous l’avez peut-être déjà téléchargé. Cherchez un profil dans Réglages, ou certificate.p12 dans vos Téléchargements."
     },
     "installStep": {
       "title": "Installez-le dans Réglages",
