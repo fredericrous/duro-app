@@ -9,7 +9,7 @@ import { config } from "~/lib/config.server"
 import { isLinkTargetMode, type LinkTargetMode } from "~/lib/link-target"
 import { resendCert } from "~/lib/workflows/invite.server"
 import { requirePrincipal } from "~/lib/governance/current-principal.server"
-import { revokeSerialForUser } from "~/lib/workflows/cert-revocation.server"
+import { auditRevocationRearm, revokeSerialForUser } from "~/lib/workflows/cert-revocation.server"
 import { reissueClaimLink } from "~/lib/workflows/cert-reveal.server"
 import { deviceBudget } from "~/lib/workflows/device-budget.server"
 import { supportedLngs } from "~/lib/i18n"
@@ -247,10 +247,14 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
       return new Response("Forbidden", { status: 403 }) as SettingsResult
     }
     const certRepo = yield* CertificateRepo
+    // Read before the mark: a row that was `failed` is a re-arm. The mark's
+    // ownership guard decides whether it is this user's at all.
+    const existing = yield* certRepo.findBySerial(serialNumber)
     const affected = yield* certRepo.markRevokePending(serialNumber, auth.user!)
     if (affected === 0) {
       return yield* Effect.fail(new Error("Certificate not found"))
     }
+    yield* auditRevocationRearm(existing, { actorId: principal.id, path: "self" })
     const outcome = yield* revokeSerialForUser(serialNumber, {
       auditUsername: auth.user!,
       actorId: principal.id,

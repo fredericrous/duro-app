@@ -1,0 +1,94 @@
+import { describe, expect, it, vi } from "vitest"
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { useState } from "react"
+import { createRoutesStub } from "react-router"
+import { AdminDetailSurface } from "./AdminDetailSurface"
+import { CertPanelContent } from "./CertPanelContent"
+import { t as tt } from "~/test/test-utils"
+import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
+
+const t = (key: string, opts?: Record<string, unknown>) => tt(key, undefined, opts)
+
+const cert = (serialNumber: string, revokeState: string | null, expiresAt = "2099-01-01T00:00:00Z"): UserCertificate =>
+  ({
+    id: serialNumber,
+    serialNumber,
+    issuedAt: "2026-01-01T00:00:00Z",
+    expiresAt,
+    revokedAt: null,
+    revokeState,
+  }) as unknown as UserCertificate
+
+const STUCK = "AAAA1111BBBB2222CCCC"
+const STALE = "DDDD3333EEEE4444FFFF"
+const LIVE = "1111222233334444AAAA"
+
+const identitiesAction = vi.fn(async () => ({ certRevoked: true }))
+
+function Harness({ certs }: { certs: UserCertificate[] }) {
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const toggleCert = (serial: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(serial)) next.delete(serial)
+      else next.add(serial)
+      return next
+    })
+  return (
+    <AdminDetailSurface isWide open onOpenChange={() => {}} label="Details">
+      <CertPanelContent
+        t={t}
+        certPanelUser={{ displayName: "Alice" }}
+        certPanelUserId="alice"
+        certPanelCerts={certs}
+        selectedCerts={selected}
+        toggleCert={toggleCert}
+        onClose={() => {}}
+        onRevokeSelected={() => {}}
+      />
+    </AdminDetailSurface>
+  )
+}
+
+const renderPanel = (certs: UserCertificate[]) => {
+  const Stub = createRoutesStub([
+    { path: "/admin", Component: () => <Harness certs={certs} /> },
+    { path: "/admin/identities", action: identitiesAction },
+  ])
+  return render(<Stub initialEntries={["/admin"]} />)
+}
+
+const retryName = (serial: string) => t("admin.users.certs.retryRevokeSerial", { serial })
+
+describe("CertPanelContent — retrying a failed revocation", () => {
+  it("offers one Retry on a failed unexpired row, none on an expired failed or an active row", () => {
+    renderPanel([cert(STUCK, "failed"), cert(STALE, "failed", "2020-01-01T00:00:00Z"), cert(LIVE, null)])
+
+    expect(screen.getAllByRole("button", { name: /retry revocation/i })).toHaveLength(1)
+    expect(screen.getByRole("button", { name: retryName(STUCK) })).toHaveTextContent(t("admin.users.certs.retryRevoke"))
+    expect(screen.queryByRole("button", { name: retryName(STALE) })).toBeNull()
+    // The active row keeps its plain Revoke.
+    expect(screen.getAllByRole("button", { name: t("admin.users.certs.revokeCert") })).toHaveLength(1)
+  })
+
+  it("a failed row cannot join the batch selection", async () => {
+    renderPanel([cert(STUCK, "failed")])
+
+    expect(screen.queryByRole("checkbox", { name: STUCK })).toBeNull()
+    await userEvent.click(screen.getByText(`${STUCK.slice(0, 16)}...`))
+    expect(screen.queryByRole("button", { name: /^Revoke \d+ certificate/ })).toBeNull()
+  })
+
+  it("Retry posts revokeCert for its serial to the identities action", async () => {
+    renderPanel([cert(STUCK, "failed")])
+
+    await userEvent.click(screen.getByRole("button", { name: retryName(STUCK) }))
+
+    expect(identitiesAction).toHaveBeenCalledTimes(1)
+    const [{ request }] = identitiesAction.mock.calls[0] as unknown as [{ request: Request }]
+    const form = await request.formData()
+    expect(form.get("intent")).toBe("revokeCert")
+    expect(form.get("serialNumber")).toBe(STUCK)
+  })
+})
