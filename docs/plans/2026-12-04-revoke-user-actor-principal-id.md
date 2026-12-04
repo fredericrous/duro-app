@@ -63,17 +63,23 @@ principal first and both events name its UUID.
 
 ## Phases
 
-- [ ] Phase 1 — change the `revokeUser` signature and its two audit emits; resolve the principal in the admin-users `revokeUser` case; update the mock-based tests' calls; add a PGlite test in the existing "the audit actor is the principal id" describe that seeds a principal and a cert for a user, runs the `revokeUser` intent with `AuditServiceLive`, and asserts (with a helper selecting both event types, not the cert-only `revokedActors`) `user.revoked` and `cert.revoked` both have `actor_id` = the principal UUID, and `user_revocations.revoked_by` still equals the `sub`; extend the 403 test with the `revokeUser` intent (no audit rows, no `user_revocations` row, cert row not revoked, and a spy `UserManager` provided over the test runtime records no `deleteUser` call: `UserManagerDev.getUsers` is a snapshot taken at layer build, so it cannot show a deletion); write the ticket's Resolution: `app/lib/workflows/invite.server.ts`, `app/lib/mutations/admin-users.ts`, `app/lib/workflows/invite.server.test.ts`, `app/lib/mutations/admin-users.test.ts`, `docs/programmes/follow-ups/t23-revoke-user-actor-principal-id.md`
+- [x] Phase 1 — change the `revokeUser` signature and its two audit emits; resolve the principal in the admin-users `revokeUser` case; update the mock-based tests' calls; add a PGlite test in the existing "the audit actor is the principal id" describe that seeds a principal and a cert for a user, runs the `revokeUser` intent with `AuditServiceLive`, and asserts (with a helper selecting both event types, not the cert-only `revokedActors`) `user.revoked` and `cert.revoked` both have `actor_id` = the principal UUID, and `user_revocations.revoked_by` still equals the `sub`; extend the 403 test with the `revokeUser` intent (no audit rows, no `user_revocations` row, cert row not revoked, and a spy `UserManager` provided over the test runtime records no `deleteUser` call: `UserManagerDev.getUsers` is a snapshot taken at layer build, so it cannot show a deletion); write the ticket's Resolution: `app/lib/workflows/invite.server.ts`, `app/lib/mutations/admin-users.ts`, `app/lib/workflows/invite.server.test.ts`, `app/lib/mutations/admin-users.test.ts`, `docs/programmes/follow-ups/t23-revoke-user-actor-principal-id.md`
 
 ## Decision log
 
 - 2026-12-04 — Pass an `actor` object rather than a bare principal id, because `user_revocations.revoked_by` still needs the display value and the two must not be confused at the call site (recovery's `{ principalId, username }` precedent).
 
+- 2026-12-04 — The intent's principal check lives in a small `revokeUserAs` helper beside the dispatcher, because an inline `if` raised the dispatcher's cognitive complexity to 17, past the lint's 15.
+
+## Outcome
+
+Shipped: the `revokeUser` intent resolves the principal before any delete, and `revokeUser` records its UUID on `user.revoked` and on each `cert.revoked`. Not done: the reveal path's actor (still the username), and no backfill of old NULL-actor rows.
+
 ## Verification
 
-- Phase 1: the new PGlite test written first, against today's code (seeded principal, its `sub` passed, so today the `sub` reaches `actorId`) → fails: `cert.revoked` row absent (FK insert failed) and `user.revoked` `actor_id` NULL → pending.
-- Phase 1: the same test after the change → `actor_id` of each `user.revoked` and `cert.revoked` row equals the seeded principal's id → pending.
-- Phase 1: the 403 test with `revokeUser` and `unknown-sub` → `Response` 403; no audit rows; `user_revocations` empty; seeded cert `revokedAt` null → pending.
-- Phase 1: `pnpm typecheck`, `pnpm lint`, `pnpm test` → 0 errors, all pass → pending.
+- Phase 1: the new PGlite test written first, against today's code (seeded principal, its `sub` passed, so today the `sub` reaches `actorId`) → fails: `cert.revoked` row absent (FK insert failed) and `user.revoked` `actor_id` NULL → failed as expected: `expected [ { eventType: 'user.revoked', …(1) } ] to deeply equal [ …3 rows ]` (only `user.revoked`, the two `cert.revoked` lost); the 403 test failed with `expected { success: true, … } to be an instance of Response`.
+- Phase 1: the same test after the change → `actor_id` of each `user.revoked` and `cert.revoked` row equals the seeded principal's id → passed: 2 `cert.revoked` and 1 `user.revoked`, all `actor_id` = the principal UUID; `revoked_by` = `oidc-sub-admin`.
+- Phase 1: the 403 test with `revokeUser` and `unknown-sub` → `Response` 403; no audit rows; `user_revocations` empty; seeded cert `revokedAt` null → passed, with zero `UserManager` and `CertManager` calls (codex's carried finding, implemented as one recording proxy per service).
+- Phase 1: `pnpm typecheck`, `pnpm lint`, `pnpm test` → 0 errors, all pass → typecheck 0 errors; lint 0 errors and no warning in the touched files; 180 files, 1782 tests passed.
 
 <!-- panel: repos=duro-app adds= reviewers=backend,lang:typescript body-sha=43dd43841a2a -->

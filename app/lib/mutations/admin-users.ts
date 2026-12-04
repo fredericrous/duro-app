@@ -40,6 +40,16 @@ const tallyOutcomes = (outcomes: ReadonlyArray<RevokeOutcome>) => {
 
 const forbidden = () => new Response("Forbidden", { status: 403 })
 
+type RevokeUserMutation = Extract<AdminUsersMutation, { intent: "revokeUser" }>
+
+/** Revokes the user as the admin's principal; 403 with nothing changed when there is none. */
+const revokeUserAs = (mutation: RevokeUserMutation, principalId: string | null, actorSub: string) =>
+  principalId === null
+    ? Effect.succeed(forbidden())
+    : revokeUser(mutation.username, mutation.email, { principalId, revokedBy: actorSub }, mutation.reason).pipe(
+        Effect.as({ success: true as const, message: `User ${mutation.username} revoked` }),
+      )
+
 /**
  * `actorSub` is the admin's OIDC subject. Audit events record the principal
  * id (audit_events.actor_id references principals.id), so the revoking intents
@@ -53,10 +63,8 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
         Effect.catchTag("PrincipalNotFound", () => Effect.succeed(null)),
       )
     switch (mutation.intent) {
-      case "revokeUser": {
-        yield* revokeUser(mutation.username, mutation.email, actorSub, mutation.reason)
-        return { success: true as const, message: `User ${mutation.username} revoked` }
-      }
+      case "revokeUser":
+        return yield* revokeUserAs(mutation, yield* resolveActorId(), actorSub)
 
       case "resendCert": {
         const result = yield* resendCert(mutation.email, mutation.username)

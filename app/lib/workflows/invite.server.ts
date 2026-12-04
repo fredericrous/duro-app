@@ -339,8 +339,19 @@ export const revokeInvite = (inviteId: string, actorId: string) =>
 
 // --- Revoke Existing User ---
 
-export const revokeUser = (username: string, email: string, revokedBy: string, reason?: string) =>
+/**
+ * Who revokes a user. `principalId` is the audit actor (audit_events.actor_id
+ * references principals.id); `revokedBy` is what `user_revocations.revoked_by`
+ * records and shows.
+ */
+export interface RevokeUserActor {
+  readonly principalId: string
+  readonly revokedBy: string
+}
+
+export const revokeUser = (username: string, email: string, actor: RevokeUserActor, reason?: string) =>
   Effect.gen(function* () {
+    const { principalId, revokedBy } = actor
     const users = yield* UserManager
     const cert = yield* CertManager
     const inviteRepo = yield* InviteRepo
@@ -355,6 +366,7 @@ export const revokeUser = (username: string, email: string, revokedBy: string, r
     yield* audit
       .emit({
         eventType: "user.revoked",
+        actorId: principalId,
         targetType: "user",
         targetId: username,
         metadata: { email, reason, revokedBy },
@@ -374,7 +386,8 @@ export const revokeUser = (username: string, email: string, revokedBy: string, r
       .pipe(Effect.catchAll(() => Effect.succeed([] as string[])))
     yield* Effect.forEach(
       serials,
-      (serial) => revokeSerialForUser(serial, { auditUsername: certUsername, actorId: revokedBy, path: "user-revoke" }),
+      (serial) =>
+        revokeSerialForUser(serial, { auditUsername: certUsername, actorId: principalId, path: "user-revoke" }),
       { concurrency: 4 },
     )
 

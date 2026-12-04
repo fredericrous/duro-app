@@ -807,7 +807,12 @@ describe("revokeUser", () => {
     const certCalls: { method: string; args: unknown[] }[] = []
     const revocations: Revocation[] = []
 
-    return revokeUser("alice", "alice@example.com", "admin", "No longer needed").pipe(
+    return revokeUser(
+      "alice",
+      "alice@example.com",
+      { principalId: "principal-admin-uuid", revokedBy: "admin" },
+      "No longer needed",
+    ).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
           // User deleted
@@ -924,10 +929,10 @@ describe("audit emissions", () => {
     )
   })
 
-  it.effect("revokeUser emits user.revoked and cert.revoked audit events", () => {
-    const events: string[] = []
+  it.effect("revokeUser emits user.revoked and cert.revoked audit events naming the principal", () => {
+    const events: Array<{ eventType: string; actorId?: string }> = []
     const capturingAudit = Layer.succeed(AuditService, {
-      emit: (e: { eventType: string }) => Effect.sync(() => void events.push(e.eventType)),
+      emit: (e: { eventType: string; actorId?: string }) => Effect.sync(() => void events.push(e)),
       query: () => Effect.succeed([]),
     } as any)
     // A CertificateRepo that returns one active serial so the revoke loop runs
@@ -949,11 +954,16 @@ describe("audit emissions", () => {
       updateUsername: () => Effect.void,
     } as any)
 
-    return revokeUser("alice", "alice@example.com", "admin", "cleanup").pipe(
+    return revokeUser(
+      "alice",
+      "alice@example.com",
+      { principalId: "principal-admin-uuid", revokedBy: "admin" },
+      "cleanup",
+    ).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
-          expect(events).toContain("user.revoked")
-          expect(events).toContain("cert.revoked")
+          expect(events.map((e) => e.eventType).sort()).toEqual(["cert.revoked", "user.revoked"])
+          expect(events.every((e) => e.actorId === "principal-admin-uuid")).toBe(true)
         }),
       ),
       Effect.provide(
