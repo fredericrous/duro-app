@@ -3,7 +3,8 @@ import { html } from "react-strict-dom"
 import { Badge, Button, Checkbox, List } from "@greenharness/greenrack-ui"
 import { DetailSurface } from "~/components/admin/AdminDetailSurface"
 import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
-import { certStatus } from "~/lib/cert-status"
+import { canRetryRevocation, certStatus } from "~/lib/cert-status"
+import { useFetcherToast } from "~/lib/useFetcherToast"
 
 /**
  * Posts `revokeCert` for one serial. On a `failed` row the same request is a
@@ -23,6 +24,14 @@ function CertRevokeButton({
 }) {
   const fetcher = useFetcher()
   const isRevoking = fetcher.state !== "idle"
+  // A failed revoke is the expected outcome of a Retry while the CA is still
+  // down: say so, or the button just flips back with nothing shown.
+  useFetcherToast(fetcher, {
+    render: (data) =>
+      data != null && typeof data === "object" && "error" in data
+        ? { variant: "error", message: t("admin.users.certs.revokeFailedRetrying") }
+        : null,
+  })
 
   return (
     // The panel renders under the admin layout (DetailPanel or Drawer), not
@@ -31,7 +40,13 @@ function CertRevokeButton({
     <fetcher.Form method="post" action="/admin/identities">
       <html.input type="hidden" name="intent" value="revokeCert" />
       <html.input type="hidden" name="serialNumber" value={serialNumber} />
-      <Button type="submit" variant="danger" size="small" disabled={isRevoking} aria-label={accessibleLabel}>
+      <Button
+        type="submit"
+        variant="danger"
+        size="small"
+        disabled={isRevoking}
+        aria-label={isRevoking ? undefined : accessibleLabel}
+      >
         {isRevoking ? t("admin.users.actions.revoking") : label}
       </Button>
     </fetcher.Form>
@@ -72,9 +87,7 @@ export function CertPanelContent({
           {certPanelCerts.map((cert) => {
             const status = certStatus(cert)
             const isActive = status === "active"
-            // certStatus says `failed` for an expired row too; the sweeper
-            // skips expired rows, so a retry there would do nothing.
-            const canRetry = status === "failed" && new Date(cert.expiresAt) > new Date()
+            const canRetry = canRetryRevocation(cert)
             return (
               // The Checkbox alone toggles: a row onClick too would receive the
               // checkbox's bubbled click and undo its change.

@@ -83,6 +83,13 @@ export const revokeSerialForUser = (serial: string, opts: RevokeSerialOptions) =
  * was not `failed` is a first request, not a re-arm, and emits nothing.
  * `cert.revoked` stays the completion event. An audit failure is logged,
  * never raised, as `cert.revoked`'s is.
+ *
+ * Best-effort under concurrency: the read and the mark are two statements,
+ * so two admins retrying the same row at once may both audit a re-arm. A
+ * duplicate audit row is accepted; the revocation itself is unaffected.
+ * The reveal link (`revokeSupersededCert`) and the whole-user paths
+ * (`revokeAllForUser`) also reset the count but do not call this: their
+ * own action is the request, and the reveal link has no principal id.
  */
 export const auditRevocationRearm = (
   prior: { readonly serialNumber: string; readonly username: string; readonly revokeState: string | null } | null,
@@ -99,7 +106,13 @@ export const auditRevocationRearm = (
           metadata: { username: prior.username, path: opts.path },
         }),
       ).pipe(
-        Effect.catchAll((e) => Effect.logWarning("cert.revocation_rearmed audit emit failed", { error: String(e) })),
+        Effect.catchAll((e) =>
+          Effect.logWarning("cert.revocation_rearmed audit emit failed", {
+            serial: prior.serialNumber,
+            actorId: opts.actorId,
+            error: String(e),
+          }),
+        ),
       )
 
 /**
