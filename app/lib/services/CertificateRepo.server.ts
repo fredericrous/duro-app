@@ -142,6 +142,11 @@ export const MAX_REVOKE_ATTEMPTS = 20
 const withErr = <A>(effect: Effect.Effect<A, SqlError.SqlError>, message: string) =>
   effect.pipe(Effect.mapError((e) => new CertificateRepoError({ message, cause: e })))
 
+// pg and PGlite hand `timestamptz` back as a Date; `UserCertificate` promises
+// ISO strings, so the mapper converts. A value that does not parse throws, a
+// defect: `issued_at` and `expires_at` are NOT NULL, and a bad row is a bug.
+const toIso = (v: Date | string): string => new Date(v).toISOString()
+
 const toRow = (r: any): UserCertificate => ({
   id: r.id,
   inviteId: r.inviteId ?? null,
@@ -151,9 +156,9 @@ const toRow = (r: any): UserCertificate => ({
   label: r.label ?? null,
   claimedPlatform: r.claimedPlatform ?? null,
   serialNumber: r.serialNumber,
-  issuedAt: r.issuedAt,
-  expiresAt: r.expiresAt,
-  revokedAt: r.revokedAt ?? null,
+  issuedAt: toIso(r.issuedAt),
+  expiresAt: toIso(r.expiresAt),
+  revokedAt: r.revokedAt == null ? null : toIso(r.revokedAt),
   revokeState: r.revokeState ?? null,
   revokeError: r.revokeError ?? null,
   renewedFromSerial: r.renewedFromSerial ?? null,

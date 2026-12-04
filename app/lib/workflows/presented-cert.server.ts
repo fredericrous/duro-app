@@ -98,10 +98,7 @@ export const presentedCertStatus = (
       // down must not let a lost device through (fails closed, like a timeout).
       if (verdict === "unknown") return unproven
       if (verdict === "not-issued") return notRevoked
-      // The driver hands timestamptz back as a Date despite the row's string
-      // type: normalise, so loader data and the notice see one ISO string.
-      const revokedAt = new Date(cert.revokedAt).toISOString()
-      return revoked({ serial, revokedAt, label: cert.label })
+      return revoked({ serial, revokedAt: cert.revokedAt, label: cert.label })
     }).pipe(
       // Every cause, defects included: a bad row or a dying dependency must
       // cost the notice, never the page.

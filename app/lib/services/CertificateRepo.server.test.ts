@@ -490,3 +490,42 @@ describe("CertificateRepo — revocation due list", () => {
     )
   })
 })
+
+describe("CertificateRepo — dates leave the repo as ISO strings", () => {
+  const issuedAt = new Date("2026-01-01T00:00:00.000Z")
+  const expiresAt = new Date("2027-01-01T12:34:56.789Z")
+
+  it.layer(TestLayer)("a real row's timestamps are strings, not the driver's Date", (it) => {
+    it.effect("issuedAt, expiresAt and revokedAt on every read path", () =>
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store(sample({ serialNumber: "SN-ISO", username: "iris", issuedAt, expiresAt }))
+
+        const live = yield* repo.findBySerial("SN-ISO")
+        expect(typeof live?.issuedAt).toBe("string")
+        expect(typeof live?.expiresAt).toBe("string")
+        expect(live?.issuedAt).toBe(issuedAt.toISOString())
+        expect(live?.expiresAt).toBe(expiresAt.toISOString())
+        expect(live?.revokedAt).toBeNull()
+
+        const [valid] = yield* repo.listValid("iris")
+        expect(valid?.issuedAt).toBe(issuedAt.toISOString())
+        expect(valid?.expiresAt).toBe(expiresAt.toISOString())
+
+        yield* repo.markRevokeCompleted("SN-ISO")
+
+        const revoked = yield* repo.findBySerial("SN-ISO")
+        const revokedAt = revoked?.revokedAt
+        expect(typeof revokedAt).toBe("string")
+        // Set by NOW(): no fixed instant, so it must round-trip as ISO-8601.
+        expect(new Date(revokedAt as string).toISOString()).toBe(revokedAt)
+
+        const byUser = yield* repo.listAllByUsernames(["iris"])
+        const listed = byUser.iris?.[0]
+        expect(listed?.issuedAt).toBe(issuedAt.toISOString())
+        expect(listed?.expiresAt).toBe(expiresAt.toISOString())
+        expect(listed?.revokedAt).toBe(revokedAt)
+      }),
+    )
+  })
+})
