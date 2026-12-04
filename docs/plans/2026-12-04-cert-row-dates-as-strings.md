@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t21-cert-row-dates-as-strings
 repos: [duro-app]
 adrs: []
@@ -57,7 +57,7 @@ this plan toRow turns it into an ISO string, so the presented-cert patch goes.
 
 ## Phases
 
-- [ ] Phase 1 — `toRow` normalises the three timestamps with a local `toIso` (a `Date` or a driver string to `toISOString()`; `null` or `undefined` kept as `null` for `revokedAt`; an unparseable value throws, a defect, acceptable as `issued_at` and `expires_at` are NOT NULL), the presented-cert local normalisation is removed, existing tests and fixtures that build or compare `UserCertificate` dates as `Date` are updated to ISO strings (found by grepping `issuedAt|expiresAt|revokedAt` in `*.test.*`), and a repo test asserts `typeof` and the ISO value of each field on a stored, then revoked, row: `app/lib/services/CertificateRepo.server.ts`, `app/lib/services/CertificateRepo.server.test.ts`, `app/lib/workflows/presented-cert.server.ts`, `docs/programmes/follow-ups/t21-cert-row-dates-as-strings.md`
+- [x] Phase 1 — `toRow` normalises the three timestamps with a local `toIso` (a `Date` or a driver string to `toISOString()`; `null` or `undefined` kept as `null` for `revokedAt`; an unparseable value throws, a defect, acceptable as `issued_at` and `expires_at` are NOT NULL), the presented-cert local normalisation is removed, existing tests and fixtures that build or compare `UserCertificate` dates as `Date` are updated to ISO strings (found by grepping `issuedAt|expiresAt|revokedAt` in `*.test.*`), and a repo test asserts `typeof` and the ISO value of each field on a stored, then revoked, row: `app/lib/services/CertificateRepo.server.ts`, `app/lib/services/CertificateRepo.server.test.ts`, `app/lib/workflows/presented-cert.server.ts`, `docs/programmes/follow-ups/t21-cert-row-dates-as-strings.md`
 
 ## Decision log
 
@@ -67,12 +67,18 @@ this plan toRow turns it into an ISO string, so the presented-cert patch goes.
 
 ## Verification
 
-- Phase 1: the new repo test on PGlite (stores a cert, revokes it, reads it back with `findBySerial` and `listAllByUsernames`) → `typeof` each field is `"string"`; `issuedAt` and `expiresAt` equal the stored instant's `toISOString()`; `revokedAt` (set by `NOW()`) round-trips through `new Date(v).toISOString() === v` → (observed at close).
-- Phase 1: the test written first, against the old mapper → fails on `typeof issuedAt` being `"object"` → (observed at close).
-- Phase 1: `pnpm typecheck` → 0 errors with every `UserCertificate` consumer unchanged; any presented-cert repo stub returning a `Date` becomes an ISO string, and the repo test above is the real-input proof that the repo yields strings → (observed at close).
+- Phase 1: the new repo test on PGlite (stores a cert, revokes it, reads it back with `findBySerial` and `listAllByUsernames`) → `typeof` each field is `"string"`; `issuedAt` and `expiresAt` equal the stored instant's `toISOString()`; `revokedAt` (set by `NOW()`) round-trips through `new Date(v).toISOString() === v` → passed on PGlite (tree 066a7753b207), through `findBySerial`, `listValid` and `listAllByUsernames`.
+- Phase 1: the test written first, against the old mapper → fails on `typeof issuedAt` being `"object"` → failed: `expected 'object' to be 'string'`.
+- Phase 1: `pnpm typecheck` → 0 errors with every `UserCertificate` consumer unchanged; any presented-cert repo stub returning a `Date` becomes an ISO string, and the repo test above is the real-input proof that the repo yields strings → `pnpm typecheck` 0 errors, no non-test consumer changed; no stub returned a `Date` for a `UserCertificate` field (the `Date` fixtures left are `StoreCertInput`); the presented-cert PGlite test now asserts `revokedAt` equal to `2026-09-23T16:22:23.000Z` with no normalisation; full `pnpm test` 180 files, 1780 tests passed; `pnpm lint` 0 errors.
 
 ## Outcome
 
-Filled at close.
+Shipped: `toRow` converts the three timestamps with `toIso`; presented-cert's local normalisation is gone; a PGlite repo test pins the type and value of each field. No consumer changed: each already parsed the field. Not done: `CertRevealRepo` and other repositories still pass `timestamptz` through (Non-goals).
+
+## Implementation review
+
+- implementation-review (opus, 62k, 59 s): approve-with-changes; fixed: the plan's Verification and Outcome now hold the observed results; `listValid` named.
+- backend (sonnet, 38k, 16 s): approve; deliberate: `toIso` throws a defect on a bad row, as the plan states (columns NOT NULL).
+- lang:typescript (sonnet, 40k, 14 s): approve; deliberate: typing `toRow`'s row and a named-field error are optional, left out of this ticket.
 
 <!-- panel: repos=duro-app adds= reviewers=backend,lang:typescript body-sha=9744bac85384 -->
