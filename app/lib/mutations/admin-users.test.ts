@@ -813,4 +813,84 @@ describe("handleAdminUsersMutation: the audit actor is the principal id", () => 
     expect(cert?.revokeState).not.toBe("pending")
     expect(await revokedActors()).toEqual([])
   })
+
+  const auditActors = () =>
+    testRunEffect(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        return yield* sql<{ eventType: string; actorId: string | null }>`
+          SELECT event_type, actor_id FROM audit_events
+          WHERE event_type IN ('user.revoked', 'cert.revoked')
+          ORDER BY event_type`
+      }),
+    )
+
+  const revokedBys = () =>
+    testRunEffect(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const rows = yield* sql<{ revokedBy: string }>`SELECT revoked_by FROM user_revocations`
+        return rows.map((r) => r.revokedBy)
+      }),
+    )
+
+  const revokeBob: AdminUsersMutation = { intent: "revokeUser", username: "bob", email: "bob@example.com" }
+
+  it("records the principal UUID on user.revoked and each cert.revoked of a revokeUser", async () => {
+    await truncateAll()
+    const admin = await seedAdmin()
+    await seedCerts(["U-1", "U-2"])
+
+    const revocation = await handle(revokeBob, "oidc-sub-admin")
+    expect(revocation).toMatchObject({ success: true })
+
+    expect(await auditActors()).toEqual([
+      { eventType: "cert.revoked", actorId: admin.id },
+      { eventType: "cert.revoked", actorId: admin.id },
+      { eventType: "user.revoked", actorId: admin.id },
+    ])
+    // user_revocations.revoked_by keeps the admin's sub (the plan's non-goal).
+    expect(await revokedBys()).toEqual(["oidc-sub-admin"])
+  })
+
+  it("answers 403 to revokeUser and touches nothing when the sub has no principal", async () => {
+    await truncateAll()
+    await seedCerts(["R-1"])
+    const calls: string[] = []
+    const recording = (prefix: string) =>
+      new Proxy(
+        {},
+        {
+          // Only string keys are service methods; `then` stays absent so nothing takes the fake for a promise.
+          get: (_target, method) =>
+            typeof method !== "string" || method === "then"
+              ? undefined
+              : () => {
+                  calls.push(`${prefix}.${method}`)
+                  return Effect.void
+                },
+        },
+      )
+    const spies = Layer.mergeAll(
+      Layer.succeed(UserManager, recording("UserManager") as any),
+      Layer.succeed(CertManager, recording("CertManager") as any),
+      AuditServiceLive,
+    )
+
+    const refusal = await testRunEffect(handleAdminUsersMutation(revokeBob, "unknown-sub").pipe(Effect.provide(spies)))
+    expect(refusal).toBeInstanceOf(Response)
+    expect((refusal as Response).status).toBe(403)
+
+    expect(calls).toEqual([])
+    expect(await auditActors()).toEqual([])
+    expect(await revokedBys()).toEqual([])
+    const cert = await testRunEffect(
+      Effect.gen(function* () {
+        const certRepo = yield* CertificateRepo
+        return yield* certRepo.findBySerial("R-1")
+      }),
+    )
+    expect(cert?.revokedAt).toBeNull()
+    expect(cert?.revokeState).not.toBe("pending")
+  })
 })
