@@ -9,6 +9,9 @@ describe("CertInstallSteps", () => {
     const items = screen.getAllByRole("listitem")
     expect(items).toHaveLength(5)
     expect(items[0]).toHaveTextContent(t("certReveal.installStep.ios1"))
+    // react-strict-dom resets list-style, so each step carries its own number.
+    expect(items[0]).toHaveTextContent(/^1\./)
+    expect(items[4]).toHaveTextContent(/^5\./)
     expect(screen.getByText(t("certReveal.installStep.iosFallback"))).toBeInTheDocument()
   })
 

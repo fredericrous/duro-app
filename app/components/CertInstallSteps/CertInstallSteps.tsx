@@ -7,19 +7,31 @@ import type { CertPlatform, CertStore } from "~/lib/cert-store"
 const styles = css.create({
   list: {
     margin: 0,
-    paddingInlineStart: spacing.lg,
+    padding: 0,
     display: "flex",
     flexDirection: "column",
     gap: spacing.xs,
   },
+  item: {
+    display: "flex",
+    flexDirection: "row",
+    gap: spacing.xs,
+  },
 })
 
-/** A numbered list of short instructions: a real <ol>, so the count is read out. */
+/**
+ * A numbered list of short instructions: a real <ol>, so the count is read out.
+ * react-strict-dom resets list-style, so the number is drawn by hand and hidden
+ * from assistive technology (the <ol> already announces the position).
+ */
 export function NumberedSteps({ items }: { items: string[] }) {
   return (
     <html.ol style={styles.list}>
-      {items.map((item) => (
-        <html.li key={item}>
+      {items.map((item, index) => (
+        <html.li key={item} style={styles.item}>
+          <Text as="span" aria-hidden>
+            {index + 1}.
+          </Text>
           <Text as="span">{item}</Text>
         </html.li>
       ))}
