@@ -67,7 +67,7 @@ describe("presentedRevokedCert (PGlite)", () => {
     await seedCert({ label: "iPhone" })
     const hit = await run(presentedRevokedCert(XFCC, "daddy"))
     expect(hit).toEqual(Option.some({ serial: "a1b2c3d4e5f", revokedAt: expect.any(String), label: "iPhone" }))
-    expect(new Date(Option.getOrThrow(hit).revokedAt).toISOString()).toBe(REVOKED_AT)
+    expect(Option.getOrThrow(hit).revokedAt).toBe(REVOKED_AT)
   })
 
   it("is None with no header, an unparsable header, or no signed-in user", async () => {
