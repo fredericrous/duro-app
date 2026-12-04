@@ -94,7 +94,12 @@ or closed as not worth doing. Reached when no ticket here is open.
 
 ## Not yet specified
 
-- Nothing.
+- The expired-cert renewal build (t20's sketch): its plan waits on Phase 5
+  of `docs/plans/2026-11-25-gateway-enforces-client-cert-revocation.md` in
+  homelab, on [t27](t27-expired-cert-browser-test.md) and on
+  [t28](t28-authelia-renew-host-prototype.md). It includes marking
+  already-expired rows revoked in `revokeAllForUser` and
+  `listDueRevocations`.
 
 ## Out of scope
 

@@ -23,3 +23,7 @@ The shared `.git/hooks/pre-push` shim bakes the greengate binary of `duro-app-wt
 The shim resolves greengate from a path that outlives any one worktree (or the running worktree's own `node_modules`), and a land from a fresh worktree passes without a `PATH` override. Or the reason the skew guard should stay as it is, with the documented way to land.
 
 Filed 2026-12-04 from the duro-app inbox (PR #209 land).
+
+Evidence 2026-12-04 (t20 session, PR #211): the first push was refused for the
+same skew; reinstalling the hooks with `amont init` fixed it. Check what the
+shim bakes now before changing anything.
