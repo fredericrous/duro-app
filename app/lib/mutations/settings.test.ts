@@ -314,7 +314,12 @@ describe("parseSettingsMutation — renewCert", () => {
     const fd = new FormData()
     fd.append("intent", "renewCert")
     fd.append("serialNumber", "abc-123")
-    expect(parseSettingsMutation(fd, auth)).toEqual({ intent: "renewCert", serialNumber: "abc-123", auth })
+    expect(parseSettingsMutation(fd, auth)).toEqual({
+      intent: "renewCert",
+      serialNumber: "abc-123",
+      delivery: "email",
+      auth,
+    })
   })
 
   it("returns error for renewCert without serialNumber", () => {
@@ -328,7 +333,12 @@ describe("parseSettingsMutation — renewCert", () => {
     fd.append("intent", "renewCert")
     fd.append("serialNumber", "abc-123")
     fd.append("label", "attacker supplied")
-    expect(parseSettingsMutation(fd, auth)).toEqual({ intent: "renewCert", serialNumber: "abc-123", auth })
+    expect(parseSettingsMutation(fd, auth)).toEqual({
+      intent: "renewCert",
+      serialNumber: "abc-123",
+      delivery: "email",
+      auth,
+    })
   })
 })
 
@@ -357,11 +367,12 @@ describe("handleSettingsMutation — renewCert", () => {
 
   const renew = (serialNumber: string) =>
     testRunEffect(
-      handleSettingsMutation({ intent: "renewCert", serialNumber, auth }) as unknown as Effect.Effect<
-        unknown,
-        unknown,
-        never
-      >,
+      handleSettingsMutation({
+        intent: "renewCert",
+        serialNumber,
+        delivery: "email",
+        auth,
+      }) as unknown as Effect.Effect<unknown, unknown, never>,
     )
 
   const certsFor = (username: string) =>

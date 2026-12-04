@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("~/lib/runtime.server", () => ({ runEffect: vi.fn() }))
 vi.mock("~/lib/config.server", () => ({
-  config: { appName: "Duro", inviteBaseUrl: "https://join.example" },
+  config: { appName: "Duro", inviteBaseUrl: "https://join.example", homeUrl: "https://home.example" },
   isOriginAllowed: vi.fn().mockReturnValue(true),
 }))
 // ScratchCard wraps a <canvas> (no jsdom 2D context); swap it for a clickable
@@ -35,13 +35,19 @@ vi.mock("~/components/ScratchCard/ScratchCard", () => ({
   ),
 }))
 
+vi.mock("~/lib/cert-probe", () => ({ checkCertMatch: vi.fn(), checkCert: vi.fn() }))
+
 import { runEffect } from "~/lib/runtime.server"
-import { loader as revealLoader, action as revealAction } from "./cert.$revealToken"
+import { checkCertMatch } from "~/lib/cert-probe"
+import { loader as revealLoader, action as revealAction, headers as revealHeaders } from "./cert.$revealToken"
 import { loader as downloadLoader } from "./cert.$revealToken.download"
 import { callLoader, callAction, expectData, expectResponse } from "~/test/route-utils"
 
 const mockRunEffect = vi.mocked(runEffect)
+const mockCheckCertMatch = vi.mocked(checkCertMatch)
 const now = Date.now()
+const UA_CHROME_IOS =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/126.0.6478.54 Mobile/15E148 Safari/604.1"
 const future = new Date(now + 3600_000).toISOString()
 
 beforeEach(() => {
@@ -49,6 +55,7 @@ beforeEach(() => {
   // useScratchReveal persists "scratch:/cert/tok" — without this, a card
   // revealed in one test mounts already-open in the next.
   localStorage.clear()
+  sessionStorage.clear()
 })
 
 describe("/cert/:revealToken loader", () => {
@@ -59,16 +66,65 @@ describe("/cert/:revealToken loader", () => {
       password: "s3cret-pw",
     } as never)
 
-    const result = await callLoader(revealLoader, { params: { revealToken: "tok" } })
-    const data = expectData<{ valid: boolean; revealed: boolean; email: string }>(result)
-    expect(data.valid).toBe(true)
-    expect(data.revealed).toBe(false)
-    expect(data.email).toBe("daddy@example.com")
+    const loaded = await callLoader(revealLoader, { params: { revealToken: "tok" } })
+    const loaderData = expectData<{ valid: boolean; revealed: boolean; email: string }>(loaded)
+    expect(loaderData.valid).toBe(true)
+    expect(loaderData.revealed).toBe(false)
+    expect(loaderData.email).toBe("daddy@example.com")
     // The enforceable rule: loader data is SSR-serialized and prefetchable, so
     // the one-time password must never appear in it — only the reveal POST
     // (which burns it) may carry it.
-    expect(JSON.stringify(data)).not.toContain("s3cret-pw")
-    expect("password" in (data as Record<string, unknown>)).toBe(false)
+    expect(JSON.stringify(loaderData)).not.toContain("s3cret-pw")
+    expect("password" in (loaderData as Record<string, unknown>)).toBe(false)
+  })
+
+  it("classifies the browser on the server and names the certificate to expect", async () => {
+    mockRunEffect.mockResolvedValue({
+      state: "ok",
+      row: { email: "a@example.com", expiresAt: future, serialNumber: "00:1A:2B", renewedFromSerial: "0F" },
+      password: "pw",
+    } as never)
+    const loaderData = expectData<Record<string, unknown>>(
+      await callLoader(revealLoader, {
+        params: { revealToken: "tok" },
+        headers: { "user-agent": UA_CHROME_IOS },
+      }),
+    )
+    expect(loaderData).toMatchObject({
+      browser: { platform: "ios", guard: "switch-to-safari", bypassable: false },
+      homeUrl: "https://home.example",
+      pageUrl: "https://join.example/cert/tok",
+      expectedSerial: "1a2b",
+      renewal: true,
+    })
+  })
+
+  it("expects no certificate for a row minted before serials were kept", async () => {
+    mockRunEffect.mockResolvedValue({
+      state: "ok",
+      row: { email: "a@example.com", expiresAt: future, serialNumber: null, renewedFromSerial: null },
+      password: "pw",
+    } as never)
+    const loaderData = expectData<Record<string, unknown>>(
+      await callLoader(revealLoader, { params: { revealToken: "tok" } }),
+    )
+    expect(loaderData).toMatchObject({ expectedSerial: null, renewal: false })
+  })
+
+  it("fails closed on a stored serial with no digits", async () => {
+    mockRunEffect.mockResolvedValue({
+      state: "ok",
+      row: { email: "a@example.com", expiresAt: future, serialNumber: "::", renewedFromSerial: null },
+      password: "pw",
+    } as never)
+    const loaderData = expectData<Record<string, unknown>>(
+      await callLoader(revealLoader, { params: { revealToken: "tok" } }),
+    )
+    expect(loaderData).toMatchObject({ expectedSerial: null })
+  })
+
+  it("varies the page by user-agent", () => {
+    expect(revealHeaders()).toEqual({ Vary: "User-Agent" })
   })
 
   it("state=revealed → valid but no password (download still offered)", async () => {
@@ -149,120 +205,418 @@ describe("/cert/:revealToken/download loader", () => {
 })
 
 // ===========================================================================
-// Component-render tests (CertRevealPage + PasswordCard)
+// Component-render tests (the guided page)
 // ===========================================================================
 
-import { fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { renderToString } from "react-dom/server"
+import { hydrateRoot } from "react-dom/client"
+import { createStaticHandler, createStaticRouter, StaticRouterProvider, useLoaderData } from "react-router"
 import CertRevealPage from "./cert.$revealToken"
 import { renderRoute } from "~/test/render-route"
 import { t } from "~/test/test-utils"
+import { revealSessionExpiry, saveRevealSession, type WizardStep } from "~/lib/cert-reveal-session"
 
-const renderReveal = (loaderData: unknown) =>
+/** The tab session a reload finds: the password kept at `step`. */
+const keepSession = (step: WizardStep) =>
+  saveRevealSession("tok", { password: "s3cret-pw", step, expiresAt: revealSessionExpiry() })
+
+const SAFARI_IOS = { platform: "ios", store: "system", guard: null, bypassable: false }
+const CHROME_IOS = { platform: "ios", store: "system", guard: "switch-to-safari", bypassable: false }
+const UNKNOWN_IOS = { platform: "ios", store: "system", guard: "switch-to-safari", bypassable: true }
+const FIREFOX_ANDROID = { platform: "android", store: "none", guard: "switch-to-chrome", bypassable: false }
+const CHROME_ANDROID = { platform: "android", store: "system", guard: null, bypassable: false }
+const DESKTOP_FIREFOX = { platform: "macos", store: "own", guard: null, bypassable: false }
+
+const page = (over: Record<string, unknown> = {}) => ({
+  valid: true,
+  revealed: false,
+  email: "user@example.com",
+  canName: false,
+  appName: "Duro",
+  browser: SAFARI_IOS,
+  homeUrl: "https://home.example",
+  pageUrl: "https://join.example/cert/tok",
+  expectedSerial: "1a2b",
+  renewal: false,
+  ...over,
+})
+
+const renderReveal = (loaderData: unknown, action: () => unknown = () => ({ revealed: true, password: "s3cret-pw" })) =>
   renderRoute({
-    route: {
-      path: "/cert/:revealToken",
-      Component: CertRevealPage as never,
-      loader: () => loaderData,
-      action: () => ({ revealed: true, password: "s3cret-pw" }),
-    },
+    route: { path: "/cert/:revealToken", Component: CertRevealPage as never, loader: () => loaderData, action },
     url: "/cert/tok",
   })
 
-describe("CertRevealPage component", () => {
+/** Scratch, wait for the password, then continue to the download step. */
+async function revealAndContinue() {
+  fireEvent.click(await screen.findByRole("button", { name: "scratch to reveal" }))
+  await screen.findByDisplayValue("s3cret-pw")
+  fireEvent.click(screen.getByRole("button", { name: t("certReveal.revealStep.continue") }))
+  await screen.findByRole("heading", { name: t("certReveal.downloadStep.title") })
+}
+
+async function downloadAndContinue() {
+  const link = screen.getByRole("link", { name: t("certReveal.download") })
+  // jsdom cannot follow a download; the page only needs to see the tap.
+  link.addEventListener("click", (e) => e.preventDefault(), { once: true })
+  fireEvent.click(link)
+  expect(await screen.findByRole("link", { name: t("certReveal.downloadStep.again") })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: t("certReveal.downloadStep.continue") }))
+}
+
+describe("CertRevealPage errors", () => {
   it.each([
     ["invalid", "certReveal.error.invalid"],
     ["expired", "certReveal.error.expired"],
     ["unknown", "certReveal.error.unknown"],
+    ["consumed", "certReveal.error.consumed"],
   ] as const)("renders an error card for the %s state", async (error, key) => {
     renderReveal({ valid: false, error, appName: "Duro" })
-    await waitFor(() => {
-      expect(screen.getByText(t("certReveal.error.title"))).toBeInTheDocument()
-    })
-    expect(screen.getByText(t(key))).toBeInTheDocument()
+    expect(await screen.findByText(t(key))).toBeInTheDocument()
+    expect(screen.getByText(t("certReveal.error.title"))).toBeInTheDocument()
   })
 
-  it("renders the consumed state with its info-toned copy", async () => {
-    renderReveal({ valid: false, error: "consumed", appName: "Duro" })
-    await waitFor(() => {
-      expect(screen.getByText(t("certReveal.error.consumed"))).toBeInTheDocument()
-    })
+  it.each(["consumed", "expired"] as const)("forgets the kept password once the link is %s", async (error) => {
+    keepSession(3)
+    renderReveal({ valid: false, error, appName: "Duro" })
+    await screen.findByText(t(`certReveal.error.${error}`))
+    expect(sessionStorage.getItem("cert-reveal:tok")).toBeNull()
+  })
+})
+
+describe("CertRevealPage browser guard", () => {
+  it("stops Chrome on iPhone before anything can be revealed, with no way past", async () => {
+    renderReveal(page({ browser: CHROME_IOS }))
+    expect(await screen.findByRole("heading", { name: t("certReveal.guard.ios.title") })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: t("certReveal.guard.copyLink") })).toBeInTheDocument()
+    expect(screen.getByText(t("certReveal.guard.ios.step2"))).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "scratch to reveal" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: t("certReveal.guard.bypass") })).not.toBeInTheDocument()
   })
 
-  it("renders the already-revealed state with a download link", async () => {
-    renderReveal({ valid: true, revealed: true, email: "user@example.com", appName: "Duro" })
-    await waitFor(() => {
-      expect(screen.getByText(t("certReveal.revealed.title"))).toBeInTheDocument()
-    })
-    expect(screen.getByRole("link", { name: t("certReveal.download") })).toHaveAttribute("href", "/cert/tok/download")
+  it("gives the guard page its own h1", async () => {
+    renderReveal(page({ browser: CHROME_IOS }))
+    expect(await screen.findByRole("heading", { level: 1, name: t("certReveal.title") })).toBeInTheDocument()
   })
 
-  it("renders the scratch card EMPTY — nothing under the foil until the reveal POST answers", async () => {
-    renderReveal({
-      valid: true,
-      revealed: false,
-      email: "user@example.com",
-      appName: "Duro",
-    })
+  it("lets an unplaced iOS browser through only after a confirm, keeping focus on each view", async () => {
+    renderReveal(page({ browser: UNKNOWN_IOS }))
+    fireEvent.click(await screen.findByRole("button", { name: t("certReveal.guard.bypass") }))
+    expect(screen.getByText(t("certReveal.guard.confirm.body"))).toBeInTheDocument()
+    const confirmHeading = screen.getByRole("heading", { level: 1, name: t("certReveal.guard.confirm.title") })
+    await waitFor(() => expect(confirmHeading.parentElement).toHaveFocus())
+    expect(screen.queryByRole("button", { name: "scratch to reveal" })).not.toBeInTheDocument()
 
-    await waitFor(() => {
-      expect(screen.getByText(t("certReveal.title"))).toBeInTheDocument()
-    })
-    expect(screen.queryByDisplayValue("s3cret-pw")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: t("certReveal.guard.confirm.cancel") }))
+    const cardHeading = await screen.findByRole("heading", { level: 1, name: t("certReveal.title") })
+    await waitFor(() => expect(cardHeading.parentElement).toHaveFocus())
+
+    fireEvent.click(screen.getByRole("button", { name: t("certReveal.guard.bypass") }))
+    fireEvent.click(screen.getByRole("button", { name: t("certReveal.guard.confirm.continue") }))
+    expect(await screen.findByRole("button", { name: "scratch to reveal" })).toBeInTheDocument()
+    const revealHeading = screen.getByRole("heading", { name: t("certReveal.revealStep.title") })
+    await waitFor(() => expect(revealHeading.parentElement).toHaveFocus())
+  })
+
+  it("sends Firefox on Android to Chrome with this very link", async () => {
+    renderReveal(page({ browser: FIREFOX_ANDROID }))
+    expect(await screen.findByRole("heading", { name: t("certReveal.guard.android.title") })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: t("certReveal.guard.openChrome") })).toHaveAttribute(
+      "href",
+      "intent://join.example/cert/tok#Intent;scheme=https;package=com.android.chrome;end",
+    )
+    expect(screen.queryByRole("button", { name: "scratch to reveal" })).not.toBeInTheDocument()
+  })
+
+  it("renders the guard in the server HTML, with no scratch card, and hydrates it cleanly", async () => {
+    const guardPage = page({ browser: CHROME_IOS })
+    const routes = [
+      {
+        id: "cert",
+        path: "/cert/:revealToken",
+        loader: () => guardPage,
+        Component: () => (
+          <CertRevealPage {...({ loaderData: useLoaderData() } as Parameters<typeof CertRevealPage>[0])} />
+        ),
+      },
+    ]
+    const handler = createStaticHandler(routes)
+    const context = await handler.query(new Request("http://localhost/cert/tok"))
+    if (context instanceof Response) throw new Error("unexpected response")
+    const app = (
+      <StaticRouterProvider
+        router={createStaticRouter(handler.dataRoutes, context)}
+        context={context}
+        hydrate={false}
+      />
+    )
+    const serverHtml = renderToString(app)
+    expect(serverHtml).toContain(t("certReveal.guard.ios.title"))
+    expect(serverHtml).not.toContain("scratch to reveal")
+    expect(serverHtml).not.toContain(t("certReveal.revealStep.title"))
+
+    // The same tree hydrated over that HTML: a client render that differed
+    // (the guard decided in an effect, storage read too early) logs here.
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+    const container = document.createElement("div")
+    container.innerHTML = serverHtml
+    document.body.appendChild(container)
+    const root = await act(async () => hydrateRoot(container, app, { onRecoverableError: (e) => console.error(e) }))
+    expect(container).toHaveTextContent(t("certReveal.guard.ios.title"))
+    expect(consoleError).not.toHaveBeenCalled()
+    act(() => root.unmount())
+    container.remove()
+    consoleError.mockRestore()
+  })
+})
+
+describe("CertRevealPage reveal step", () => {
+  it("shows an empty foil until the reveal POST answers, and ignores a stale scratch flag", async () => {
+    localStorage.setItem("scratch:/cert/tok", "1")
+    renderReveal(page())
+    expect(await screen.findByRole("heading", { name: t("certReveal.revealStep.title") })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "scratch to reveal" })).toBeInTheDocument()
-    expect(screen.getByText(t("invite.password.copy"))).toBeInTheDocument()
-    expect(screen.getByText(t("invite.password.oneTime"))).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: t("certReveal.download") })).toHaveAttribute("href", "/cert/tok/download")
-  })
-
-  // Drives the whole reveal through a real router: scratch → burn POST →
-  // revalidation. Until the react-strict-dom mock cached its element types this
-  // could not be tested at all — each re-render remounted the card, which
-  // registered a fresh fetcher, which re-rendered, forever.
-  it("puts the password under the foil as scratching STARTS, not when it ends", async () => {
-    // The regression this guards: moving the secret off the GET made it arrive
-    // only after the reveal completed, so you scratched an empty card and then
-    // waited. The fetch has to ride the first contact instead.
-    renderReveal({ valid: true, revealed: false, email: "user@example.com", appName: "Duro" })
-
-    await screen.findByRole("button", { name: "start scratching" })
     expect(screen.queryByDisplayValue("s3cret-pw")).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole("button", { name: "start scratching" }))
-
-    // Present behind the foil before the card is anywhere near revealed...
-    expect(await screen.findByDisplayValue("s3cret-pw")).toBeInTheDocument()
-    // ...while the reveal-gated control stays disabled until the foil is gone.
-    expect(screen.getByRole("button", { name: t("invite.password.copy") })).toBeDisabled()
+    expect(screen.getByRole("button", { name: t("certReveal.revealStep.continue") })).toBeDisabled()
   })
 
-  it("scratch → reveal POST hands out the password, and it survives the burned-loader revalidation", async () => {
+  it("puts the password under the foil as scratching STARTS, not when it ends", async () => {
+    renderReveal(page())
+    fireEvent.click(await screen.findByRole("button", { name: "start scratching" }))
+    expect(await screen.findByDisplayValue("s3cret-pw")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: t("invite.password.copy") })).toBeDisabled()
+    expect(screen.getByRole("button", { name: t("certReveal.revealStep.continue") })).toBeDisabled()
+  })
+
+  it("keeps the password through the burned-loader revalidation", async () => {
     let loaderCalls = 0
     renderRoute({
       route: {
         path: "/cert/:revealToken",
         Component: CertRevealPage as never,
-        loader: () =>
-          loaderCalls++ === 0
-            ? { valid: true, revealed: false, email: "user@example.com", appName: "Duro" }
-            : { valid: true, revealed: true, email: "user@example.com", appName: "Duro" },
+        loader: () => page({ revealed: loaderCalls++ > 0 }),
         action: () => ({ revealed: true, password: "s3cret-pw" }),
       },
       url: "/cert/tok",
     })
-
-    // Nothing secret on screen (or in the DOM) before the scratch.
-    await screen.findByRole("button", { name: "scratch to reveal" })
-    expect(screen.queryByDisplayValue("s3cret-pw")).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole("button", { name: "scratch to reveal" }))
-
-    // The reveal POST answered with the password and the loader re-ran burned.
+    fireEvent.click(await screen.findByRole("button", { name: "scratch to reveal" }))
     expect(await screen.findByDisplayValue("s3cret-pw")).toBeInTheDocument()
     await waitFor(() => expect(loaderCalls).toBeGreaterThan(1))
-
-    // The password and its copy button are still on screen for the user to use.
-    expect(screen.getByDisplayValue("s3cret-pw")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: t("invite.password.copy") })).toBeEnabled()
+    expect(screen.getByRole("button", { name: t("certReveal.revealStep.continue") })).toBeEnabled()
     expect(screen.queryByText(t("certReveal.revealed.title"))).not.toBeInTheDocument()
+  })
+
+  it("offers an explicit retry after a failed reveal, and never posts again on its own", async () => {
+    let posts = 0
+    renderReveal(page(), () => {
+      posts++
+      return posts === 1 ? { revealed: false, password: null } : { revealed: true, password: "s3cret-pw" }
+    })
+    fireEvent.click(await screen.findByRole("button", { name: "scratch to reveal" }))
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(t("certReveal.revealFailed")))
+    fireEvent.click(await screen.findByRole("button", { name: t("certReveal.revealStep.retry") }))
+    await waitFor(() => expect(screen.queryByText(t("certReveal.revealFailed"))).not.toBeInTheDocument())
+    const retryHeading = screen.getByRole("heading", { name: t("certReveal.revealStep.title") })
+    await waitFor(() => expect(retryHeading.parentElement).toHaveFocus())
+    expect(posts).toBe(1)
+    fireEvent.click(await screen.findByRole("button", { name: "scratch to reveal" }))
+    expect(await screen.findByDisplayValue("s3cret-pw")).toBeInTheDocument()
+    expect(posts).toBe(2)
+  })
+
+  it("shows the already-revealed card in a tab that holds no password", async () => {
+    renderReveal(page({ revealed: true }))
+    expect(await screen.findByText(t("certReveal.revealed.title"))).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: t("certReveal.download") })).toHaveAttribute("href", "/cert/tok/download")
+  })
+})
+
+describe("CertRevealPage guided steps", () => {
+  it("walks Safari on iPhone through download, install and a matching test", async () => {
+    mockCheckCertMatch.mockResolvedValue("match")
+    renderReveal(page({ renewal: true }))
+    await revealAndContinue()
+
+    expect(screen.getByText(t("certReveal.downloadStep.iosOutcomes"))).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: t("certReveal.downloadStep.continue") })).toBeDisabled()
+    await downloadAndContinue()
+
+    expect(await screen.findByRole("heading", { name: t("certReveal.installStep.title") })).toBeInTheDocument()
+    expect(screen.getByText(t("certReveal.installStep.ios1"))).toBeInTheDocument()
+    expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent(t("certReveal.steps.install"))
+    expect(screen.getByDisplayValue("s3cret-pw")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: t("certReveal.installStep.installed") }))
+
+    expect(await screen.findByText(t("certReveal.testStep.renewalNote"))).toBeInTheDocument()
+    expect(mockCheckCertMatch).toHaveBeenCalledTimes(1)
+    expect(mockCheckCertMatch).toHaveBeenCalledWith("https://home.example", "1a2b", {
+      signal: expect.any(AbortSignal),
+    })
+    expect(
+      screen.getByRole("link", { name: t("certReveal.testStep.openApp", "", { appName: "Duro" }) }),
+    ).toHaveAttribute("href", "https://home.example")
+    expect(sessionStorage.getItem("cert-reveal:tok")).toBeNull()
+  })
+
+  it("probes once per visit: the match re-render and a tab switch start no second request", async () => {
+    mockCheckCertMatch.mockResolvedValue("match")
+    keepSession(4)
+    renderReveal(page({ revealed: true }))
+    await screen.findByRole("link", { name: t("certReveal.testStep.openApp", "", { appName: "Duro" }) })
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    // Any second probe would start from an effect: flush them all.
+    await act(async () => {})
+    expect(mockCheckCertMatch).toHaveBeenCalledTimes(1)
+  })
+
+  it("aborts the probe in flight when the page goes away", async () => {
+    const signals: AbortSignal[] = []
+    mockCheckCertMatch.mockImplementation((_home, _serial, options) => {
+      if (options?.signal) signals.push(options.signal)
+      return new Promise(() => {})
+    })
+    keepSession(4)
+    const { unmount } = renderReveal(page({ revealed: true }))
+    await waitFor(() => expect(signals).toHaveLength(1))
+    expect(signals[0].aborted).toBe(false)
+    unmount()
+    expect(signals[0].aborted).toBe(true)
+  })
+
+  it("announces a failed test in the live region", async () => {
+    mockCheckCertMatch.mockResolvedValue("unreachable")
+    keepSession(4)
+    renderReveal(page({ revealed: true }))
+    await screen.findByRole("heading", { name: t("certReveal.testStep.failTitle") })
+    expect(screen.getByRole("status")).toHaveTextContent(t("certReveal.testStep.failTitle"))
+  })
+
+  it("lets a step resumed at the download continue without another download", async () => {
+    keepSession(2)
+    renderReveal(page({ revealed: true }))
+    expect(await screen.findByRole("heading", { name: t("certReveal.downloadStep.title") })).toBeInTheDocument()
+    expect(screen.getByText(t("certReveal.downloadStep.downloadedBefore"))).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: t("certReveal.downloadStep.continue") })).toBeEnabled()
+  })
+
+  it("gives Android Chrome its Settings path", async () => {
+    renderReveal(page({ browser: CHROME_ANDROID }))
+    await revealAndContinue()
+    expect(screen.queryByText(t("certReveal.downloadStep.iosOutcomes"))).not.toBeInTheDocument()
+    await downloadAndContinue()
+    expect(await screen.findByText(t("certReveal.installStep.android1"))).toBeInTheDocument()
+  })
+
+  it("gives desktop Firefox its own-store import paragraph", async () => {
+    renderReveal(page({ browser: DESKTOP_FIREFOX }))
+    await revealAndContinue()
+    await downloadAndContinue()
+    expect(await screen.findByRole("heading", { name: t("certReveal.installStep.titleDesktop") })).toBeInTheDocument()
+    expect(screen.getByText(/certInstall\.firefox|Firefox keeps its own certificate store/)).toBeInTheDocument()
+  })
+
+  it("resumes a reload mid-flow from the tab session, with no new reveal POST", async () => {
+    keepSession(3)
+    const action = vi.fn()
+    renderReveal(page({ revealed: true }), action)
+    expect(await screen.findByRole("heading", { name: t("certReveal.installStep.title") })).toBeInTheDocument()
+    expect(screen.getByDisplayValue("s3cret-pw")).toBeInTheDocument()
+    expect(action).not.toHaveBeenCalled()
+  })
+
+  it("forgets the password on Clear password", async () => {
+    keepSession(3)
+    renderReveal(page({ revealed: true }))
+    expect(await screen.findByText(t("certReveal.password.clearHint"))).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: t("certReveal.password.clear") }))
+    const revealedHeading = await screen.findByRole("heading", { name: t("certReveal.revealed.title") })
+    await waitFor(() => expect(revealedHeading.parentElement).toHaveFocus())
+    expect(sessionStorage.getItem("cert-reveal:tok")).toBeNull()
+  })
+
+  it("moves focus to the ready heading when a retest matches after the person already moved on", async () => {
+    mockCheckCertMatch.mockResolvedValueOnce("unreachable").mockResolvedValueOnce("match")
+    keepSession(3)
+    renderReveal(page({ revealed: true }))
+    fireEvent.click(await screen.findByRole("button", { name: t("certReveal.installStep.installed") }))
+    await screen.findByRole("heading", { name: t("certReveal.testStep.failTitle") })
+    fireEvent.click(screen.getByRole("button", { name: t("certReveal.testStep.again") }))
+    const readyHeading = await screen.findByRole("heading", { name: /ready/i })
+    await waitFor(() => expect(readyHeading.parentElement).toHaveFocus())
+  })
+
+  it("returns focus to the step heading when a second retest disables the focused button", async () => {
+    mockCheckCertMatch
+      .mockResolvedValueOnce("unreachable")
+      .mockResolvedValueOnce("unreachable")
+      .mockReturnValueOnce(new Promise<never>(() => {}))
+    keepSession(4)
+    renderReveal(page({ revealed: true }))
+    await screen.findByRole("heading", { name: t("certReveal.testStep.failTitle") })
+    fireEvent.click(screen.getByRole("button", { name: t("certReveal.testStep.again") }))
+    await waitFor(() => expect(mockCheckCertMatch).toHaveBeenCalledTimes(2))
+    const again = await screen.findByRole("button", { name: t("certReveal.testStep.again") })
+    again.focus()
+    expect(again).toHaveFocus()
+    fireEvent.click(again)
+    const stepHeading = await screen.findByRole("heading", { name: t("certReveal.testStep.title") })
+    await waitFor(() => expect(stepHeading.parentElement).toHaveFocus())
+  })
+
+  it("never posts a blank device name, not even by pressing Enter in the field", async () => {
+    const action = vi.fn(() => ({ named: true, label: "Pixel" }))
+    renderReveal(page({ revealed: true, canName: true }), action)
+    const field = await screen.findByRole("textbox", { name: t("certReveal.name.placeholder") })
+    fireEvent.change(field, { target: { value: "   " } })
+    fireEvent.submit(field.closest("form") as HTMLFormElement)
+    expect(action).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: "Pixel" } })
+    fireEvent.submit(field.closest("form") as HTMLFormElement)
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1))
+  })
+
+  it.each([
+    ["unreachable", "certReveal.testStep.failTitle"],
+    ["other", "certReveal.testStep.otherTitle"],
+    ["unverified", "certReveal.testStep.unverifiedTitle"],
+  ] as const)("shows the recovery card when the probe answers %s, and tests again on demand", async (match, title) => {
+    mockCheckCertMatch.mockResolvedValueOnce(match).mockResolvedValueOnce("match")
+    keepSession(4)
+    renderReveal(page({ revealed: true }))
+    expect(await screen.findByRole("heading", { name: t(title) })).toBeInTheDocument()
+    expect(screen.getByDisplayValue("s3cret-pw")).toBeInTheDocument()
+    expect(sessionStorage.getItem("cert-reveal:tok")).not.toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: t("certReveal.testStep.again") }))
+    expect(
+      await screen.findByRole("link", { name: t("certReveal.testStep.openApp", "", { appName: "Duro" }) }),
+    ).toBeInTheDocument()
+    expect(mockCheckCertMatch).toHaveBeenCalledTimes(2)
+  })
+
+  it("fails closed without probing when the reveal names no certificate", async () => {
+    keepSession(4)
+    renderReveal(page({ revealed: true, expectedSerial: null }))
+    expect(await screen.findByRole("heading", { name: t("certReveal.testStep.failTitle") })).toBeInTheDocument()
+    expect(mockCheckCertMatch).not.toHaveBeenCalled()
+  })
+
+  it("offers the same advance as 'I'm back' once the tab returns from Settings", async () => {
+    keepSession(3)
+    renderReveal(page({ revealed: true }))
+    await screen.findByRole("button", { name: t("certReveal.installStep.installed") })
+    const visibility = vi.spyOn(document, "visibilityState", "get")
+    visibility.mockReturnValue("hidden")
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    visibility.mockReturnValue("visible")
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    expect(await screen.findByRole("button", { name: t("certReveal.installStep.back") })).toBeInTheDocument()
+    visibility.mockRestore()
   })
 })

@@ -73,3 +73,60 @@ export function chromeIntentUrl(url: string): string | null {
   if (parsed.protocol !== "https:") return null
   return `intent://${parsed.host}${parsed.pathname}${parsed.search}#Intent;scheme=https;package=com.android.chrome;end`
 }
+
+/**
+ * iOS browsers that are not Safari, and in-app browsers (Google app, Facebook,
+ * Instagram, Line). All are WKWebView wrappers: a .p12 download does nothing
+ * there, so a device certificate can only be installed from Safari itself.
+ */
+const IOS_NOT_SAFARI = /crios\/|fxios\/|edgios\/|opios\/|\bgsa\/|fban\/|fbav\/|instagram|\bline\//
+
+/**
+ * What the certificate page does before it reveals anything.
+ * - "switch-to-safari": iOS outside Safari, which cannot install the profile.
+ * - "switch-to-chrome": Android Firefox, whose own store cannot import it.
+ * - null: this browser can finish the flow.
+ */
+export type CertGuard = "switch-to-safari" | "switch-to-chrome" | null
+
+export interface CertBrowser {
+  platform: CertPlatform | null
+  store: CertStore
+  guard: CertGuard
+  /**
+   * The guard may be waved through ("I'm already in Safari"). Only an iOS
+   * user-agent we could not place: a browser we recognise as not Safari, or
+   * an in-app browser, never gets this way out.
+   */
+  bypassable: boolean
+}
+
+/** Safari on iPhone, iPad or iPod: Safari/ and Version/, and no other browser's token. */
+export function isIosSafari(userAgent: string | null | undefined): boolean {
+  const ua = (userAgent ?? "").toLowerCase()
+  return ua.includes("safari/") && ua.includes("version/") && !IOS_NOT_SAFARI.test(ua)
+}
+
+/** Classify the browser that opened a certificate link (server-side, from its user-agent). */
+export function classifyCertBrowser(userAgent: string | null | undefined): CertBrowser {
+  const ua = (userAgent ?? "").toLowerCase()
+  const platform = certPlatform(ua)
+  const store = certStore(ua)
+  if (platform === "ios" && !isIosSafari(ua)) {
+    return { platform, store, guard: "switch-to-safari", bypassable: !IOS_NOT_SAFARI.test(ua) }
+  }
+  if (platform === "android" && store === "none") {
+    return { platform, store, guard: "switch-to-chrome", bypassable: false }
+  }
+  return { platform, store, guard: null, bypassable: false }
+}
+
+/**
+ * An iPad sends a Macintosh user-agent by default, so the server reads it as
+ * desktop Safari. A Mac has no touch points; an iPad has several. Chrome on an
+ * iPad in desktop mode reads as iOS Safari here: an accepted gap.
+ */
+export function withTouchPlatform(browser: CertBrowser, maxTouchPoints: number): CertBrowser {
+  if (browser.platform !== "macos" || maxTouchPoints <= 1) return browser
+  return { ...browser, platform: "ios" }
+}

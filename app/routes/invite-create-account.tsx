@@ -17,6 +17,7 @@ import { ErrorCard } from "~/components/ErrorCard/ErrorCard"
 import { CertGate } from "~/components/CertGate/CertGate"
 import { useDevOverrides } from "~/components/DevToolbar/DevToolbar"
 import { Heading, LinkButton, Stack, StatusIcon, Text } from "@greenharness/greenrack-ui"
+import { checkCert } from "~/lib/cert-probe"
 
 type InviteErrorCode =
   | "missing_token"
@@ -192,12 +193,6 @@ export async function action({ request, params }: Route.ActionArgs) {
     console.error("[create-account] action error:", message)
     return { error: "create_failed" as const }
   }
-}
-
-function checkCert(healthUrl: string): Promise<boolean> {
-  return fetch(healthUrl, { mode: "cors" })
-    .then((r) => r.ok)
-    .catch(() => false)
 }
 
 export default function CreateAccountPage({ loaderData, actionData }: Route.ComponentProps) {

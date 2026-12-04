@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { certPlatform, certStore, chromeIntentUrl } from "./cert-store"
+import { certPlatform, certStore, chromeIntentUrl, classifyCertBrowser, withTouchPlatform } from "./cert-store"
 
 const UA = {
   firefoxAndroid: "Mozilla/5.0 (Android 14; Mobile; rv:126.0) Gecko/126.0 Firefox/126.0",
@@ -87,5 +87,65 @@ describe("chromeIntentUrl", () => {
   it("refuses anything that is not https", () => {
     expect(chromeIntentUrl("http://join.example.com/invite/abc")).toBeNull()
     expect(chromeIntentUrl("not a url")).toBeNull()
+  })
+})
+
+const IOS = (token: string) =>
+  `Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${token} Mobile/15E148 Safari/604.1`
+
+describe("classifyCertBrowser", () => {
+  it("lets Safari on iPhone through", () => {
+    expect(classifyCertBrowser(UA.safariIos)).toEqual({
+      platform: "ios",
+      store: "system",
+      guard: null,
+      bypassable: false,
+    })
+  })
+
+  it.each([
+    ["Chrome", "CriOS/126.0.6478.54"],
+    ["Firefox", "FxiOS/126.0"],
+    ["Edge", "EdgiOS/126.0.2592.56"],
+    ["Opera", "OPiOS/5.0.0"],
+    ["the Google app", "GSA/321.0.123"],
+    ["Facebook", "[FBAN/FBIOS;FBAV/470.0.0]"],
+    ["Instagram", "Instagram 340.0.2.18.94"],
+    ["Line", "Line/14.8.0"],
+  ])("stops %s on iOS before the reveal, with no way past", (_name, token) => {
+    const browser = classifyCertBrowser(IOS(`Version/17.5 ${token}`))
+    expect(browser.guard).toBe("switch-to-safari")
+    expect(browser.bypassable).toBe(false)
+  })
+
+  it("stops an iOS user-agent it cannot place, but lets the person say it is Safari", () => {
+    const ua =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+    expect(classifyCertBrowser(ua)).toMatchObject({ guard: "switch-to-safari", bypassable: true })
+  })
+
+  it("stops Firefox on Android and sends it to Chrome", () => {
+    expect(classifyCertBrowser(UA.firefoxAndroid)).toMatchObject({ guard: "switch-to-chrome", bypassable: false })
+  })
+
+  it.each([UA.chromeAndroid, UA.chromeMac, UA.firefoxMac, UA.edgeWindows, ""])("lets %s through", (ua) => {
+    expect(classifyCertBrowser(ua).guard).toBeNull()
+  })
+
+  it("keeps desktop Firefox's own store for the install instructions", () => {
+    expect(classifyCertBrowser(UA.firefoxMac)).toMatchObject({ platform: "macos", store: "own" })
+  })
+})
+
+describe("withTouchPlatform", () => {
+  const ipadAsMac =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+
+  it("reads an iPad sending a Macintosh user-agent as iOS Safari", () => {
+    expect(withTouchPlatform(classifyCertBrowser(ipadAsMac), 5)).toMatchObject({ platform: "ios", guard: null })
+  })
+
+  it("leaves a real Mac alone", () => {
+    expect(withTouchPlatform(classifyCertBrowser(ipadAsMac), 0).platform).toBe("macos")
   })
 })

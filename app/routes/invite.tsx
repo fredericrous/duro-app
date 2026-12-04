@@ -17,6 +17,7 @@ import { InvitePasswordReveal } from "~/components/InvitePasswordReveal/InvitePa
 import { CertCheck } from "~/components/CertCheck/CertCheck"
 import { useDevOverrides } from "~/components/DevToolbar/DevToolbar"
 import { Heading, LinkButton, Stack, Text } from "@greenharness/greenrack-ui"
+import { checkCert } from "~/lib/cert-probe"
 
 type InviteErrorCode =
   | "missing_token"
@@ -187,10 +188,48 @@ export async function action({ request, params }: Route.ActionArgs) {
   return { error: "Unknown action" }
 }
 
-function checkCert(healthUrl: string): Promise<boolean> {
-  return fetch(healthUrl, { mode: "cors" })
-    .then((r) => r.ok)
-    .catch(() => false)
+function InviteError({ error, token }: { error: InviteErrorCode; token: string | undefined }) {
+  const { t } = useTranslation()
+
+  if (error === "expired") {
+    return (
+      <ErrorCard
+        icon="clock"
+        tone="warning"
+        title={t("invite.expired.title")}
+        message={t("invite.expired.message")}
+        action={
+          token ? (
+            <LinkButton href={`/reinvite/${token}`} variant="primary" fullWidth>
+              {t("invite.expired.cta")}
+            </LinkButton>
+          ) : null
+        }
+      />
+    )
+  }
+
+  if (error === "already_used" || error === "revoked") {
+    return (
+      <ErrorCard
+        icon="check-done"
+        tone="info"
+        title={t("invite.revoked.title")}
+        message={t("invite.revoked.message")}
+      />
+    )
+  }
+
+  const messageKey =
+    error === "missing_token"
+      ? "invite.error.missingToken"
+      : error === "invalid"
+        ? "invite.error.invalid"
+        : error === "too_many_attempts"
+          ? "invite.error.tooManyAttempts"
+          : "invite.error.unknown"
+
+  return <ErrorCard title={t("invite.error.title")} message={t(messageKey)} />
 }
 
 export default function InvitePage({ loaderData }: Route.ComponentProps) {
@@ -217,49 +256,7 @@ export default function InvitePage({ loaderData }: Route.ComponentProps) {
     }
   }, [healthUrl])
 
-  if (!loaderData.valid) {
-    const { error } = loaderData
-
-    if (error === "expired") {
-      return (
-        <ErrorCard
-          icon="clock"
-          tone="warning"
-          title={t("invite.expired.title")}
-          message={t("invite.expired.message")}
-          action={
-            params.token ? (
-              <LinkButton href={`/reinvite/${params.token}`} variant="primary" fullWidth>
-                {t("invite.expired.cta")}
-              </LinkButton>
-            ) : null
-          }
-        />
-      )
-    }
-
-    if (error === "already_used" || error === "revoked") {
-      return (
-        <ErrorCard
-          icon="check-done"
-          tone="info"
-          title={t("invite.revoked.title")}
-          message={t("invite.revoked.message")}
-        />
-      )
-    }
-
-    const messageKey =
-      error === "missing_token"
-        ? "invite.error.missingToken"
-        : error === "invalid"
-          ? "invite.error.invalid"
-          : error === "too_many_attempts"
-            ? "invite.error.tooManyAttempts"
-            : "invite.error.unknown"
-
-    return <ErrorCard title={t("invite.error.title")} message={t(messageKey)} />
-  }
+  if (!loaderData.valid) return <InviteError error={loaderData.error} token={params.token} />
 
   const { browser } = loaderData
 

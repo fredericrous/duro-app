@@ -206,7 +206,6 @@
     "description": "Chaque appareil que vous utilisez a son propre certificat. Ajoutez un appareil pour en configurer un, ou renouvelez celui qui expire.",
     "renew": "Renouveler",
     "newCert": "Ajouter un appareil",
-    "renewing": "Envoi...",
     "issuing": "Envoi...",
     "devicePlaceholder": "Nom de l'appareil (ex. MacBook Pro)",
     "confirm": "Un certificat pour votre nouvel appareil sera envoyé à {{email}}. Continuer ?",
@@ -262,7 +261,14 @@
       "cooldownTitle": "Vous avez utilisé vos configurations du jour",
       "cooldownBody": "Vous pouvez configurer {{limit}} nouveaux appareils par jour — une place se libère {{time}}. Révoquer un des nouveaux appareils du jour libère sa place immédiatement, et le renouvellement d’un appareil existant n’est jamais bloqué.",
       "errorTitle": "Impossible de créer le lien",
-      "retry": "Réessayer"
+      "retry": "Réessayer",
+      "renewTitle": "Installer le certificat renouvelé",
+      "renewCooldownTitle": "Cet appareil vient d’être renouvelé",
+      "renewCooldownBody": "Un appareil ne peut être renouvelé qu’une fois par jour — réessayez {{time}}.",
+      "renewNameHint": "L’appareil garde son nom.",
+      "browserHint": "Ouvrez le lien dans le bon navigateur : le certificat ne s’installe que depuis celui-ci.",
+      "browserHintIos": "iPhone ou iPad : Safari.",
+      "browserHintAndroid": "Android : Chrome, pas Firefox (il a son propre magasin de certificats)."
     },
     "pending": {
       "checkFailed": "Impossible de vérifier si un lien d'appareil est en attente. Rechargez la page ou réessayez plus tard.",
@@ -1498,7 +1504,104 @@
       "saving": "Enregistrement…",
       "saved": "Appareil nommé « {{label}} »."
     },
-    "revealFailed": "Impossible de révéler le mot de passe — rechargez la page et réessayez."
+    "revealFailed": "Impossible de révéler le mot de passe. Réessayez.",
+    "loading": "Chargement…",
+    "progress": "Étape {{step}} sur {{total}}",
+    "progressLabel": "Progression de l’installation",
+    "steps": {
+      "reveal": "Révéler le mot de passe",
+      "download": "Télécharger le certificat",
+      "install": "L’installer",
+      "test": "Le tester"
+    },
+    "guard": {
+      "ios": {
+        "title": "Passez d’abord sur Safari",
+        "body": "Sur iPhone et iPad, seul Safari peut installer un certificat. Votre mot de passe à usage unique n’a pas encore été affiché : il est intact.",
+        "step1": "Copiez le lien avec le bouton ci-dessus.",
+        "step2": "Ouvrez Safari et collez-le dans la barre d’adresse."
+      },
+      "android": {
+        "title": "Ouvrez cette page dans Chrome",
+        "body": "Firefox a son propre magasin de certificats et ne peut pas installer celui-ci. Votre mot de passe à usage unique n’a pas encore été affiché : il est intact."
+      },
+      "openChrome": "Ouvrir dans Chrome",
+      "copyLink": "Copier le lien",
+      "copied": "Lien copié",
+      "copyFailed": "Copie automatique impossible. Copiez l’adresse depuis la barre d’adresse.",
+      "bypass": "Je suis déjà dans Safari",
+      "confirm": {
+        "title": "Est-ce bien Safari ?",
+        "body": "Le mot de passe ne s’affiche qu’une fois. Si ce n’est pas Safari, le certificat ne s’installera pas et il vous faudra un nouveau lien depuis la page de vos appareils.",
+        "continue": "Continuer dans ce navigateur",
+        "cancel": "Revenir"
+      }
+    },
+    "revealStep": {
+      "title": "Révélez votre mot de passe",
+      "continue": "Continuer",
+      "retry": "Réessayer"
+    },
+    "password": {
+      "label": "Mot de passe du certificat",
+      "keep": "Vous aurez besoin de ce mot de passe dans un instant. Gardez cette page ouverte.",
+      "clear": "Effacer le mot de passe",
+      "clearHint": "Il vous faudra un nouveau lien pour obtenir un autre mot de passe."
+    },
+    "downloadStep": {
+      "title": "Téléchargez votre certificat",
+      "iosOutcomes": "Si Safari demande de télécharger un profil de configuration, touchez Autoriser. S’il enregistre plutôt certificate.p12, ouvrez-le depuis Fichiers → Téléchargements pour installer le profil.",
+      "foundIos": "Téléchargé. Il attend dans Réglages sous forme de profil, ou dans Fichiers → Téléchargements sous le nom certificate.p12.",
+      "foundAndroid": "Téléchargé. certificate.p12 est dans votre dossier Téléchargements.",
+      "foundDesktop": "Téléchargé. certificate.p12 est dans votre dossier Téléchargements.",
+      "again": "Télécharger à nouveau",
+      "continue": "Continuer",
+      "downloadedBefore": "Vous l’avez peut-être déjà téléchargé. Cherchez un profil dans Réglages, ou certificate.p12 dans vos Téléchargements."
+    },
+    "installStep": {
+      "title": "Installez-le dans Réglages",
+      "titleDesktop": "Installez le certificat",
+      "ios1": "Ouvrez Réglages et touchez Profil téléchargé.",
+      "ios2": "Touchez Installer.",
+      "ios3": "Saisissez votre code.",
+      "ios4": "Saisissez le mot de passe du certificat affiché ci-dessus.",
+      "ios5": "Touchez Installer, puis OK.",
+      "iosFallback": "Pas de Profil téléchargé ? Regardez dans Réglages → Général → VPN et gestion de l’appareil.",
+      "android1": "Ouvrez Paramètres → Sécurité (ou Sécurité et confidentialité).",
+      "android2": "Ouvrez Chiffrement et identifiants → Installer un certificat.",
+      "android3": "Choisissez Certificat utilisateur VPN et appli, puis certificate.p12.",
+      "android4": "Saisissez le mot de passe du certificat affiché ci-dessus.",
+      "unknown": "Ouvrez certificate.p12 et saisissez le mot de passe affiché ci-dessus quand il est demandé.",
+      "installed": "Je l’ai installé",
+      "back": "Je suis revenu, tester maintenant"
+    },
+    "testStep": {
+      "title": "Testez votre certificat",
+      "checking": "Vérification de votre certificat…",
+      "readyTitle": "{{device}} est prêt",
+      "thisDevice": "Cet appareil",
+      "readyBody": "Ce navigateur a présenté votre nouveau certificat.",
+      "renewalNote": "Le certificat qu’il remplace est maintenant révoqué.",
+      "openApp": "Ouvrir {{appName}}",
+      "failTitle": "Pas encore détecté",
+      "failIntro": "Ce navigateur n’a pas présenté le nouveau certificat. Le plus souvent :",
+      "otherTitle": "Un autre certificat a répondu",
+      "otherBody": "Ce navigateur a présenté un autre certificat, souvent l’ancien. Quand il demande lequel utiliser, choisissez le plus récent, puis testez à nouveau.",
+      "unverifiedTitle": "Vérification impossible pour l’instant",
+      "unverifiedBody": "La vérification n’a pas abouti. Réessayez dans un instant.",
+      "causes": {
+        "ios1": "Le profil n’est pas encore installé : Réglages → Profil téléchargé.",
+        "ios2": "Cette page n’est pas ouverte dans Safari.",
+        "ios3": "Safari doit repartir de zéro après l’installation : fermez cet onglet et rouvrez le lien.",
+        "android1": "Le certificat n’est pas encore installé : Paramètres → Sécurité → Chiffrement et identifiants.",
+        "android2": "Cette page n’est pas ouverte dans Chrome.",
+        "android3": "Chrome doit être redémarré après l’installation.",
+        "desktop1": "Le certificat n’est pas encore importé.",
+        "desktop2": "Votre navigateur doit être redémarré après l’import."
+      },
+      "downloadAgain": "Télécharger à nouveau",
+      "again": "Tester à nouveau"
+    }
   },
   "authError": {
     "title": "La connexion n'a pas pu être finalisée",

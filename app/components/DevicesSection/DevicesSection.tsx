@@ -17,6 +17,7 @@ import {
   Dialog,
   Badge,
   Button,
+  Callout,
   Inline,
   Input,
   ScrollArea,
@@ -90,20 +91,66 @@ type ClaimState =
  * The token is a bearer secret with a TTL: shown once to the authenticated
  * owner, gone when the dialog closes (it lives only in the action result).
  */
-function ClaimLinkDialog({
-  state,
-  emailOnly,
-  onClose,
-  onRetry,
-}: {
-  state: ClaimState | null
-  /** The link goes to the mailbox only: no QR, no copy, a sending state while it goes. */
-  emailOnly: boolean
-  onClose: () => void
-  onRetry: () => void
-}) {
+/** Where the link goes: on screen as a QR, or to the mailbox only (a revoked device). */
+type ClaimDelivery = "qr" | "email"
+/** What the link is for: a new device, or a renewed one's replacement certificate. */
+type ClaimPurpose = "new" | "renewal"
+
+/** The dialog's title for each state, by what the link is for and where it goes. */
+const COOLDOWN_TITLE_KEYS: Record<ClaimPurpose, string> = {
+  new: "devices.qr.cooldownTitle",
+  renewal: "devices.qr.renewCooldownTitle",
+}
+const ERROR_TITLE_KEYS: Record<ClaimDelivery, string> = {
+  qr: "devices.qr.errorTitle",
+  email: "devices.qr.sendErrorTitle",
+}
+const LINK_TITLE_KEYS: Record<ClaimPurpose, string> = {
+  new: "devices.qr.title",
+  renewal: "devices.qr.renewTitle",
+}
+const PENDING_TITLE_KEYS: Record<ClaimDelivery, (purpose: ClaimPurpose) => string> = {
+  qr: (purpose) => LINK_TITLE_KEYS[purpose],
+  email: () => "devices.qr.sendingTitle",
+}
+
+function claimDialogTitleKey(state: ClaimState | null, delivery: ClaimDelivery, purpose: ClaimPurpose): string {
+  if (state === null) return LINK_TITLE_KEYS[purpose]
+  switch (state.kind) {
+    case "cooldown":
+      return COOLDOWN_TITLE_KEYS[purpose]
+    case "error":
+      return ERROR_TITLE_KEYS[delivery]
+    case "emailed":
+      return "devices.qr.emailedTitle"
+    case "pending":
+      return PENDING_TITLE_KEYS[delivery](purpose)
+    case "ready":
+      return LINK_TITLE_KEYS[purpose]
+    default: {
+      const unhandled: never = state
+      return unhandled
+    }
+  }
+}
+
+type CopyState = "idle" | "copied" | "failed"
+const COPY_LABEL_KEYS: Record<CopyState, string> = {
+  idle: "devices.qr.copyLink",
+  copied: "devices.qr.copied",
+  failed: "devices.qr.copyFailed",
+}
+
+type EmailState = "idle" | "sending" | "sent"
+const EMAIL_LABEL_KEYS: Record<EmailState, string> = {
+  idle: "devices.qr.emailInstead",
+  sending: "devices.qr.emailing",
+  sent: "devices.qr.emailSent",
+}
+
+/** The dialog's two link actions — copy it, or email it — and what each one is doing. */
+function useClaimLinkActions() {
   const { t } = useTranslation()
-  const { formatDateTime } = useDisplayFormat()
   const { copied, copyFailed, copy } = useCopyFeedback()
   // "Email me this link instead" — the SAME token goes out by mail; no second
   // certificate is minted and the per-user budget is untouched.
@@ -111,19 +158,34 @@ function ClaimLinkDialog({
   // The dialog swallows the page behind it, so the send outcome (success or
   // "link not found") has to be announced from here.
   useFetcherToast(emailFetcher, { render: (d) => certToast(d, t) })
-  const emailing = emailFetcher.state !== "idle"
   const emailed = emailFetcher.data != null && "certSent" in emailFetcher.data
+  const emailState: EmailState = emailed ? "sent" : emailFetcher.state !== "idle" ? "sending" : "idle"
+  const copyState: CopyState = copyFailed ? "failed" : copied ? "copied" : "idle"
+  return { copy, copyState, emailFetcher, emailState }
+}
 
-  const title =
-    state?.kind === "cooldown"
-      ? t("devices.qr.cooldownTitle")
-      : state?.kind === "error"
-        ? t(emailOnly ? "devices.qr.sendErrorTitle" : "devices.qr.errorTitle")
-        : state?.kind === "emailed"
-          ? t("devices.qr.emailedTitle")
-          : emailOnly && state?.kind === "pending"
-            ? t("devices.qr.sendingTitle")
-            : t("devices.qr.title")
+function ClaimLinkDialog({
+  state,
+  delivery,
+  purpose,
+  onClose,
+  onRetry,
+}: {
+  state: ClaimState | null
+  /** A renewal's link replaces an existing device's certificate: titles and cooldown say so. */
+  purpose: ClaimPurpose
+  /** "email": the link goes to the mailbox only — no QR, no copy, a sending state while it goes. */
+  delivery: ClaimDelivery
+  onClose: () => void
+  onRetry: () => void
+}) {
+  const { t } = useTranslation()
+  const { formatDateTime } = useDisplayFormat()
+  const { copy, copyState, emailFetcher, emailState } = useClaimLinkActions()
+  const renewal = purpose === "renewal"
+
+  const emailOnly = delivery === "email"
+  const title = t(claimDialogTitleKey(state, delivery, purpose))
 
   return (
     <Dialog.Root
@@ -140,7 +202,7 @@ function ClaimLinkDialog({
           {state?.kind === "cooldown" && (
             <Stack gap="md">
               <Text as="p">
-                {t("devices.qr.cooldownBody", {
+                {t(renewal ? "devices.qr.renewCooldownBody" : "devices.qr.cooldownBody", {
                   time: formatDateTime(state.nextAvailable),
                   limit: NEW_DEVICE_LIMIT,
                 })}
@@ -189,6 +251,21 @@ function ClaimLinkDialog({
                   <Spinner size="lg" />
                 )}
               </html.div>
+              {/* The certificate only installs from the right browser; the
+                  camera app opens the user's default one, which may not be it.
+                  Opening it elsewhere burns the one-time password, so this
+                  sits above the actions, not in the fine print. */}
+              <Callout variant="warning" align="start">
+                <Stack gap="xs">
+                  <Text as="p">{t("devices.qr.browserHint")}</Text>
+                  <Text as="p" variant="bodySm">
+                    {t("devices.qr.browserHintIos")}
+                  </Text>
+                  <Text as="p" variant="bodySm">
+                    {t("devices.qr.browserHintAndroid")}
+                  </Text>
+                </Stack>
+              </Callout>
               <Inline gap="sm" align="center">
                 <Button
                   variant="secondary"
@@ -196,12 +273,12 @@ function ClaimLinkDialog({
                   disabled={state.kind !== "ready"}
                   onClick={() => state.kind === "ready" && copy(state.claimUrl)}
                 >
-                  {copyFailed ? t("devices.qr.copyFailed") : copied ? t("devices.qr.copied") : t("devices.qr.copyLink")}
+                  {t(COPY_LABEL_KEYS[copyState])}
                 </Button>
                 <Button
                   variant="secondary"
                   size="small"
-                  disabled={state.kind !== "ready" || emailing || emailed}
+                  disabled={state.kind !== "ready" || emailState !== "idle"}
                   onClick={() => {
                     if (state.kind === "ready")
                       emailFetcher.submit(
@@ -210,18 +287,14 @@ function ClaimLinkDialog({
                       )
                   }}
                 >
-                  {emailed
-                    ? t("devices.qr.emailSent")
-                    : emailing
-                      ? t("devices.qr.emailing")
-                      : t("devices.qr.emailInstead")}
+                  {t(EMAIL_LABEL_KEYS[emailState])}
                 </Button>
               </Inline>
               <Text as="p" variant="bodySm" color="muted">
                 {state.kind === "ready" ? t("devices.qr.expiry", { time: formatDateTime(state.expiresAt) }) : null}
               </Text>
               <Text as="p" variant="bodySm" color="muted">
-                {t("devices.qr.nameHint")}
+                {t(renewal ? "devices.qr.renewNameHint" : "devices.qr.nameHint")}
               </Text>
             </Stack>
           )}
@@ -359,7 +432,18 @@ function SupersededRow({ cert }: { cert: UserCertificate }) {
   )
 }
 
-function DeviceRow({ cert, certificates }: { cert: UserCertificate; certificates: UserCertificate[] }) {
+function DeviceRow({
+  cert,
+  certificates,
+  onRenew,
+  renewDisabled,
+}: {
+  cert: UserCertificate
+  certificates: UserCertificate[]
+  /** Opens the QR dialog for this device's replacement certificate. */
+  onRenew: (serialNumber: string) => void
+  renewDisabled: boolean
+}) {
   const { t } = useTranslation()
   const { formatDate, formatDateTime } = useDisplayFormat()
   const [renaming, setRenaming] = useState(false)
@@ -453,21 +537,20 @@ function DeviceRow({ cert, certificates }: { cert: UserCertificate; certificates
       <Table.Cell>
         <Stack gap="sm">
           <Inline gap="sm">
-            <fetcher.Form method="post" action={API_URL}>
-              <html.input type="hidden" name="intent" value="renewCert" />
-              <html.input type="hidden" name="serialNumber" value={cert.serialNumber} />
-              {/* Promoted only when the certificate is actually at risk — a
-                  renew button competing with revoke on every healthy row is
-                  noise, but on an expiring one it IS the next step. */}
-              <Button
-                type="submit"
-                size="small"
-                variant={atRisk ? "primary" : "secondary"}
-                disabled={isSubmitting || cooldownUntil !== null}
-              >
-                {isSubmitting ? t("devices.renewing") : t("devices.renew")}
-              </Button>
-            </fetcher.Form>
+            {/* Promoted only when the certificate is actually at risk — a
+                renew button competing with revoke on every healthy row is
+                noise, but on an expiring one it IS the next step. The click
+                opens the same QR dialog a new device gets: the replacement
+                is claimed from the device itself or by scanning. */}
+            <Button
+              type="button"
+              size="small"
+              variant={atRisk ? "primary" : "secondary"}
+              disabled={isSubmitting || renewDisabled || cooldownUntil !== null}
+              onClick={() => onRenew(cert.serialNumber)}
+            >
+              {t("devices.renew")}
+            </Button>
             <RevokeCell cert={cert} onRevoked={() => setRevoked(true)} />
           </Inline>
           {cooldownUntil !== null && (
@@ -479,6 +562,33 @@ function DeviceRow({ cert, certificates }: { cert: UserCertificate; certificates
       </Table.Cell>
     </Table.Row>
   )
+}
+
+function claimStateFrom(
+  session: { blockedUntil: string | null } | null,
+  answer: SettingsResult | undefined,
+): ClaimState | null {
+  if (session === null) return null
+  if (session.blockedUntil !== null) return { kind: "cooldown", nextAvailable: session.blockedUntil }
+  if (answer === undefined) return { kind: "pending" }
+  if ("certLinkReady" in answer) {
+    return { kind: "ready", revealToken: answer.revealToken, expiresAt: answer.expiresAt, claimUrl: answer.claimUrl }
+  }
+  if ("rateLimited" in answer) return { kind: "cooldown", nextAvailable: answer.nextAvailable }
+  if ("certSent" in answer) return { kind: "emailed" }
+  if ("certError" in answer) return { kind: "error", message: answer.certError }
+  if ("error" in answer) return { kind: "error", message: answer.error }
+  return { kind: "pending" }
+}
+
+function revokedMessageKey(
+  revoked: { label: string | null },
+  pendingClaim: { expiresAt: string } | null,
+  date: string,
+): [string, Record<string, string>] {
+  if (pendingClaim !== null) return ["devices.presentedRevoked.bodyPending", { date }]
+  if (revoked.label) return ["devices.presentedRevoked.bodyLabelled", { date, label: revoked.label }]
+  return ["devices.presentedRevoked.body", { date }]
 }
 
 export function DevicesSection({
@@ -523,15 +633,21 @@ export function DevicesSection({
     blockedUntil: string | null
     /** What opened the dialog: "Try again" repeats THIS, never another action
      *  (re-sending a waiting link must not issue a new certificate). */
-    intent: "issueCert" | "showClaimLink"
+    intent: "issueCert" | "showClaimLink" | "renewCert"
+    /** The certificate being replaced, for a renewal. */
+    serialNumber?: string
   } | null>(null)
 
   // A device presenting its revoked certificate gets the link by email only;
   // the server enforces it, the page just asks for what it will get.
-  const delivery = presentedRevoked !== null ? "email" : "link"
+  const requestDelivery = presentedRevoked !== null ? "email" : "link"
 
-  const submitIntent = (intent: "issueCert" | "showClaimLink") => {
-    fetcher.submit({ intent, delivery }, { method: "post", action: API_URL })
+  const submitIntent = (intent: "issueCert" | "showClaimLink" | "renewCert", serialNumber?: string) => {
+    const fields = { intent, delivery: requestDelivery }
+    fetcher.submit(serialNumber === undefined ? fields : { ...fields, serialNumber }, {
+      method: "post",
+      action: API_URL,
+    })
   }
 
   // The button never swallows a click: the dialog opens first, and whatever
@@ -544,10 +660,17 @@ export function DevicesSection({
     if (!full) submitIntent("issueCert")
   }
 
+  // A renewal spends no new-device slot, so the budget gate does not apply;
+  // the server's per-device cooldown answers inside the dialog.
+  const openRenewDialog = (serialNumber: string) => {
+    setSession({ staleData: fetcher.data, blockedUntil: null, intent: "renewCert", serialNumber })
+    submitIntent("renewCert", serialNumber)
+  }
+
   const retry = () => {
     const intent = session?.intent ?? "issueCert"
-    setSession({ staleData: fetcher.data, blockedUntil: null, intent })
-    submitIntent(intent)
+    setSession({ staleData: fetcher.data, blockedUntil: null, intent, serialNumber: session?.serialNumber })
+    submitIntent(intent, session?.serialNumber)
   }
 
   // Resume an interrupted setup: same certificate, fresh link, no budget
@@ -559,29 +682,7 @@ export function DevicesSection({
 
   // Only THIS session's answer counts — `fetcher.data` outlives the dialog.
   const sessionResult = session !== null && fetcher.data !== session.staleData ? fetcher.data : undefined
-  const claimState: ClaimState | null =
-    session === null
-      ? null
-      : session.blockedUntil !== null
-        ? { kind: "cooldown", nextAvailable: session.blockedUntil }
-        : sessionResult === undefined
-          ? { kind: "pending" }
-          : "certLinkReady" in sessionResult
-            ? {
-                kind: "ready",
-                revealToken: sessionResult.revealToken,
-                expiresAt: sessionResult.expiresAt,
-                claimUrl: sessionResult.claimUrl,
-              }
-            : "rateLimited" in sessionResult
-              ? { kind: "cooldown", nextAvailable: sessionResult.nextAvailable }
-              : "certSent" in sessionResult
-                ? { kind: "emailed" }
-                : "certError" in sessionResult
-                  ? { kind: "error", message: sessionResult.certError }
-                  : "error" in sessionResult
-                    ? { kind: "error", message: sessionResult.error }
-                    : { kind: "pending" }
+  const claimState = claimStateFrom(session, sessionResult)
 
   // Ambient hint so the limit is visible BEFORE the click too; the dialog is
   // what explains it after one.
@@ -590,14 +691,7 @@ export function DevicesSection({
   // The warning for a revoked certificate this device presented: with a setup
   // already waiting, resuming it is the one remedy (no second claim).
   const revokedDate = presentedRevoked ? formatDateTime(presentedRevoked.revokedAt) : ""
-  const revokedMessage =
-    presentedRevoked === null
-      ? ""
-      : pendingClaim !== null
-        ? t("devices.presentedRevoked.bodyPending", { date: revokedDate })
-        : presentedRevoked.label
-          ? t("devices.presentedRevoked.bodyLabelled", { date: revokedDate, label: presentedRevoked.label })
-          : t("devices.presentedRevoked.body", { date: revokedDate })
+  const revokedMessage = presentedRevoked ? t(...revokedMessageKey(presentedRevoked, pendingClaim, revokedDate)) : ""
 
   return (
     <CardSection
@@ -672,7 +766,8 @@ export function DevicesSection({
 
         <ClaimLinkDialog
           state={claimState}
-          emailOnly={presentedRevoked !== null}
+          delivery={presentedRevoked !== null ? "email" : "qr"}
+          purpose={session?.intent === "renewCert" ? "renewal" : "new"}
           onClose={() => setSession(null)}
           onRetry={retry}
         />
@@ -704,7 +799,12 @@ export function DevicesSection({
                     <Table.Body>
                       {rows.map((row) => (
                         <Fragment key={row.current.id}>
-                          <DeviceRow cert={row.current} certificates={certificates} />
+                          <DeviceRow
+                            cert={row.current}
+                            certificates={certificates}
+                            onRenew={openRenewDialog}
+                            renewDisabled={pendingClaimFailed}
+                          />
                           {row.superseded.map((old) => (
                             <SupersededRow key={old.id} cert={old} />
                           ))}

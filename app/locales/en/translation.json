@@ -206,7 +206,6 @@
     "description": "Each device you use gets its own certificate. Add a device to set one up, or renew one that is expiring.",
     "renew": "Renew",
     "newCert": "Add a device",
-    "renewing": "Sending...",
     "issuing": "Sending...",
     "devicePlaceholder": "Device name (e.g. MacBook Pro)",
     "confirm": "A certificate for your new device will be sent to {{email}}. Continue?",
@@ -262,7 +261,14 @@
       "cooldownTitle": "You've used today's device setups",
       "cooldownBody": "You can set up {{limit}} new devices a day — a slot frees up {{time}}. Revoking one of today's new devices frees its slot right away, and renewing an existing device is never blocked.",
       "errorTitle": "Couldn’t create the link",
-      "retry": "Try again"
+      "retry": "Try again",
+      "renewTitle": "Install the renewed certificate",
+      "renewCooldownTitle": "This device was renewed recently",
+      "renewCooldownBody": "A device can be renewed once a day — try again {{time}}.",
+      "renewNameHint": "The device keeps its name.",
+      "browserHint": "Open the link in the right browser — the certificate installs from nowhere else.",
+      "browserHintIos": "iPhone or iPad: Safari.",
+      "browserHintAndroid": "Android: Chrome, not Firefox (it keeps its own certificate store)."
     },
     "pending": {
       "checkFailed": "Whether a device link is pending could not be checked. Reload the page or try again later.",
@@ -1498,7 +1504,104 @@
       "saving": "Saving…",
       "saved": "Device named “{{label}}”."
     },
-    "revealFailed": "Couldn’t reveal the password — reload the page and try again."
+    "revealFailed": "Couldn’t reveal the password. Try again.",
+    "loading": "Loading…",
+    "progress": "Step {{step}} of {{total}}",
+    "progressLabel": "Setup progress",
+    "steps": {
+      "reveal": "Reveal the password",
+      "download": "Download the certificate",
+      "install": "Install it",
+      "test": "Test it"
+    },
+    "guard": {
+      "ios": {
+        "title": "Switch to Safari first",
+        "body": "On iPhone and iPad, only Safari can install a certificate. Your one-time password is still safe: it hasn’t been shown.",
+        "step1": "Copy the link with the button above.",
+        "step2": "Open Safari and paste it in the address bar."
+      },
+      "android": {
+        "title": "Open this page in Chrome",
+        "body": "Firefox keeps its own certificate store and can’t install this certificate. Your one-time password is still safe: it hasn’t been shown."
+      },
+      "openChrome": "Open in Chrome",
+      "copyLink": "Copy link",
+      "copied": "Link copied",
+      "copyFailed": "Couldn’t copy automatically. Copy the address from the address bar instead.",
+      "bypass": "I’m already in Safari",
+      "confirm": {
+        "title": "Is this Safari?",
+        "body": "The password is shown only once. If this isn’t Safari, the certificate won’t install and you’ll need a new link from your devices page.",
+        "continue": "Continue in this browser",
+        "cancel": "Go back"
+      }
+    },
+    "revealStep": {
+      "title": "Reveal your password",
+      "continue": "Continue",
+      "retry": "Try again"
+    },
+    "password": {
+      "label": "Certificate password",
+      "keep": "You’ll need this password in a moment. Keep this page open.",
+      "clear": "Clear password",
+      "clearHint": "You’ll need a new link to get another password."
+    },
+    "downloadStep": {
+      "title": "Download your certificate",
+      "iosOutcomes": "If Safari asks to download a configuration profile, tap Allow. If it saves certificate.p12 instead, open it from Files → Downloads to start installing the profile.",
+      "foundIos": "Downloaded. It’s waiting in Settings as a profile, or in Files → Downloads as certificate.p12.",
+      "foundAndroid": "Downloaded. certificate.p12 is in your Downloads folder.",
+      "foundDesktop": "Downloaded. certificate.p12 is in your Downloads folder.",
+      "again": "Download again",
+      "continue": "Continue",
+      "downloadedBefore": "You may have downloaded it already. Look in Settings for a profile, or in your Downloads for certificate.p12."
+    },
+    "installStep": {
+      "title": "Install it in Settings",
+      "titleDesktop": "Install the certificate",
+      "ios1": "Open Settings and tap Profile Downloaded.",
+      "ios2": "Tap Install.",
+      "ios3": "Enter your passcode.",
+      "ios4": "Enter the certificate password shown above.",
+      "ios5": "Tap Install, then Done.",
+      "iosFallback": "No Profile Downloaded? Look under Settings → General → VPN & Device Management.",
+      "android1": "Open Settings → Security (or Security & privacy).",
+      "android2": "Open Encryption & credentials → Install a certificate.",
+      "android3": "Choose VPN & app user certificate and pick certificate.p12.",
+      "android4": "Enter the certificate password shown above.",
+      "unknown": "Open certificate.p12 and enter the password shown above when asked.",
+      "installed": "I installed it",
+      "back": "I’m back, test now"
+    },
+    "testStep": {
+      "title": "Test your certificate",
+      "checking": "Checking your certificate…",
+      "readyTitle": "{{device}} is ready",
+      "thisDevice": "This device",
+      "readyBody": "This browser presented your new certificate.",
+      "renewalNote": "The certificate it replaces is now revoked.",
+      "openApp": "Open {{appName}}",
+      "failTitle": "Not detected yet",
+      "failIntro": "This browser didn’t present the new certificate. Most often:",
+      "otherTitle": "Another certificate answered",
+      "otherBody": "This browser presented a different certificate, often the old one. When it asks which certificate to use, pick the newest one, then test again.",
+      "unverifiedTitle": "Couldn’t check right now",
+      "unverifiedBody": "The check didn’t finish. Try again in a moment.",
+      "causes": {
+        "ios1": "The profile isn’t installed yet: Settings → Profile Downloaded.",
+        "ios2": "This page isn’t open in Safari.",
+        "ios3": "Safari needs a fresh start after installing: close this tab and open the link again.",
+        "android1": "The certificate isn’t installed yet: Settings → Security → Encryption & credentials.",
+        "android2": "This page isn’t open in Chrome.",
+        "android3": "Chrome needs a restart after installing.",
+        "desktop1": "The certificate isn’t imported yet.",
+        "desktop2": "Your browser needs a restart after importing."
+      },
+      "downloadAgain": "Download again",
+      "again": "Test again"
+    }
   },
   "authError": {
     "title": "Sign-in couldn't be completed",

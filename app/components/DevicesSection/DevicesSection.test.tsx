@@ -191,20 +191,27 @@ describe("DevicesSection", () => {
   })
 
   describe("renewing a device", () => {
-    it("submits and points the user at their email", async () => {
-      // Renewals still deliver by email — only the header's new-device flow
-      // switched to the QR link.
-      renderSection({ certificates: [certExpiringIn(5, "RENEWME1")] }, { certSent: true })
+    it("opens the QR dialog for the replacement certificate", async () => {
+      renderSection(
+        { certificates: [certExpiringIn(5, "RENEWME1")] },
+        {
+          certLinkReady: true,
+          revealToken: "tok",
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          claimUrl: "https://join.example/cert/tok",
+        },
+      )
       fireEvent.click(await screen.findByRole("button", { name: t("devices.renew") }))
-      const toast = await waitFor(() => screen.getByRole("status"))
-      expect(toast).toHaveTextContent(t("devices.success"))
+      expect(await screen.findByText(t("devices.qr.renewTitle"))).toBeInTheDocument()
+      expect(await screen.findByRole("img", { name: t("devices.qr.alt") })).toBeInTheDocument()
+      // the browser caveat is part of the handoff
+      expect(screen.getByText(t("devices.qr.browserHint"))).toBeInTheDocument()
     })
 
-    it("announces the server's per-cert rate limit", async () => {
+    it("explains the per-cert rate limit inside the dialog", async () => {
       renderSection({ certificates: [certExpiringIn(5, "TOOSOON1")] }, { rateLimited: true, nextAvailable: "later" })
       fireEvent.click(await screen.findByRole("button", { name: t("devices.renew") }))
-      const toast = await waitFor(() => screen.getByRole("alert"))
-      expect(toast).toHaveTextContent(t("devices.renewTooSoon"))
+      expect(await screen.findByText(t("devices.qr.renewCooldownTitle"))).toBeInTheDocument()
     })
 
     it("disables renew on a device renewed within the last 24h", async () => {
