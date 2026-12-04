@@ -49,6 +49,23 @@ const revokeUserAs = (mutation: RevokeUserMutation, principalId: string, actorSu
   )
 
 /**
+ * One admin revoke of one serial: mark it pending, audit a re-arm when the
+ * row was `failed`, then revoke it in the CA. The pending mark gates the
+ * revoke: a serial it does not claim (unknown, already revoked) is
+ * `"skipped"`, never revoked or counted.
+ */
+const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
+  Effect.gen(function* () {
+    const certRepo = yield* CertificateRepo
+    // Read before the mark: a row that was `failed` is a re-arm.
+    const existing = yield* certRepo.findBySerial(serial)
+    const affected = yield* certRepo.markRevokePending(serial)
+    if (affected === 0) return "skipped" as const
+    yield* auditRevocationRearm(existing, { actorId, path: "admin" })
+    return yield* revokeAdminSerial(serial, existing?.username, actorId)
+  })
+
+/**
  * `actorSub` is the admin's OIDC subject. Audit events record the principal
  * id (audit_events.actor_id references principals.id), so the revoking intents
  * resolve it before changing anything and answer 403 when there is none.
@@ -77,14 +94,10 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
       case "revokeCert": {
         const actorId = yield* resolveActorId()
         if (actorId === null) return forbidden()
-        const certRepo = yield* CertificateRepo
-        const existing = yield* certRepo.findBySerial(mutation.serialNumber)
-        const affected = yield* certRepo.markRevokePending(mutation.serialNumber)
-        if (affected === 0) {
+        const outcome = yield* markAndRevokeAdminSerial(mutation.serialNumber, actorId)
+        if (outcome === "skipped") {
           return { error: "Certificate not found or already revoked" }
         }
-        yield* auditRevocationRearm(existing, { actorId, path: "admin" })
-        const outcome = yield* revokeAdminSerial(mutation.serialNumber, existing?.username, actorId)
         if (outcome._tag === "RevokeFailed") {
           return { error: `Revocation failed (${outcome.error}); it will be retried` }
         }
@@ -120,23 +133,13 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
       case "revokeCertsBatch": {
         const actorId = yield* resolveActorId()
         if (actorId === null) return forbidden()
-        const certRepo = yield* CertificateRepo
+        // A failed serial does not abort the batch: each yields its own outcome.
         const attempted = yield* Effect.forEach(
           mutation.serialNumbers,
           (serial) =>
-            // The markRevokePending gate stays paired with its revoke: a serial
-            // is only revoked (and counted) if the pending mark claimed it.
-            Effect.gen(function* () {
-              // Read before the mark: a row that was `failed` is a re-arm.
-              const existing = yield* certRepo.findBySerial(serial)
-              const affected = yield* certRepo.markRevokePending(serial)
-              if (affected === 0) return "skipped" as const
-              yield* auditRevocationRearm(existing, { actorId, path: "admin" })
-              // Continue on failure (was Effect.tapError, which aborted the whole
-              // batch on the first bad serial and reported total failure).
-              const outcome = yield* revokeAdminSerial(serial, existing?.username, actorId)
-              return outcome._tag
-            }),
+            markAndRevokeAdminSerial(serial, actorId).pipe(
+              Effect.map((outcome) => (outcome === "skipped" ? outcome : outcome._tag)),
+            ),
           { concurrency: 4 },
         )
         const count = attempted.filter((tag) => tag === "Revoked").length
