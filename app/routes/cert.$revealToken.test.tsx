@@ -548,10 +548,20 @@ describe("CertRevealPage guided steps", () => {
     await waitFor(() => expect(readyHeading.parentElement).toHaveFocus())
   })
 
+  it("returns focus to the step heading while a retest is still running", async () => {
+    mockCheckCertMatch.mockResolvedValueOnce("unreachable").mockReturnValueOnce(new Promise<never>(() => {}))
+    keepSession(4)
+    renderReveal(page({ revealed: true }))
+    await screen.findByRole("heading", { name: t("certReveal.testStep.failTitle") })
+    fireEvent.click(screen.getByRole("button", { name: t("certReveal.testStep.again") }))
+    const stepHeading = await screen.findByRole("heading", { name: t("certReveal.testStep.title") })
+    await waitFor(() => expect(stepHeading.parentElement).toHaveFocus())
+  })
+
   it("never posts a blank device name, not even by pressing Enter in the field", async () => {
     const action = vi.fn(() => ({ named: true, label: "Pixel" }))
     renderReveal(page({ revealed: true, canName: true }), action)
-    const field = await screen.findByRole("textbox")
+    const field = await screen.findByRole("textbox", { name: t("certReveal.name.placeholder") })
     fireEvent.change(field, { target: { value: "   " } })
     fireEvent.submit(field.closest("form") as HTMLFormElement)
     expect(action).not.toHaveBeenCalled()
