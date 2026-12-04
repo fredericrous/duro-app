@@ -129,9 +129,14 @@ the same serial.
 - Listener `duro-renew-https` in `security/gateways/envoy-gateway/homelab-gateway.yaml`,
   hostname `renew.daddyshome.fr`. Add the name to the `daddyshome-fr-san-tls`
   SANs and external-dns.
-- A hand-written ClientTrafficPolicy `duro-renew-expired` (no `mtls-`
+- Under option 1, a second listener `authelia-renew-https`, hostname
+  `auth-renew.daddyshome.fr`, routed to Authelia, with the same SAN and DNS
+  additions.
+- One hand-written ClientTrafficPolicy `duro-renew-expired` (no `mtls-`
   prefix, so it never collides with a generator's `mtls-<section>` name) in
-  `security/gateways/envoy-gateway/`, outside both Kyverno generators:
+  `security/gateways/envoy-gateway/`, outside both Kyverno generators. Its
+  `targetRefs` list exactly `duro-renew-https` and, under option 1,
+  `authelia-renew-https`. It sets:
   `tls.clientValidation` with `mode: RequireAndVerify`,
   `allowExpiredCertificate: true`, `caCertificateRefs: [daddyshome-ca-cert]`
   (pki-client only, never the break-glass bundle),
@@ -141,12 +146,16 @@ the same serial.
   only, so neither generator writes this CTP and
   `validate-listener-mtls-consistency` sees one mode per listener. It routes
   only `/renew` (and `/renew.data`), plus `/auth/*` under option 1.
-- The HTTPRoute sets a request header (`x-duro-listener: renew`, via a
+- The renew HTTPRoute sets a request header (`x-duro-listener: renew`, via a
   `RequestHeaderModifier` filter that overwrites any client value), and duro
-  serves `/renew` only when it is present. `Host` alone is client-controlled.
+  serves `/renew` only when it is present. Every other duro HTTPRoute
+  (`duro-home`, `duro-health`, the admin-API and public routes) removes that
+  header with its own `RequestHeaderModifier`, so a client on
+  `home.daddyshome.fr` cannot forge it. `Host` alone is client-controlled.
 - A Kyverno validate policy refuses `allowExpiredCertificate: true` on any
-  ClientTrafficPolicy other than `duro-renew-expired`, so every other
-  listener keeps its date check by rule, not by convention.
+  ClientTrafficPolicy unless its name is `duro-renew-expired` **and** every
+  `targetRefs` entry names `duro-renew-https` or `authelia-renew-https`. So
+  every other listener keeps its date check by rule, not by convention.
 
 **Sketch (duro): route `/renew`.** It reads the presented serial with
 `parseXfccCert` + `canonicalSerial` (`app/lib/client-cert.server.ts`), as
@@ -165,15 +174,20 @@ and under option 1 only after **check 2**:
   (`CertificateRepo.server.ts:346-348`) and `listDueRevocations` (`:334`) skip
   rows with `expires_at <= NOW()`, so an admin revoke-all, or a recovery
   approved with `revokeOthers`, leaves an already-expired cert with both
-  columns NULL and off the CRL. Check 1 therefore also refuses a cert issued
-  before the user's latest revoke-all or recovery (or those paths start
-  marking expired rows still inside the cap as revoked in the DB). The cert
+  columns NULL and off the CRL. So the build changes those two paths too: an
+  expired row still inside the 30-day cap gets `revoked_at = NOW()` and
+  `revoke_state = 'completed'` in the DB, with no Vault call. The DB is what
+  check 1 reads, and an expired cert is refused at every other listener's
+  handshake anyway. The cert
   must have expired at most 30 days ago (the cap: the CRL keeps revoked serials
   because no tidy is configured, but duro keeps its own bound anyway). It
   follows `handleRenewCert`'s cooldown (`app/lib/mutations/settings.ts`): no
   renewal while the cert or its latest successor (`findLatestRenewalOf`) is
   younger than 24 h, so an unclaimed successor delays the user, never locks
-  them out. An unexpired cert is
+  them out. An expired serial renews at most twice: on the second request,
+  the first one's unclaimed reveal link is invalidated, and a third is
+  refused and sent to an admin. That bounds the claim links a leaked key can
+  produce before the cap. An unexpired cert is
   sent to /devices instead. Delivery, under the person's rule: expired under
   14 days, the full flow (option 1) or email (option 2); 14 to 30 days, email
   only; past 30 days, refused and sent to an admin.
@@ -190,17 +204,22 @@ and under option 1 only after **check 2**:
   (new), one case each, each refused: revoked; `revoke_state` pending;
   `revoke_state` failed; unknown serial; another user's serial; expired past
   30 days; signed by the break-glass CA (`not-issued`); CA check `unknown`;
-  issued before the user's latest revoke-all; issued before an approved
-  recovery with `revokeOthers`; successor younger than 24 h. Allowed:
+  expired row after an admin revoke-all (now marked revoked); expired row
+  after a recovery approved with `revokeOthers` (same); successor younger
+  than 24 h; a third renewal of one serial. Allowed:
   expired 3 days (full flow), 20 days (email only), and an unclaimed
-  successor older than 24 h. Sent to /devices: not expired. Refused: no
-  `x-duro-listener` header.
+  successor older than 24 h (its reveal link is then invalidated). Sent to
+  /devices: not expired. Refused: no `x-duro-listener` header. Repo tests:
+  `revokeAllForUser` marks an expired-in-cap row revoked and leaves one past
+  the cap alone.
 - vitest, check 2 (option 1): a stale `auth_time` is refused; an OIDC user
   different from the cert's username is refused; a callback whose XFCC
   serial differs from the state cookie's is refused.
-- homelab: a kyverno test of the validate policy, which refuses
-  `allowExpiredCertificate` on a CTP of any other name and admits it on
-  `duro-renew-expired`. The Phase 4 `s_client` scratch loop is rerun
+- homelab: a kyverno test of the validate policy. It refuses
+  `allowExpiredCertificate` on a CTP of any other name, refuses
+  `duro-renew-expired` targeting `duro-https`, and admits it targeting the
+  renew listeners. The same loop sends `x-duro-listener: renew` to
+  `home.daddyshome.fr/renew` and expects it refused. The Phase 4 `s_client` scratch loop is rerun
   with a short-TTL cert left to expire. On `renew.daddyshome.fr`, expired and
   unrevoked gets 200, expired and revoked gets `alert certificate revoked`.
   The same expired cert on `home.daddyshome.fr` is refused at the handshake.
