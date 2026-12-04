@@ -22,6 +22,8 @@ export type AdminUsersMutation =
 export type AdminUsersResult =
   | { success: true; message: string; reinviteEmail?: string }
   | { error: string }
+  /** The CA refused this time; the row is marked for the sweeper, which retries it. */
+  | { error: string; retrying: true }
   | { certRevoked: true; serialNumber: string }
   | { certsRevoked: true; count: number; failed: number }
   | Response
@@ -99,7 +101,7 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
           return { error: "Certificate not found or already revoked" }
         }
         if (outcome._tag === "RevokeFailed") {
-          return { error: `Revocation failed (${outcome.error}); it will be retried` }
+          return { error: `Revocation failed (${outcome.error}); it will be retried`, retrying: true as const }
         }
         return { certRevoked: true as const, serialNumber: mutation.serialNumber }
       }

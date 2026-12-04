@@ -100,11 +100,24 @@ describe("CertPanelContent — retrying a failed revocation", () => {
   })
 
   it("a Retry the CA refuses again says it will be retried", async () => {
-    identitiesAction.mockResolvedValueOnce({ error: "Revocation failed (vault 503); it will be retried" } as never)
+    identitiesAction.mockResolvedValueOnce({
+      error: "Revocation failed (vault 503); it will be retried",
+      retrying: true,
+    } as never)
     renderPanel([cert(STUCK, "failed")])
 
     await userEvent.click(screen.getByRole("button", { name: retryName(STUCK) }))
 
     expect(await screen.findByText(t("admin.users.certs.revokeFailedRetrying"))).toBeTruthy()
+  })
+
+  it("any other error is shown as the action words it, with no promise of a retry", async () => {
+    identitiesAction.mockResolvedValueOnce({ error: "Certificate not found or already revoked" } as never)
+    renderPanel([cert(STUCK, "failed")])
+
+    await userEvent.click(screen.getByRole("button", { name: retryName(STUCK) }))
+
+    expect(await screen.findByText("Certificate not found or already revoked")).toBeTruthy()
+    expect(screen.queryByText(t("admin.users.certs.revokeFailedRetrying"))).toBeNull()
   })
 })
