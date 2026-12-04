@@ -726,8 +726,8 @@ export function DevicesSection({
               <Text as="p">{revokedMessage}</Text>
               {pendingClaim === null && (
                 <Inline gap="sm">
-                  {/* Default size, not small: this is the phone path, and a small
-                      button is under the 24 px target (WCAG 2.5.8). */}
+                  {/* Default size, not small: this is the phone path, and the
+                      larger target is easier to hit there. */}
                   <Button variant="secondary" disabled={isSubmitting || pendingClaimFailed} onClick={openClaimDialog}>
                     {t("devices.presentedRevoked.action")}
                   </Button>
@@ -751,12 +751,9 @@ export function DevicesSection({
             <Stack gap="sm">
               <Text as="p">{t("devices.pending.body", { time: formatDateTime(pendingClaim.expiresAt) })}</Text>
               <Inline gap="sm">
-                <Button
-                  variant="secondary"
-                  size={presentedRevoked !== null ? undefined : "small"}
-                  disabled={isSubmitting}
-                  onClick={resumeClaim}
-                >
+                {/* Default size on both paths, like the revoked-cert action
+                    above: the page's calls to action share one size. */}
+                <Button variant="secondary" disabled={isSubmitting} onClick={resumeClaim}>
                   {presentedRevoked !== null ? t("devices.pending.emailAction") : t("devices.pending.action")}
                 </Button>
               </Inline>
