@@ -448,7 +448,9 @@ export function TestStep({
   return (
     <Stack gap="lg">
       <WizardHeader step={4} />
-      <StepHeading key="test" focus={focus}>
+      {/* A re-test disables the button that has focus; remounting the heading
+          per attempt puts focus back on a live element. */}
+      <StepHeading key={`test-${nonce}`} focus={focus || nonce > 0}>
         {t("certReveal.testStep.title")}
       </StepHeading>
       <LiveRegion visuallyHidden>{announcement}</LiveRegion>

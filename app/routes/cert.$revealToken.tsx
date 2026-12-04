@@ -197,6 +197,7 @@ function DeviceNameCard() {
           <Input
             name="label"
             required
+            aria-label={t("certReveal.name.placeholder")}
             value={value}
             placeholder={t("certReveal.name.placeholder")}
             onChange={(e) => setValue(e.target.value)}
