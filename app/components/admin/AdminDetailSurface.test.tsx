@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { useState } from "react"
 import { createRoutesStub } from "react-router"
+import { ToastProvider } from "@greenharness/greenrack-ui"
 import { AdminDetailSurface } from "./AdminDetailSurface"
 import { CertPanelContent } from "./CertPanelContent"
 import { t as tt } from "~/test/test-utils"
@@ -65,7 +66,11 @@ const renderSurface = (initialWide: boolean) => {
       children: [{ path: "identities", action: identitiesAction }],
     },
   ])
-  return render(<Stub initialEntries={["/admin"]} />)
+  return render(
+    <ToastProvider>
+      <Stub initialEntries={["/admin"]} />
+    </ToastProvider>,
+  )
 }
 
 describe("AdminDetailSurface", () => {
