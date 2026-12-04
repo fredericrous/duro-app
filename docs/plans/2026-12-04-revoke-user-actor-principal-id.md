@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t23-revoke-user-actor-principal-id
 repos: [duro-app]
 adrs: []
@@ -81,5 +81,12 @@ Shipped: the `revokeUser` intent resolves the principal before any delete, and `
 - Phase 1: the same test after the change → `actor_id` of each `user.revoked` and `cert.revoked` row equals the seeded principal's id → passed: 2 `cert.revoked` and 1 `user.revoked`, all `actor_id` = the principal UUID; `revoked_by` = `oidc-sub-admin`.
 - Phase 1: the 403 test with `revokeUser` and `unknown-sub` → `Response` 403; no audit rows; `user_revocations` empty; seeded cert `revokedAt` null → passed, with zero `UserManager` and `CertManager` calls (codex's carried finding, implemented as one recording proxy per service).
 - Phase 1: `pnpm typecheck`, `pnpm lint`, `pnpm test` → 0 errors, all pass → typecheck 0 errors; lint 0 errors and no warning in the touched files; 180 files, 1782 tests passed.
+
+## Implementation review
+
+- implementation-review (opus, 49k, 53 s; delta 19k, 12 s): approve after delta; fixed: `result` renamed `revocation`, `revokeUserAs` takes a `string` (branch by `Option.match`), 403 test asserts `revokeState`.
+- backend (sonnet, 33k, 21 s): approve; deliberate: the `catchAll` around audit emits stays (no longer reached by a missing principal); the reveal path is filed to the inbox.
+- lang:typescript (sonnet, 41k, 21 s; delta 18k, 7 s): approve after delta; fixed: proxy ignores `then` and symbols, audit stub typed from the service; deliberate: `cert?.` as in the sibling 403 test, since `seedCerts` throws when the row is not written.
+- deliberate: the dispatcher was already over greenspotter's 100-line size warning on main; this adds 3 lines, a warning, not a gate.
 
 <!-- panel: repos=duro-app adds= reviewers=backend,lang:typescript body-sha=43dd43841a2a -->
