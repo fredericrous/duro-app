@@ -4,7 +4,7 @@ import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
 import { InviteRepo } from "~/lib/services/InviteRepo.server"
 import { revokeUser, resendCert } from "~/lib/workflows/invite.server"
 import { requirePrincipal } from "~/lib/governance/current-principal.server"
-import { revokeSerialForUser, type RevokeOutcome } from "~/lib/workflows/cert-revocation.server"
+import { auditRevocationRearm, revokeSerialForUser, type RevokeOutcome } from "~/lib/workflows/cert-revocation.server"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -83,6 +83,7 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
         if (affected === 0) {
           return { error: "Certificate not found or already revoked" }
         }
+        yield* auditRevocationRearm(existing, { actorId, path: "admin" })
         const outcome = yield* revokeAdminSerial(mutation.serialNumber, existing?.username, actorId)
         if (outcome._tag === "RevokeFailed") {
           return { error: `Revocation failed (${outcome.error}); it will be retried` }
@@ -126,11 +127,13 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
             // The markRevokePending gate stays paired with its revoke: a serial
             // is only revoked (and counted) if the pending mark claimed it.
             Effect.gen(function* () {
+              // Read before the mark: a row that was `failed` is a re-arm.
+              const existing = yield* certRepo.findBySerial(serial)
               const affected = yield* certRepo.markRevokePending(serial)
               if (affected === 0) return "skipped" as const
+              yield* auditRevocationRearm(existing, { actorId, path: "admin" })
               // Continue on failure (was Effect.tapError, which aborted the whole
               // batch on the first bad serial and reported total failure).
-              const existing = yield* certRepo.findBySerial(serial)
               const outcome = yield* revokeAdminSerial(serial, existing?.username, actorId)
               return outcome._tag
             }),

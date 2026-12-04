@@ -8,6 +8,7 @@ import type { AuthInfo } from "~/lib/auth.server"
 import { truncateAll, testRunEffect } from "~/test/test-runtime"
 import { AuditServiceLive } from "~/lib/governance/AuditService.server"
 import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
+import { CertManager, CertManagerError } from "~/lib/services/CertManager.server"
 
 // The principal row behind `auth.sub`: its UUID is the audit actor.
 const seedPrincipal = () =>
@@ -289,6 +290,57 @@ describe("handleSettingsMutation", () => {
       }) as Effect.Effect<Array<{ eventType: string; actorId: string | null }>, never, never>,
     )
     expect(rows).toEqual([{ eventType: "cert.revoked", actorId: principal.id }])
+  })
+
+  it("revokeCert on an abandoned revocation re-arms it and audits who did, even when the CA fails again", async () => {
+    const principal = await seedPrincipal()
+    await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store({
+          username: auth.user!,
+          email: auth.email!,
+          serialNumber: "SN-STUCK",
+          issuedAt: new Date(),
+          expiresAt: new Date(Date.now() + 86_400_000),
+        })
+        yield* repo.markRevokeAbandoned("SN-STUCK", "vault 503")
+      }),
+    )
+    const vaultDown = CertManager.of({
+      revokeCert: () => Effect.fail(new CertManagerError({ message: "vault 503" })),
+    } as unknown as Parameters<typeof CertManager.of>[0])
+
+    const outcome = await testRunEffect(
+      (
+        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-STUCK", auth }) as unknown as Effect.Effect<
+          unknown,
+          unknown,
+          never
+        >
+      ).pipe(Effect.provideService(CertManager, vaultDown), Effect.provide(AuditServiceLive)),
+    )
+
+    expect(outcome).toMatchObject({ certError: expect.stringContaining("vault 503") })
+    const state = await testRunEffect(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const certs = yield* sql<{ revokeState: string; revokeAttempts: number }>`
+          SELECT revoke_state, revoke_attempts FROM user_certificates WHERE serial_number = 'SN-STUCK'`
+        const events = yield* sql<{ eventType: string; actorId: string | null; metadata: unknown }>`
+          SELECT event_type, actor_id, metadata FROM audit_events WHERE target_id = 'SN-STUCK'`
+        return { certs, events }
+      }) as Effect.Effect<
+        {
+          certs: Array<{ revokeState: string; revokeAttempts: number }>
+          events: Array<{ eventType: string; actorId: string | null; metadata: unknown }>
+        },
+        never,
+        never
+      >,
+    )
+    expect(state.certs.map((c) => [c.revokeState, Number(c.revokeAttempts)])).toEqual([["failed", 1]])
+    expect(state.events.map((e) => [e.eventType, e.actorId])).toEqual([["cert.revocation_rearmed", principal.id]])
   })
 
   it("revokeCert returns 'Certificate not found' when the serial doesn't match a row", async () => {

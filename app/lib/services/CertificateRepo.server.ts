@@ -101,7 +101,14 @@ export class CertificateRepo extends Context.Tag("CertificateRepo")<
      * separators or ASN.1 leading-zero padding. Pass `canonicalSerial(...)`.
      */
     readonly findBySerialCanonical: (canonical: string) => Effect.Effect<UserCertificate | null, CertificateRepoError>
-    /** Marks cert as revoke-pending. Returns affected row count. Enforces ownership via username. */
+    /**
+     * Marks cert as revoke-pending. Returns affected row count. Enforces ownership via username.
+     *
+     * Resets `revoke_attempts` to 0, so it re-arms a revocation the sweeper
+     * abandoned at `MAX_REVOKE_ATTEMPTS`. Only a person's explicit revoke
+     * request calls it (admin, owner, reveal link); the sweeper never does,
+     * so the cap still bounds the automatic retries.
+     */
     readonly markRevokePending: (serialNumber: string, username?: string) => Effect.Effect<number, CertificateRepoError>
     /**
      * Completes a revocation. Touches only a row not yet revoked; resolves
@@ -125,7 +132,12 @@ export class CertificateRepo extends Context.Tag("CertificateRepo")<
      * the new `revoke_attempts` (0 when no row changed).
      */
     readonly markRevokeAbandoned: (serialNumber: string, error: string) => Effect.Effect<number, CertificateRepoError>
-    /** Marks all active certs as pending and returns their serial numbers. */
+    /**
+     * Marks all active certs as pending and returns their serial numbers.
+     * Resets `revoke_attempts` as `markRevokePending` does: its callers
+     * (admin revoke-all, invite and user revoke, recovery approval) are all a
+     * person's request, never the sweeper.
+     */
     readonly revokeAllForUser: (username: string) => Effect.Effect<string[], CertificateRepoError>
     readonly setUserId: (inviteId: string, userId: string) => Effect.Effect<void, CertificateRepoError>
     readonly updateUsername: (oldUsername: string, newUsername: string) => Effect.Effect<void, CertificateRepoError>
@@ -291,10 +303,12 @@ export const CertificateRepoLive = Layer.effect(
           // property differs between pg and PGlite and read as 0 on both here,
           // which made every ownership-checked revoke report "not found".
           username
-            ? sql`UPDATE user_certificates SET revoke_state = 'pending', revoke_next_at = NOW() + INTERVAL '2 minutes'
+            ? sql`UPDATE user_certificates SET revoke_state = 'pending', revoke_next_at = NOW() + INTERVAL '2 minutes',
+                      revoke_attempts = 0
                   WHERE serial_number = ${serialNumber} AND username = ${username} AND revoked_at IS NULL
                   RETURNING serial_number`.pipe(Effect.map((rows) => rows.length))
-            : sql`UPDATE user_certificates SET revoke_state = 'pending', revoke_next_at = NOW() + INTERVAL '2 minutes'
+            : sql`UPDATE user_certificates SET revoke_state = 'pending', revoke_next_at = NOW() + INTERVAL '2 minutes',
+                      revoke_attempts = 0
                   WHERE serial_number = ${serialNumber} AND revoked_at IS NULL
                   RETURNING serial_number`.pipe(Effect.map((rows) => rows.length)),
           "Failed to mark certificate as revoke-pending",
@@ -349,7 +363,7 @@ export const CertificateRepoLive = Layer.effect(
           // One statement: an expired row is neither returned nor marked pending
           // (it would stay pending forever), and no row can slip between a read and a write.
           sql<{ serialNumber: string }>`UPDATE user_certificates
-              SET revoke_state = 'pending', revoke_next_at = NOW() + INTERVAL '2 minutes'
+              SET revoke_state = 'pending', revoke_next_at = NOW() + INTERVAL '2 minutes', revoke_attempts = 0
               WHERE username = ${username} AND revoked_at IS NULL AND expires_at > NOW()
               RETURNING serial_number`.pipe(Effect.map((rows) => rows.map((row) => row.serialNumber))),
           "Failed to revoke all certificates for user",

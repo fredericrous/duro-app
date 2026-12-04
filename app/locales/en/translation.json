@@ -1276,6 +1276,8 @@
         "pending": "Revoking...",
         "failed": "Failed",
         "revokeCert": "Revoke",
+        "retryRevoke": "Retry revocation",
+        "retryRevokeSerial": "Retry revocation of {{serial}}",
         "revokeAll": "Revoke All",
         "revokeAllConfirm": "Revoke all certificates for this user?",
         "empty": "No certificates",
