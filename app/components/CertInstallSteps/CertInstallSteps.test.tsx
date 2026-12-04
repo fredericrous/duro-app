@@ -12,6 +12,8 @@ describe("CertInstallSteps", () => {
     // react-strict-dom resets list-style, so each step carries its own number.
     expect(items[0]).toHaveTextContent(/^1\./)
     expect(items[4]).toHaveTextContent(/^5\./)
+    // The <ol> already announces the position, so the drawn number is hidden.
+    expect(items[0].querySelector('[aria-hidden="true"]')).toHaveTextContent("1.")
     expect(screen.getByText(t("certReveal.installStep.iosFallback"))).toBeInTheDocument()
   })
 

@@ -26,12 +26,13 @@ const styles = css.create({
  */
 export function NumberedSteps({ items }: { items: string[] }) {
   return (
-    <html.ol style={styles.list}>
+    <html.ol role="list" style={styles.list}>
       {items.map((item, index) => (
-        <html.li key={item} style={styles.item}>
-          <Text as="span" aria-hidden>
-            {index + 1}.
-          </Text>
+        <html.li key={`${index}-${item}`} role="listitem" style={styles.item}>
+          {/* Text drops aria-* props, so the hidden wrapper is a plain span. */}
+          <html.span aria-hidden={true}>
+            <Text as="span">{index + 1}.</Text>
+          </html.span>
           <Text as="span">{item}</Text>
         </html.li>
       ))}
