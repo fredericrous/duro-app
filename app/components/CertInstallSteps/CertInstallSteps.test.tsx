@@ -6,6 +6,7 @@ import { t } from "~/test/test-utils"
 describe("CertInstallSteps", () => {
   it("numbers the iPhone steps through Settings, with the fallback place", () => {
     render(<CertInstallSteps platform="ios" store="system" />)
+    expect(screen.getByRole("list")).toHaveAttribute("role", "list")
     const items = screen.getAllByRole("listitem")
     expect(items).toHaveLength(5)
     expect(items[0]).toHaveTextContent(t("certReveal.installStep.ios1"))

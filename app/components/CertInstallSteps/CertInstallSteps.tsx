@@ -1,42 +1,20 @@
 import { Trans, useTranslation } from "react-i18next"
-import { css, html } from "react-strict-dom"
-import { Stack, Text } from "@greenharness/greenrack-ui"
-import { spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
+import { html } from "react-strict-dom"
+import { OrderedList, Stack, Text } from "@greenharness/greenrack-ui"
 import type { CertPlatform, CertStore } from "~/lib/cert-store"
 
-const styles = css.create({
-  list: {
-    margin: 0,
-    padding: 0,
-    display: "flex",
-    flexDirection: "column",
-    gap: spacing.xs,
-  },
-  item: {
-    display: "flex",
-    flexDirection: "row",
-    gap: spacing.xs,
-  },
-})
-
 /**
- * A numbered list of short instructions: a real <ol>, so the count is read out.
- * react-strict-dom resets list-style, so the number is drawn by hand and hidden
- * from assistive technology (the <ol> already announces the position).
+ * A numbered list of short instructions. OrderedList draws each number in a
+ * cell of its own, hidden from assistive technology on the web (the list
+ * already announces the position).
  */
 export function NumberedSteps({ items }: { items: string[] }) {
   return (
-    <html.ol role="list" style={styles.list}>
+    <OrderedList.Root>
       {items.map((item, index) => (
-        <html.li key={`${index}-${item}`} role="listitem" style={styles.item}>
-          {/* Text drops aria-* props, so the hidden wrapper is a plain span. */}
-          <html.span aria-hidden={true}>
-            <Text as="span">{index + 1}.</Text>
-          </html.span>
-          <Text as="span">{item}</Text>
-        </html.li>
+        <OrderedList.Item key={`${index}-${item}`}>{item}</OrderedList.Item>
       ))}
-    </html.ol>
+    </OrderedList.Root>
   )
 }
 
