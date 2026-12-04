@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t22-presented-cert-defect-log-and-small-button
 repos: [duro-app]
 adrs: []
@@ -66,20 +66,43 @@ evidence: the only visible change is the pending-claim button growing from `smal
 
 ## Phases
 
-- [ ] Phase 1 — log defects at Error, test it, and default-size the resume button: `app/lib/workflows/presented-cert.server.ts`, `app/lib/workflows/presented-cert.server.test.ts`, `app/components/DevicesSection/DevicesSection.tsx`, `docs/programmes/follow-ups/t22-presented-cert-defect-log-and-small-button.md`
+- [x] Phase 1 — log defects at Error, test it, and default-size the resume button: `app/lib/workflows/presented-cert.server.ts`, `app/lib/workflows/presented-cert.server.test.ts`, `app/components/DevicesSection/DevicesSection.tsx`, `docs/programmes/follow-ups/t22-presented-cert-defect-log-and-small-button.md`
 
 ## Decision log
 
 - 2026-12-04 — `Cause.isDie` picks the level, because a cause that mixes a
   failure and a defect still carries a bug, and the defect is the part an
   operator must see.
+- 2026-12-04 — The Goal's premise was stale: the small button measured
+  28 px tall with a fine pointer (already over WCAG 2.5.8's 24 px) and
+  44 px on touch (greenrack's coarse-pointer minimum). The change still
+  ships for consistency with the email path and the revoked-cert action;
+  both JSX comments now say so instead of citing 2.5.8
+  (implementation-review round 1, blocking).
+- 2026-12-04 — Verified on `/devices`, the route the page lives at; the
+  Verification line's `/settings/devices` was a slip.
 
 ## Verification
 
-- `pnpm vitest run app/lib/workflows/presented-cert.server.test.ts`: with a capturing `Logger.replace(Logger.defaultLogger, Logger.make(...))` recording `logLevel._tag`: a repo that dies → exactly one Error line, status `Unavailable`; a repo that fails → exactly one Warning line, no Error; a mixed fail+die cause → Error; a `ClientCaTrust` that dies → one Error line. The die test must fail on the unpatched code → <result>
+- `pnpm vitest run app/lib/workflows/presented-cert.server.test.ts`: with a capturing `Logger.replace(Logger.defaultLogger, Logger.make(...))` recording `logLevel._tag`: a repo that dies → exactly one Error line, status `Unavailable`; a repo that fails → exactly one Warning line, no Error; a mixed fail+die cause → Error; a `ClientCaTrust` that dies → one Error line. The die test must fail on the unpatched code → 22 of 22 pass; with the old `presented-cert.server.ts`, the die, CA-die and mixed tests fail (3 failed, 19 passed); the Warning test passes on both, as intended. The Error payloads carry "bad row" and "vault client blew up".
 - verify-duro-app at 390 px, `/settings/devices` with a pending claim: the
   "Show the link again" button's bounding box height, measured before the change (small) and after (default): after is at least 24 px and larger than before →
-  <result>
-- `pnpm typecheck`, `pnpm lint`, `pnpm test` → <result>
+  on `/devices`, QR path: fine pointer 129.8×28 px → 161.5×39 px; touch
+  (coarse) 129.8×44 px → 161.5×44 px, so larger in width on touch and in
+  both on a fine pointer. One-line label, Tab reaches it, no console
+  errors, no failed requests. Evidence: `attestations/787108c25b55/` (after,
+  final tree) and `attestations/t22-before/` (before).
+- `pnpm typecheck`, `pnpm lint`, `pnpm test` → typecheck passes (full, and in each commit gate); eslint and prettier clean on the three changed files (full-repo lint not run, it runs in CI); `pnpm test` 180 files, 1783 tests passed.
+
+## Implementation review
+
+- implementation-review (opus): round 1 approve-with-changes, 1 blocking fixed (the comments' wrong 24 px reason), plan record filled; delta approve-with-changes, plan items only. 41k + 23k, 43 s + 15 s.
+- backend (sonnet): approve, then approve; interrupt-only wording kept, deliberate: the level is right and the ticket is about levels. 39k + 16k.
+- lang:typescript (sonnet): approve, then approve; duplicate cause object and `String()` coercion kept, deliberate: readability, every call passes a string. 43k + 16k.
+- react (sonnet): approve, then approve, no findings. 34k + 16k.
+
+## Interface review
+
+- Advisory (opus): no regression; the comment's wrong WCAG reason fixed with its pre-existing twin above it. The brief's `design-system.every-measure-is-a-token` key is unknown to greentopo, deliberate: the diff adds no measure.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript,react,ui-design,codex body-sha=f0aa170c1a4d -->
