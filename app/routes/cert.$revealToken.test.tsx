@@ -548,12 +548,20 @@ describe("CertRevealPage guided steps", () => {
     await waitFor(() => expect(readyHeading.parentElement).toHaveFocus())
   })
 
-  it("returns focus to the step heading while a retest is still running", async () => {
-    mockCheckCertMatch.mockResolvedValueOnce("unreachable").mockReturnValueOnce(new Promise<never>(() => {}))
+  it("returns focus to the step heading when a second retest disables the focused button", async () => {
+    mockCheckCertMatch
+      .mockResolvedValueOnce("unreachable")
+      .mockResolvedValueOnce("unreachable")
+      .mockReturnValueOnce(new Promise<never>(() => {}))
     keepSession(4)
     renderReveal(page({ revealed: true }))
     await screen.findByRole("heading", { name: t("certReveal.testStep.failTitle") })
     fireEvent.click(screen.getByRole("button", { name: t("certReveal.testStep.again") }))
+    await waitFor(() => expect(mockCheckCertMatch).toHaveBeenCalledTimes(2))
+    const again = await screen.findByRole("button", { name: t("certReveal.testStep.again") })
+    again.focus()
+    expect(again).toHaveFocus()
+    fireEvent.click(again)
     const stepHeading = await screen.findByRole("heading", { name: t("certReveal.testStep.title") })
     await waitFor(() => expect(stepHeading.parentElement).toHaveFocus())
   })
