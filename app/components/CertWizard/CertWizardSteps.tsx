@@ -11,6 +11,7 @@ import {
   LinkButton,
   LiveRegion,
   Meter,
+  OrderedList,
   Spinner,
   Stack,
   Text,
@@ -41,20 +42,18 @@ function WizardHeader({ step }: { step: WizardStep }) {
   const progress = t("certReveal.progress", { step, total: TOTAL_STEPS })
   return (
     <Stack gap="xs">
-      <html.div aria-hidden={true}>
-        <Text as="p" variant="bodySm" color="muted">
-          {progress}
-        </Text>
-      </html.div>
+      <Text as="p" variant="bodySm" color="muted" aria-hidden>
+        {progress}
+      </Text>
       <Meter value={step} max={TOTAL_STEPS} label={t("certReveal.progressLabel")} valueText={progress} />
       <VisuallyHidden>
-        <html.ol>
+        <OrderedList.Root>
           {STEP_KEYS.map((key, i) => (
-            <html.li key={key} aria-current={i + 1 === step ? "step" : undefined}>
+            <OrderedList.Item key={key} aria-current={i + 1 === step ? "step" : undefined}>
               {t(`certReveal.steps.${key}`)}
-            </html.li>
+            </OrderedList.Item>
           ))}
-        </html.ol>
+        </OrderedList.Root>
       </VisuallyHidden>
     </Stack>
   )
