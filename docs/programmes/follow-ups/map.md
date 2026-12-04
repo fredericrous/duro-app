@@ -86,6 +86,8 @@ or closed as not worth doing. Reached when no ticket here is open.
 - [t23](t23-revoke-user-actor-principal-id.md), [t24](t24-rearm-abandoned-revocation.md):
   filed 2026-11-28 from half-built-audit: `revokeUser`'s actor, and an
   admin re-arm for abandoned revocations.
+- [t25](t25-hook-shim-greengate-skew.md): filed 2026-12-04 from the
+  PR #209 land: the pre-push shim runs another worktree's greengate.
 - Lessons: drive admin mutations through the brief's URL; `localhost`
   is no longer needed. A feature file's mutation step is what catches
   an origin or CSRF regression: GET journeys never send an Origin.
