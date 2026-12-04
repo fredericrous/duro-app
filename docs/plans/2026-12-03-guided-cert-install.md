@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 plan-id: p-01M8YYJXV9S5SM5903B29T9GN6
 branch: feat/cert-install-guide
 repos: [duro-app]
@@ -78,7 +78,7 @@ Make recordClaimedPlatform best-effort inside consumeReveal: catch its failure (
 
 - [x] Phase 1 — Renewal opens the QR dialog and the dialog carries the browser hint (written in the live checkout; moves to the branch): `app/components/DevicesSection/DevicesSection.tsx`, `app/components/DevicesSection/DevicesSection.test.tsx`, `app/lib/mutations/settings.ts`, `app/lib/mutations/settings.test.ts`, `app/locales/en/translation.json`, `app/locales/fr/translation.json`
 - [x] Phase 2 — Mockups first (ui.mockup-handoff): commit B and C, draw and check D-Android, delete A, rebuild the canvas: `docs/mockups/cert-install-guide/B-Wizard.dc.html`, `docs/mockups/cert-install-guide/C-Checklist.dc.html`, `docs/mockups/cert-install-guide/D-Android.dc.html`
-- [ ] Phase 3 — two PRs, backend first (`app/routes/health.ts`, `app/routes/health.test.ts`, `app/lib/workflows/cert-reveal.server.ts` and `app/lib/workflows/cert-reveal.server.test.ts` ship alone: a public endpoint and a burn path), then the guided page (the rest of this list): classification in `app/lib/cert-store.ts` with `app/lib/cert-store.test.ts`, the shared probe `app/lib/cert-probe.ts` (used by `app/routes/invite.tsx` and `app/routes/invite-create-account.tsx`), `app/routes/cert.$revealToken.tsx`, `app/routes/cert.$revealToken.test.tsx`, `app/components/CertInstallSteps/CertInstallSteps.tsx`, `app/components/CertInstallSteps/CertInstallSteps.test.tsx`, `app/components/UnsupportedBrowser/UnsupportedBrowser.tsx`, `app/routes/health.ts`, `app/routes/health.test.ts`, `app/lib/workflows/cert-reveal.server.ts`, `app/lib/workflows/cert-reveal.server.test.ts`, `app/locales/en/translation.json`, `app/locales/fr/translation.json`, and `changes/cert-install-guide.md`; the throwaway `app/lib/cert-browser.ts` and `app/lib/cert-browser.test.ts` are deleted
+- [x] Phase 3 — two PRs, backend first (`app/routes/health.ts`, `app/routes/health.test.ts`, `app/lib/workflows/cert-reveal.server.ts` and `app/lib/workflows/cert-reveal.server.test.ts` ship alone: a public endpoint and a burn path), then the guided page (the rest of this list): classification in `app/lib/cert-store.ts` with `app/lib/cert-store.test.ts`, the shared probe `app/lib/cert-probe.ts` (used by `app/routes/invite.tsx` and `app/routes/invite-create-account.tsx`), `app/routes/cert.$revealToken.tsx`, `app/routes/cert.$revealToken.test.tsx`, `app/components/CertInstallSteps/CertInstallSteps.tsx`, `app/components/CertInstallSteps/CertInstallSteps.test.tsx`, `app/components/UnsupportedBrowser/UnsupportedBrowser.tsx`, `app/routes/health.ts`, `app/routes/health.test.ts`, `app/lib/workflows/cert-reveal.server.ts`, `app/lib/workflows/cert-reveal.server.test.ts`, `app/locales/en/translation.json`, `app/locales/fr/translation.json`, and `changes/cert-install-guide.md`; the throwaway `app/lib/cert-browser.ts` and `app/lib/cert-browser.test.ts` are deleted
 
 ### 🧑 Your steps
 
@@ -102,7 +102,7 @@ Carried into implementation, not edited into the body (the person owns the real-
 
 ## Outcome so far
 
-PR 1 of 2 (backend half of Phase 3) merged as #206. PR 2 (`feat/cert-install-guide`) carries Phases 1, 2 and the guided page. Phase 3 stays unticked until the guided page ships.
+PR 1 of 2 (backend half of Phase 3) merged as #206. PR 2 (`feat/cert-install-guide`) carries Phases 1, 2 and the guided page. Phase 3 is ticked with the guided page in PR 2 (#207).
 
 Observed, Phase 1: Renew opens the QR dialog for the replacement certificate; `DevicesSection.test.tsx` ("opens the QR dialog for the replacement certificate", "explains the per-cert rate limit inside the dialog") and `settings.test.ts` (link delivery → `certLinkReady`, email delivery → `certSent`) pass with typecheck and eslint at 0 warnings.
 
@@ -123,10 +123,11 @@ Observed, backend half: `app/lib/workflows/cert-reveal.server.test.ts` and `app/
 - implementation-review (opus), round 1 then Delta: approve-with-changes; 2 blocking fixed (logged health catch, banner removed), 1 medium fixed (timeout test); 2 low `deliberate: test title and non-Error log text, no behaviour at stake`.
 - code-review-backend (sonnet): approve after Delta; timeout test and logged catch fixed; interruption swallowed in `recordClaimedPlatform` and the missing route-plus-workflow test `deliberate`.
 - code-review-language typescript (sonnet): approve after Delta; length cap added, log added; `boolean | null` and `as never` fakes `deliberate`.
-- Not run for this PR: react and ui-design profiles (no UI file in it); they review the second PR.
+- PR 2 (#207): implementation-review (opus) round 1 approve-with-changes, then three Deltas, final approve; code-review backend, typescript, react and interface (ui-design) approve-with-changes, then Deltas approve. Fixed: flag and selector arguments (lookups), placeholder names, probe cancellation and body timeout, session expiry not renewed, focus and alerts (guard, retest, reveal failure, Clear password), the device-name field name, install step numbers (react-strict-dom resets list-style, so the number is drawn). `deliberate`: Continue hint on Android and desktop, small Clear link, layout shift while checking, amber-text browser note in the Renew dialog instead of a boxed callout.
 
 ## Decision log (addendum)
 
+- 2026-12-04 — The PR's mockup proof (artboard and live screenshots) is committed under `docs/mockups/cert-install-guide/proof/` and linked from the PR body, because this session could not publish the canvas as an Artifact (no claude.ai login) and the PR check needs a canvas URL and two images. The screenshot of step 2 shows the password of a throwaway dev certificate.
 - 2026-12-04 — The step header is "Step n of 4" (hidden from assistive tech), a `Meter`, and a visually hidden `<ol>` with `aria-current="step"`, not `SteppedList`: greenrack's `SteppedList` is a drill-down picker, not a progress list. The gap goes upstream.
 - 2026-12-04 — The guard keeps `UnsupportedBrowser`'s callout (a warning on this page, an error on the invite page) under its own h1, rather than mockup B's centred full-stop layout, so both flows share one component. "Test again" re-runs the probe in place instead of a page reload.
 - 2026-12-04 — A step 2 resumed after a reload enables Continue and says where an earlier download went: the tap is not remembered, and a second download is not needed.
