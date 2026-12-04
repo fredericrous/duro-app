@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { Effect, Option } from "effect"
 import { errorMessage } from "~/lib/error-message"
 import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
 import { InviteRepo } from "~/lib/services/InviteRepo.server"
@@ -42,13 +42,11 @@ const forbidden = () => new Response("Forbidden", { status: 403 })
 
 type RevokeUserMutation = Extract<AdminUsersMutation, { intent: "revokeUser" }>
 
-/** Revokes the user as the admin's principal; 403 with nothing changed when there is none. */
-const revokeUserAs = (mutation: RevokeUserMutation, principalId: string | null, actorSub: string) =>
-  principalId === null
-    ? Effect.succeed(forbidden())
-    : revokeUser(mutation.username, mutation.email, { principalId, revokedBy: actorSub }, mutation.reason).pipe(
-        Effect.as({ success: true as const, message: `User ${mutation.username} revoked` }),
-      )
+/** Revokes the user with the admin's principal as the audit actor. */
+const revokeUserAs = (mutation: RevokeUserMutation, principalId: string, actorSub: string) =>
+  revokeUser(mutation.username, mutation.email, { principalId, revokedBy: actorSub }, mutation.reason).pipe(
+    Effect.as({ success: true as const, message: `User ${mutation.username} revoked` }),
+  )
 
 /**
  * `actorSub` is the admin's OIDC subject. Audit events record the principal
@@ -64,7 +62,12 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
       )
     switch (mutation.intent) {
       case "revokeUser":
-        return yield* revokeUserAs(mutation, yield* resolveActorId(), actorSub)
+        return yield* Option.fromNullable(yield* resolveActorId()).pipe(
+          Option.match({
+            onNone: () => Effect.succeed(forbidden()),
+            onSome: (principalId) => revokeUserAs(mutation, principalId, actorSub),
+          }),
+        )
 
       case "resendCert": {
         const result = yield* resendCert(mutation.email, mutation.username)

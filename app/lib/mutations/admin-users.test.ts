@@ -841,8 +841,8 @@ describe("handleAdminUsersMutation: the audit actor is the principal id", () => 
     const admin = await seedAdmin()
     await seedCerts(["U-1", "U-2"])
 
-    const result = await handle(revokeBob, "oidc-sub-admin")
-    expect(result).toMatchObject({ success: true })
+    const revocation = await handle(revokeBob, "oidc-sub-admin")
+    expect(revocation).toMatchObject({ success: true })
 
     expect(await auditActors()).toEqual([
       { eventType: "cert.revoked", actorId: admin.id },
@@ -861,10 +861,14 @@ describe("handleAdminUsersMutation: the audit actor is the principal id", () => 
       new Proxy(
         {},
         {
-          get: (_target, method) => () => {
-            calls.push(`${prefix}.${String(method)}`)
-            return Effect.void
-          },
+          // Only string keys are service methods; `then` stays absent so nothing takes the fake for a promise.
+          get: (_target, method) =>
+            typeof method !== "string" || method === "then"
+              ? undefined
+              : () => {
+                  calls.push(`${prefix}.${method}`)
+                  return Effect.void
+                },
         },
       )
     const spies = Layer.mergeAll(
@@ -887,5 +891,6 @@ describe("handleAdminUsersMutation: the audit actor is the principal id", () => 
       }),
     )
     expect(cert?.revokedAt).toBeNull()
+    expect(cert?.revokeState).not.toBe("pending")
   })
 })

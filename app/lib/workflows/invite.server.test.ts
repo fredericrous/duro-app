@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect } from "vitest"
 import { it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { type Context, Effect, Layer } from "effect"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import {
@@ -930,9 +930,10 @@ describe("audit emissions", () => {
   })
 
   it.effect("revokeUser emits user.revoked and cert.revoked audit events naming the principal", () => {
-    const events: Array<{ eventType: string; actorId?: string }> = []
+    type AuditEvent = Parameters<Context.Tag.Service<typeof AuditService>["emit"]>[0]
+    const events: AuditEvent[] = []
     const capturingAudit = Layer.succeed(AuditService, {
-      emit: (e: { eventType: string; actorId?: string }) => Effect.sync(() => void events.push(e)),
+      emit: (e: AuditEvent) => Effect.sync(() => void events.push(e)),
       query: () => Effect.succeed([]),
     } as any)
     // A CertificateRepo that returns one active serial so the revoke loop runs
