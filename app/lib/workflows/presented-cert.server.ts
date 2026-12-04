@@ -104,11 +104,18 @@ export const presentedCertStatus = (
       return revoked({ serial, revokedAt, label: cert.label })
     }).pipe(
       // Every cause, defects included: a bad row or a dying dependency must
-      // cost the notice, never the page.
+      // cost the notice, never the page. A defect (in the lookup or the CA
+      // check) is a bug, not an outage: it logs at Error so it is not read as
+      // a database that was briefly down.
       Effect.catchAllCause((cause) =>
-        Effect.logWarning("presented-cert: certificate lookup failed; its status is unknown", {
-          cause: Cause.pretty(cause),
-        }).pipe(Effect.as(unavailable)),
+        (Cause.isDie(cause)
+          ? Effect.logError("presented-cert: check died (a defect); its status is unknown", {
+              cause: Cause.pretty(cause),
+            })
+          : Effect.logWarning("presented-cert: certificate lookup failed; its status is unknown", {
+              cause: Cause.pretty(cause),
+            })
+        ).pipe(Effect.as(unavailable)),
       ),
     )
 

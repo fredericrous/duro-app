@@ -751,12 +751,9 @@ export function DevicesSection({
             <Stack gap="sm">
               <Text as="p">{t("devices.pending.body", { time: formatDateTime(pendingClaim.expiresAt) })}</Text>
               <Inline gap="sm">
-                <Button
-                  variant="secondary"
-                  size={presentedRevoked !== null ? undefined : "small"}
-                  disabled={isSubmitting}
-                  onClick={resumeClaim}
-                >
+                {/* Default size on both paths: a small button is under the
+                    24 px target (WCAG 2.5.8), and this one is reached on phones. */}
+                <Button variant="secondary" disabled={isSubmitting} onClick={resumeClaim}>
                   {presentedRevoked !== null ? t("devices.pending.emailAction") : t("devices.pending.action")}
                 </Button>
               </Inline>

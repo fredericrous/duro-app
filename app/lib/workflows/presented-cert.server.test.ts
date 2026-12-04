@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import { it as effectIt } from "@effect/vitest"
-import { Deferred, Effect, Fiber, Layer, Option, Ref, TestClock } from "effect"
+import { Cause, Deferred, Effect, Fiber, Layer, Logger, Option, Ref, TestClock } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
@@ -130,6 +130,88 @@ describe("presentedRevokedCert (stubbed services)", () => {
     presentedRevokedCert(XFCC, "daddy").pipe(
       Effect.tap((hit) => Effect.sync(() => expect(hit).toEqual(Option.none()))),
       Effect.provide(Layer.mergeAll(repoLayer(Effect.die(new RangeError("bad row"))), signedByClientCa)),
+    ),
+  )
+
+  /** Runs the check with a logger that records each line's level and message. */
+  const statusWithLogs = (layer: Layer.Layer<CertificateRepo | ClientCaTrust>) =>
+    Effect.gen(function* () {
+      const lines: Array<{ level: string; message: string; payload: string }> = []
+      const capture = Logger.make(({ logLevel, message }) => {
+        const parts: ReadonlyArray<unknown> = Array.isArray(message) ? message : [message]
+        lines.push({ level: logLevel._tag, message: String(parts[0]), payload: JSON.stringify(parts) })
+      })
+      const status = yield* presentedCertStatus(XFCC, "daddy").pipe(
+        Effect.provide(Layer.merge(layer, Logger.replace(Logger.defaultLogger, capture))),
+      )
+      return { status, lines }
+    })
+
+  effectIt.effect("logs a defect at Error, not as a lookup failure", () =>
+    statusWithLogs(Layer.mergeAll(repoLayer(Effect.die(new RangeError("bad row"))), signedByClientCa)).pipe(
+      Effect.tap(({ status, lines }) =>
+        Effect.sync(() => {
+          expect(status).toEqual({ _tag: "Unavailable" })
+          expect(lines.map((l) => l.level)).toEqual(["Error"])
+          expect(lines[0].message).toContain("check died (a defect)")
+          // The pretty cause rides along, so the log says what died.
+          expect(lines[0].payload).toContain("bad row")
+        }),
+      ),
+    ),
+  )
+
+  effectIt.effect("logs a CA check that dies at Error", () =>
+    statusWithLogs(
+      Layer.mergeAll(
+        repoLayer(ownedRevoked),
+        Layer.succeed(
+          ClientCaTrust,
+          clientCaTrustOf(() => Effect.die(new Error("vault client blew up"))),
+        ),
+      ),
+    ).pipe(
+      Effect.tap(({ status, lines }) =>
+        Effect.sync(() => {
+          expect(status).toEqual({ _tag: "Unavailable" })
+          expect(lines.map((l) => l.level)).toEqual(["Error"])
+          expect(lines[0].payload).toContain("vault client blew up")
+        }),
+      ),
+    ),
+  )
+
+  effectIt.effect("logs a cause that mixes a failure and a defect at Error", () =>
+    statusWithLogs(
+      Layer.mergeAll(
+        repoLayer(
+          Effect.failCause(
+            Cause.sequential(Cause.fail(new CertificateRepoError({ message: "db down" })), Cause.die("bad row")),
+          ),
+        ),
+        signedByClientCa,
+      ),
+    ).pipe(
+      Effect.tap(({ status, lines }) =>
+        Effect.sync(() => {
+          expect(status).toEqual({ _tag: "Unavailable" })
+          expect(lines.map((l) => l.level)).toEqual(["Error"])
+        }),
+      ),
+    ),
+  )
+
+  effectIt.effect("logs a typed repo failure at Warning, never at Error", () =>
+    statusWithLogs(
+      Layer.mergeAll(repoLayer(Effect.fail(new CertificateRepoError({ message: "db down" }))), signedByClientCa),
+    ).pipe(
+      Effect.tap(({ status, lines }) =>
+        Effect.sync(() => {
+          expect(status).toEqual({ _tag: "Unavailable" })
+          expect(lines.map((l) => l.level)).toEqual(["Warning"])
+          expect(lines[0].message).toContain("certificate lookup failed")
+        }),
+      ),
     ),
   )
 
