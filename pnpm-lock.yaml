@@ -157,8 +157,8 @@ importers:
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.3.0)
       '@greenharness/greengate':
-        specifier: ^4.11.0
-        version: 4.11.0
+        specifier: ^6.11.0
+        version: 6.11.0
       '@greenharness/greenrack-eslint-config':
         specifier: 7.12.0
         version: 7.12.0(@greenharness/greenspotter-eslint-config@0.20.1(eslint@10.3.0)(typescript-eslint@8.59.2(eslint@10.3.0)(typescript@5.9.3)))(@typescript-eslint/parser@8.59.2(eslint@10.3.0)(typescript@5.9.3))(eslint@10.3.0)(typescript@5.9.3)
@@ -920,41 +920,41 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@greenharness/greengate-darwin-arm64@4.11.0':
-    resolution: {integrity: sha512-RtB1Y3faLpJAr36VFdYFeOIVQKDSgx4EfRkNIt25heHW4V90w5oih8FUiDasPZ3ZIuo9l9w3FCr03GvD3cVpQg==}
+  '@greenharness/greengate-darwin-arm64@6.11.0':
+    resolution: {integrity: sha512-kcWxynH+gDlABK5I753ZwqP62ZPcF+LGOcap+tU5y7Mb/0WGBPltLC0dgVZRbQsnU9WDbHmULIx8E1Iz2jJSVA==}
     cpu: [arm64]
     os: [darwin]
 
-  '@greenharness/greengate-darwin-x64@4.11.0':
-    resolution: {integrity: sha512-QYAppgRMhUTB7femfr9lMr1yYiuCudiMG6Rao5yiuEs+kxljB00tcdzg+IHOT5ze+jIw1sVtDdtAVkIxjOvtjA==}
+  '@greenharness/greengate-darwin-x64@6.11.0':
+    resolution: {integrity: sha512-tS4HCocrdQEetltK82YuoqYS36KdsYr8FT/GjqVjaHtlY5J5tphEUPBWhAGtj4xg3xUOZA32aVdev3tMaYID+w==}
     cpu: [x64]
     os: [darwin]
 
-  '@greenharness/greengate-linux-arm64-gnu@4.11.0':
-    resolution: {integrity: sha512-nI7MvkbMOkvWu4fBBVp3bXQDl3AgEhHLMZBe6gQnE6H68BI2lqGruAWAKfY1KLoK6g/vtFeJIBoqLefBmbETdg==}
+  '@greenharness/greengate-linux-arm64-gnu@6.11.0':
+    resolution: {integrity: sha512-zG+kQbB367Xvk/11+cfW1dWrimZLEsB8fKyftwIVorhZ7ot+DDrwt6rKqhvUQR+DZ10s1oNR0XzTN5Du392vuw==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@greenharness/greengate-linux-x64-gnu@4.11.0':
-    resolution: {integrity: sha512-jOGgXXPbKYyhfXjlCdtJz0iOKC5g8rkGh36HX9YIRWf3SfDgxk8j6QK8a8qS6GB3P9WuxHOftWZqUFPEKn3xLA==}
+  '@greenharness/greengate-linux-x64-gnu@6.11.0':
+    resolution: {integrity: sha512-X9gd3+atcypwKbM4b3n22a6f4XwxVqQyU5MqKt7uwcbYDcFOjwxKs+bv1bbOMrtFSokPasNWJLgeXjtKhPuuIw==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@greenharness/greengate-linux-x64-musl@4.11.0':
-    resolution: {integrity: sha512-kdv0F00TiptP/uuP37o+frM2F63BoajBgb/cYJoBb9hC/IV+WjWQRA9V07WssPsSJuwQARF9HxEcWk6c26KFvw==}
+  '@greenharness/greengate-linux-x64-musl@6.11.0':
+    resolution: {integrity: sha512-nkpPU9Hh2zuxqtI/1cnNAleJlb272ZtlQywvjdkf9q1tyAcY/Ps0hhABYEjP5X7S0lbe+nfsoDda3CQSYSlnTA==}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@greenharness/greengate-win32-x64@4.11.0':
-    resolution: {integrity: sha512-vko2cVktDlVssESb+dGR+JDeox7VqYM5k+laWPeF2vI9WpwyK2QeczL2XEkoPMlY5ANyOjnBnb8U55Phhp4yCQ==}
+  '@greenharness/greengate-win32-x64@6.11.0':
+    resolution: {integrity: sha512-qm6L12c2Mw46lkr3dMwpU3LYXTxKVpzlqEgRauy2KtTHCvv1PcJ0x5RwfwjkqfpGyyphY7SCirSRqy8eqp6qsw==}
     cpu: [x64]
     os: [win32]
 
-  '@greenharness/greengate@4.11.0':
-    resolution: {integrity: sha512-FMmoCI5dot7C9s7EF9ki0yGnTAubnyIqjJpFEroeVwAQuIBvRH2k9LzQPpz7yZ6PACxV74IvjbhpBtYEkUpa/A==}
+  '@greenharness/greengate@6.11.0':
+    resolution: {integrity: sha512-oy1zVSNF1MchaNvSS4ME+XHfnK3Sa5T/jyrYiesi4gL/G50RNpkHsayGY0VH9RoGYPqpQeXLmf4CU2RoGNntVw==}
     engines: {node: '>=18'}
     hasBin: true
 
@@ -4646,32 +4646,32 @@ snapshots:
 
   '@exodus/bytes@1.15.0': {}
 
-  '@greenharness/greengate-darwin-arm64@4.11.0':
+  '@greenharness/greengate-darwin-arm64@6.11.0':
     optional: true
 
-  '@greenharness/greengate-darwin-x64@4.11.0':
+  '@greenharness/greengate-darwin-x64@6.11.0':
     optional: true
 
-  '@greenharness/greengate-linux-arm64-gnu@4.11.0':
+  '@greenharness/greengate-linux-arm64-gnu@6.11.0':
     optional: true
 
-  '@greenharness/greengate-linux-x64-gnu@4.11.0':
+  '@greenharness/greengate-linux-x64-gnu@6.11.0':
     optional: true
 
-  '@greenharness/greengate-linux-x64-musl@4.11.0':
+  '@greenharness/greengate-linux-x64-musl@6.11.0':
     optional: true
 
-  '@greenharness/greengate-win32-x64@4.11.0':
+  '@greenharness/greengate-win32-x64@6.11.0':
     optional: true
 
-  '@greenharness/greengate@4.11.0':
+  '@greenharness/greengate@6.11.0':
     optionalDependencies:
-      '@greenharness/greengate-darwin-arm64': 4.11.0
-      '@greenharness/greengate-darwin-x64': 4.11.0
-      '@greenharness/greengate-linux-arm64-gnu': 4.11.0
-      '@greenharness/greengate-linux-x64-gnu': 4.11.0
-      '@greenharness/greengate-linux-x64-musl': 4.11.0
-      '@greenharness/greengate-win32-x64': 4.11.0
+      '@greenharness/greengate-darwin-arm64': 6.11.0
+      '@greenharness/greengate-darwin-x64': 6.11.0
+      '@greenharness/greengate-linux-arm64-gnu': 6.11.0
+      '@greenharness/greengate-linux-x64-gnu': 6.11.0
+      '@greenharness/greengate-linux-x64-musl': 6.11.0
+      '@greenharness/greengate-win32-x64': 6.11.0
 
   '@greenharness/greenrack-eslint-config@7.12.0(@greenharness/greenspotter-eslint-config@0.20.1(eslint@10.3.0)(typescript-eslint@8.59.2(eslint@10.3.0)(typescript@5.9.3)))(@typescript-eslint/parser@8.59.2(eslint@10.3.0)(typescript@5.9.3))(eslint@10.3.0)(typescript@5.9.3)':
     dependencies:

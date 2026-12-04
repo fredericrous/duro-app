@@ -67,7 +67,7 @@
     "@effect/language-service": "0.87.5",
     "@effect/vitest": "^0.30.1",
     "@eslint/js": "^10.0.1",
-    "@greenharness/greengate": "^4.11.0",
+    "@greenharness/greengate": "^6.11.0",
     "@greenharness/greenrack-eslint-config": "7.12.0",
     "@greenharness/greenrack-eslint-plugin": "7.12.0",
     "@greenharness/greenspotter-eslint-config": "^0.20.1",
