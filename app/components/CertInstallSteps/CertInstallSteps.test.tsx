@@ -3,9 +3,17 @@ import { render, screen } from "@testing-library/react"
 import { CertInstallSteps } from "./CertInstallSteps"
 import { t } from "~/test/test-utils"
 
+/** An element's text without its aria-hidden parts: what a screen reader reads. */
+function readAloud(el: Element): string {
+  const copy = el.cloneNode(true) as Element
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove())
+  return (copy.textContent ?? "").trim()
+}
+
 describe("CertInstallSteps", () => {
   it("numbers the iPhone steps through Settings, with the fallback place", () => {
     render(<CertInstallSteps platform="ios" store="system" />)
+    // An explicit role keeps Safari's "1 of 5" announcement despite list-style: none.
     expect(screen.getByRole("list")).toHaveAttribute("role", "list")
     const items = screen.getAllByRole("listitem")
     expect(items).toHaveLength(5)
@@ -15,6 +23,7 @@ describe("CertInstallSteps", () => {
     expect(items[4]).toHaveTextContent(/^5\./)
     // The <ol> already announces the position, so the drawn number is hidden.
     expect(items[0].querySelector('[aria-hidden="true"]')).toHaveTextContent("1.")
+    expect(readAloud(items[0])).toBe(t("certReveal.installStep.ios1"))
     expect(screen.getByText(t("certReveal.installStep.iosFallback"))).toBeInTheDocument()
   })
 

@@ -444,7 +444,11 @@ describe("CertRevealPage guided steps", () => {
 
     expect(await screen.findByRole("heading", { name: t("certReveal.installStep.title") })).toBeInTheDocument()
     expect(screen.getByText(t("certReveal.installStep.ios1"))).toBeInTheDocument()
-    expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent(t("certReveal.steps.install"))
+    const current = screen.getByRole("listitem", { current: "step" })
+    expect(current).toHaveTextContent(t("certReveal.steps.install"))
+    expect(current.closest("ol")).toHaveAttribute("role", "list")
+    // "Step 3 of 4" is drawn for the eye only: the meter and the list say it.
+    expect(screen.getByText(t("certReveal.progress", "", { step: 3, total: 4 }))).toHaveAttribute("aria-hidden", "true")
     expect(screen.getByDisplayValue("s3cret-pw")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: t("certReveal.installStep.installed") }))
 
