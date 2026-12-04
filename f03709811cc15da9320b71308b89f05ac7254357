@@ -1,0 +1,18 @@
+greengate-provenance-v1
+commit 4e6ce72094d2a6b7a3250f8eb55a631e6b1209d2
+tree f03709811cc15da9320b71308b89f05ac7254357
+canon 99cb8f724d2904187b5c99d270e9e8d94063250e
+patch cc8e632d5ce43cfecf46287581c8ebaee9e7aeb2
+plan docs/plans/2026-12-04-cert-row-dates-as-strings.md 81e9a86d3750db1e4e6b68d7b975b060350b01ff4cd974832d652e8e9bcea355
+review reviewed 066a7753b20777bac79ee387c31ae243e1fe374d78e086e9fd0161c2b2675ec4
+code-review backend reviewed 066a7753b20777bac79ee387c31ae243e1fe374d78e086e9fd0161c2b2675ec4
+code-review lang:typescript reviewed 066a7753b20777bac79ee387c31ae243e1fe374d78e086e9fd0161c2b2675ec4
+preview approved
+producer greenbelay 6.23.2
+
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg7UOvJ8myo4dhW907VFty7T/bUV
+RFQerK+MWJ4bjChwcAAAAUZ3JlZW5nYXRlLXByb3ZlbmFuY2UAAAAAAAAABnNoYTUxMgAA
+AFMAAAALc3NoLWVkMjU1MTkAAABAwPzczFnRO/De7O8kRhVz06ZMGZH9IgFGu7qDElIRVT
+J0tjNMFc76Tk/3WEqF5y2sC2Tn/eNQPZKfpVVg0Y0qDw==
+-----END SSH SIGNATURE-----
