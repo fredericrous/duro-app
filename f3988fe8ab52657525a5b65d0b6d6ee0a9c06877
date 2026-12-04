@@ -1,0 +1,20 @@
+greengate-provenance-v1
+commit f3988fe8ab52657525a5b65d0b6d6ee0a9c06877
+tree 80ec627aec42fb038e7ac6cba7d647f3dd585f31
+canon 7ef96ef1971caa39b154068c93f7f86019d6852e
+patch 0cbc0c17cb30bf780bfa44eab7f1c8ff578fd43d
+plan docs/plans/2026-12-03-guided-cert-install.md fb1a01cace4c3357d4fe5fb42cae9ac37c4fc8c537f64912654a8464bf6302b0
+review reviewed 3101d4538eba33d3a28572819dba5dd22dcaef0467073e2d45d0b4bff7687d11
+code-review backend carried 3c95b0059fb8af35709348eb02a0432e9b874067d2001704587c56e09787db7f
+code-review lang:typescript carried 3c95b0059fb8af35709348eb02a0432e9b874067d2001704587c56e09787db7f
+code-review react reviewed 3101d4538eba33d3a28572819dba5dd22dcaef0467073e2d45d0b4bff7687d11
+code-review ui-design reviewed 3101d4538eba33d3a28572819dba5dd22dcaef0467073e2d45d0b4bff7687d11
+preview approved
+producer greenbelay 6.20.0
+
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg7UOvJ8myo4dhW907VFty7T/bUV
+RFQerK+MWJ4bjChwcAAAAUZ3JlZW5nYXRlLXByb3ZlbmFuY2UAAAAAAAAABnNoYTUxMgAA
+AFMAAAALc3NoLWVkMjU1MTkAAABAO4yxyONAS1we9Y9NY0YBcxLw5cmlH5mIm2jv++b775
+Y+J2tBEpAPomeaRD1jA9gh8h7a4MPPFxo1PWa4M8gKBw==
+-----END SSH SIGNATURE-----
