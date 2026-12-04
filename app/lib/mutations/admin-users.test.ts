@@ -345,7 +345,7 @@ describe("handleAdminUsersMutation", () => {
         { intent: "revokeCert", serialNumber: "sn-stuck" },
         new Map([["sn-stuck", cert("sn-stuck", "failed")]]),
       )
-      expect(result).toMatchObject({ error: expect.stringContaining("it will be retried") })
+      expect(result).toMatchObject({ error: expect.stringContaining("it will be retried"), retrying: true })
       expect(rearms).toEqual([
         {
           eventType: "cert.revocation_rearmed",

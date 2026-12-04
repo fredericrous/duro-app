@@ -26,11 +26,16 @@ function CertRevokeButton({
   const isRevoking = fetcher.state !== "idle"
   // A failed revoke is the expected outcome of a Retry while the CA is still
   // down: say so, or the button just flips back with nothing shown.
+  // A Retry whose CA call fails again is the expected outcome while the CA
+  // is down: the row goes back to the sweeper, so say so. Any other error
+  // (not found, already revoked, forbidden) is shown as the action words it.
   useFetcherToast(fetcher, {
-    render: (data) =>
-      data != null && typeof data === "object" && "error" in data
+    render: (data) => {
+      if (data == null || typeof data !== "object" || !("error" in data)) return null
+      return "retrying" in data && data.retrying === true
         ? { variant: "error", message: t("admin.users.certs.revokeFailedRetrying") }
-        : null,
+        : { variant: "error", message: String(data.error) }
+    },
   })
 
   return (
