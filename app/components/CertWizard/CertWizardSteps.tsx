@@ -90,10 +90,13 @@ function PasswordBox({ password, onClear }: { password: string; onClear: () => v
           {t("invite.password.copyFailed")}
         </Text>
       )}
-      <Inline gap="sm">
+      <Inline gap="sm" align="center">
         <Button variant="link" size="small" onClick={onClear}>
           {t("certReveal.password.clear")}
         </Button>
+        <Text variant="bodySm" color="muted">
+          {t("certReveal.password.clearHint")}
+        </Text>
       </Inline>
     </Stack>
   )
@@ -162,17 +165,21 @@ export function RevealStep({
           </Text>
         )}
       </Stack>
-      {failed && (
-        <Stack gap="xs">
+      {/* Mounted from the start, filled on failure: a region that appears
+          already holding its text is often not announced. */}
+      <LiveRegion politeness="assertive">
+        {failed ? (
           <Text as="p" variant="bodySm" color="error">
             {t("certReveal.revealFailed")}
           </Text>
-          <Inline gap="sm">
-            <Button variant="secondary" size="small" onClick={onRetry}>
-              {t("certReveal.revealStep.retry")}
-            </Button>
-          </Inline>
-        </Stack>
+        ) : null}
+      </LiveRegion>
+      {failed && (
+        <Inline gap="sm">
+          <Button variant="secondary" size="small" onClick={onRetry}>
+            {t("certReveal.revealStep.retry")}
+          </Button>
+        </Inline>
       )}
       <Text as="p" variant="bodySm" color="muted">
         {t("invite.password.oneTime")}
@@ -421,7 +428,9 @@ export function TestStep({
     return (
       <Stack gap="lg">
         <WizardHeader step={4} />
-        <StepHeading focus>{t("certReveal.testStep.readyTitle", { device })}</StepHeading>
+        <StepHeading key="match" focus>
+          {t("certReveal.testStep.readyTitle", { device })}
+        </StepHeading>
         <LiveRegion visuallyHidden>{announcement}</LiveRegion>
         <Callout variant="success" align="start">
           <Stack gap="xs">
@@ -439,7 +448,9 @@ export function TestStep({
   return (
     <Stack gap="lg">
       <WizardHeader step={4} />
-      <StepHeading focus={focus}>{t("certReveal.testStep.title")}</StepHeading>
+      <StepHeading key="test" focus={focus}>
+        {t("certReveal.testStep.title")}
+      </StepHeading>
       <LiveRegion visuallyHidden>{announcement}</LiveRegion>
       {checking ? (
         <Inline gap="sm" align="center">

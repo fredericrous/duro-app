@@ -1545,7 +1545,8 @@
     "password": {
       "label": "Certificate password",
       "keep": "You’ll need this password in a moment. Keep this page open.",
-      "clear": "Clear password"
+      "clear": "Clear password",
+      "clearHint": "You’ll need a new link to get another password."
     },
     "downloadStep": {
       "title": "Download your certificate",

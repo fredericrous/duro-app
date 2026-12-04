@@ -181,7 +181,13 @@ function DeviceNameCard() {
     )
   }
   return (
-    <fetcher.Form method="post">
+    <fetcher.Form
+      method="post"
+      onSubmit={(event) => {
+        // Enter in the field bypasses the disabled Save button.
+        if (value.trim() === "") event.preventDefault()
+      }}
+    >
       <html.input type="hidden" name="intent" value="name" />
       <Stack gap="xs">
         <Text as="p" variant="bodySm" color="muted">
@@ -190,6 +196,7 @@ function DeviceNameCard() {
         <InputGroup.Root>
           <Input
             name="label"
+            required
             value={value}
             placeholder={t("certReveal.name.placeholder")}
             onChange={(e) => setValue(e.target.value)}
@@ -237,11 +244,22 @@ function RevealError({ error, token }: { error: CertRevealError; token: string }
 }
 
 /** The already-revealed page: a new tab, or a tab that no longer holds the password. */
-function RevealedCard({ email, canName, downloadHref }: { email: string; canName: boolean; downloadHref: string }) {
+function RevealedCard({
+  email,
+  canName,
+  downloadHref,
+  focus,
+}: {
+  email: string
+  canName: boolean
+  downloadHref: string
+  /** The person just cleared the password: this page is what replaced it. */
+  focus: boolean
+}) {
   const { t } = useTranslation()
   return (
     <Stack gap="lg">
-      <Heading level={1}>{t("certReveal.revealed.title")}</Heading>
+      <StepHeading focus={focus}>{t("certReveal.revealed.title")}</StepHeading>
       <Text as="p" color="muted">
         <Trans i18nKey="certReveal.revealed.note" values={{ email }} components={{ strong: <html.strong /> }} />
       </Text>
@@ -269,7 +287,9 @@ function BrowserGuard({ browser, pageUrl, onBypass }: { browser: CertBrowser; pa
   if (view === "confirm") {
     return (
       <Stack gap="md">
-        <StepHeading focus>{t("certReveal.guard.confirm.title")}</StepHeading>
+        <StepHeading key="confirm" focus>
+          {t("certReveal.guard.confirm.title")}
+        </StepHeading>
         <Callout variant="warning" align="start">
           <Text as="p">{t("certReveal.guard.confirm.body")}</Text>
         </Callout>
@@ -284,7 +304,9 @@ function BrowserGuard({ browser, pageUrl, onBypass }: { browser: CertBrowser; pa
   }
   return (
     <Stack gap="md">
-      <StepHeading focus={view === "returned"}>{t("certReveal.title")}</StepHeading>
+      <StepHeading key="card" focus={view === "returned"}>
+        {t("certReveal.title")}
+      </StepHeading>
       <UnsupportedBrowser
         onIos={os === "ios"}
         copy="certReveal"
@@ -334,6 +356,7 @@ function CertFlow({
   // Fixed once, at the reveal or from the resumed entry: a step change never extends it.
   const expiresAt = useRef(saved?.expiresAt ?? null)
   const [attempt, setAttempt] = useState(0)
+  const [cleared, setCleared] = useState(false)
   const [done, setDone] = useState(false)
   const fetcher = useFetcher<RevealResponse>({ key: `reveal:${token}:${attempt}` })
   const password = fetcher.data?.password ?? stored
@@ -359,11 +382,12 @@ function CertFlow({
   const clearPassword = () => {
     setStored(null)
     expiresAt.current = null
+    setCleared(true)
     setAttempt((a) => a + 1)
   }
 
   if (password === null && data.revealed) {
-    return <RevealedCard email={data.email} canName={data.canName} downloadHref={downloadHref} />
+    return <RevealedCard email={data.email} canName={data.canName} downloadHref={downloadHref} focus={cleared} />
   }
   if (password === null || step === 1) {
     return (
@@ -372,7 +396,7 @@ function CertFlow({
         email={data.email}
         password={password}
         failed={fetcher.data?.revealed === false}
-        focus={moved}
+        focus={moved || attempt > 0}
         nameCard={data.canName ? <DeviceNameCard /> : null}
         onScratchStart={() => {
           if (fetcher.state === "idle" && fetcher.data == null) fetcher.submit({ intent: "reveal" }, { method: "post" })

@@ -414,8 +414,11 @@ describe("CertRevealPage reveal step", () => {
       return posts === 1 ? { revealed: false, password: null } : { revealed: true, password: "s3cret-pw" }
     })
     fireEvent.click(await screen.findByRole("button", { name: "scratch to reveal" }))
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(t("certReveal.revealFailed")))
     fireEvent.click(await screen.findByRole("button", { name: t("certReveal.revealStep.retry") }))
     await waitFor(() => expect(screen.queryByText(t("certReveal.revealFailed"))).not.toBeInTheDocument())
+    const retryHeading = screen.getByRole("heading", { name: t("certReveal.revealStep.title") })
+    await waitFor(() => expect(retryHeading.parentElement).toHaveFocus())
     expect(posts).toBe(1)
     fireEvent.click(await screen.findByRole("button", { name: "scratch to reveal" }))
     expect(await screen.findByDisplayValue("s3cret-pw")).toBeInTheDocument()
@@ -527,9 +530,34 @@ describe("CertRevealPage guided steps", () => {
   it("forgets the password on Clear password", async () => {
     keepSession(3)
     renderReveal(page({ revealed: true }))
-    fireEvent.click(await screen.findByRole("button", { name: t("certReveal.password.clear") }))
-    expect(await screen.findByText(t("certReveal.revealed.title"))).toBeInTheDocument()
+    expect(await screen.findByText(t("certReveal.password.clearHint"))).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: t("certReveal.password.clear") }))
+    const revealedHeading = await screen.findByRole("heading", { name: t("certReveal.revealed.title") })
+    await waitFor(() => expect(revealedHeading.parentElement).toHaveFocus())
     expect(sessionStorage.getItem("cert-reveal:tok")).toBeNull()
+  })
+
+  it("moves focus to the ready heading when a retest matches after the person already moved on", async () => {
+    mockCheckCertMatch.mockResolvedValueOnce("unreachable").mockResolvedValueOnce("match")
+    keepSession(3)
+    renderReveal(page({ revealed: true }))
+    fireEvent.click(await screen.findByRole("button", { name: t("certReveal.installStep.installed") }))
+    await screen.findByRole("heading", { name: t("certReveal.testStep.failTitle") })
+    fireEvent.click(screen.getByRole("button", { name: t("certReveal.testStep.again") }))
+    const readyHeading = await screen.findByRole("heading", { name: /ready/i })
+    await waitFor(() => expect(readyHeading.parentElement).toHaveFocus())
+  })
+
+  it("never posts a blank device name, not even by pressing Enter in the field", async () => {
+    const action = vi.fn(() => ({ named: true, label: "Pixel" }))
+    renderReveal(page({ revealed: true, canName: true }), action)
+    const field = await screen.findByRole("textbox")
+    fireEvent.change(field, { target: { value: "   " } })
+    fireEvent.submit(field.closest("form") as HTMLFormElement)
+    expect(action).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: "Pixel" } })
+    fireEvent.submit(field.closest("form") as HTMLFormElement)
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1))
   })
 
   it.each([
