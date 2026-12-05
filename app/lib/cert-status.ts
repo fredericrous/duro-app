@@ -45,6 +45,7 @@ export function isRevocationInFlight(cert: Pick<UserCertificate, "revokeState">)
  */
 export function canRetryRevocation(cert: UserCertificate): boolean {
   return certStatus(cert) === "failed" && new Date(cert.expiresAt) >= new Date()
+}
 
 export function statusVariant(status: string): "success" | "error" | "warning" | "default" | "info" {
   switch (status) {
