@@ -9,6 +9,7 @@ import { requireAdmin, requireAdminAction } from "~/lib/admin-guard.server"
 import { UserManager } from "~/lib/services/UserManager.server"
 import { InviteRepo } from "~/lib/services/InviteRepo.server"
 import { CertificateRepo, type UserCertificate } from "~/lib/services/CertificateRepo.server"
+import { certStatus } from "~/lib/cert-status"
 import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
 import { handleAdminUsersMutation, parseAdminUsersMutation } from "~/lib/mutations/admin-users"
 import {
@@ -287,24 +288,40 @@ export default function AdminIdentitiesPage({ loaderData }: Route.ComponentProps
     })
   }, [])
 
+  const panelCerts = useMemo(
+    () => (certPanelUserId ? ((certsByUser as Record<string, UserCertificate[]>)[certPanelUserId] ?? []) : []),
+    [certPanelUserId, certsByUser],
+  )
+  // Only an active cert can be revoked in a batch: a row that became failed or
+  // pending after it was ticked has no checkbox, so it must not be counted or
+  // submitted with the batch.
+  const activeSelectedCerts = useMemo(
+    () =>
+      new Set(
+        panelCerts
+          .filter((c) => certStatus(c) === "active" && selectedCerts.has(c.serialNumber))
+          .map((c) => c.serialNumber),
+      ),
+    [panelCerts, selectedCerts],
+  )
+
   useEffect(() => {
     if (certPanelUserId) {
       const identity = identities.find((i) => i.uid === certPanelUserId)
-      const certs = (certsByUser as Record<string, UserCertificate[]>)[certPanelUserId] ?? []
       setContent(
         <CertPanelContent
           t={t}
           certPanelUser={identity ? { displayName: identity.displayName } : undefined}
           certPanelUserId={certPanelUserId}
-          certPanelCerts={certs}
-          selectedCerts={selectedCerts}
+          certPanelCerts={panelCerts}
+          selectedCerts={activeSelectedCerts}
           toggleCert={toggleCert}
           onClose={closeCertPanel}
           onRevokeSelected={() => setConfirmBulk("certs")}
         />,
       )
     }
-  }, [certPanelUserId, selectedCerts, identities, certsByUser, setContent, t, toggleCert, closeCertPanel])
+  }, [certPanelUserId, panelCerts, activeSelectedCerts, identities, setContent, t, toggleCert, closeCertPanel])
 
   const revokeFetcher = useFetcher()
   const certRevokeFetcher = useFetcher()
@@ -338,7 +355,9 @@ export default function AdminIdentitiesPage({ loaderData }: Route.ComponentProps
   }
 
   const handleRevokeCerts = () => {
-    certRevokeFetcher.submit(buildBatchForm("revokeCertsBatch", "serialNumbers", selectedCerts), { method: "post" })
+    certRevokeFetcher.submit(buildBatchForm("revokeCertsBatch", "serialNumbers", activeSelectedCerts), {
+      method: "post",
+    })
     setSelectedCerts(new Set())
   }
 
@@ -571,7 +590,7 @@ export default function AdminIdentitiesPage({ loaderData }: Route.ComponentProps
               <Text as="p">
                 {confirmBulk === "users"
                   ? t("admin.users.certs.confirmRevokeUsersBody", { count: selectedUserIds.length })
-                  : t("admin.users.certs.confirmRevokeCertsBody", { count: selectedCerts.size })}
+                  : t("admin.users.certs.confirmRevokeCertsBody", { count: activeSelectedCerts.size })}
               </Text>
               <Text as="p" color="muted" variant="bodySm">
                 {t("admin.users.certs.confirmRevokeWarning")}

@@ -3,7 +3,7 @@ import { html } from "react-strict-dom"
 import { Badge, Button, Checkbox, List } from "@greenharness/greenrack-ui"
 import { DetailSurface } from "~/components/admin/AdminDetailSurface"
 import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
-import { canRetryRevocation, certStatus } from "~/lib/cert-status"
+import { canRetryRevocation, certStatus, statusVariant } from "~/lib/cert-status"
 import { useFetcherToast } from "~/lib/useFetcherToast"
 
 /**
@@ -48,7 +48,8 @@ function CertRevokeButton({
         variant="danger"
         size="small"
         disabled={isRevoking}
-        aria-label={isRevoking ? undefined : accessibleLabel}
+        aria-label={accessibleLabel}
+        aria-busy={isRevoking || undefined}
       >
         {isRevoking ? t("admin.users.actions.revoking") : label}
       </Button>
@@ -114,7 +115,7 @@ export function CertPanelContent({
                   </List.Description>
                 </List.Content>
                 <List.Actions>
-                  <Badge variant={isActive ? "success" : status === "expired" ? "default" : "error"} size="sm">
+                  <Badge variant={statusVariant(status)} size="sm">
                     {t(`admin.users.certs.${status}`)}
                   </Badge>
                   {isActive && (
