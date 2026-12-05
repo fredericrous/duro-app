@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest"
-import { certStatus, statusVariant } from "./cert-status"
+import { certStatus, isRevocationInFlight, statusVariant } from "./cert-status"
 import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
 
 const base = (overrides: Partial<UserCertificate> = {}): UserCertificate =>
@@ -52,5 +52,14 @@ describe("statusVariant", () => {
     ["anything-else", "default"],
   ] as const)("maps %s → %s", (status, variant) => {
     expect(statusVariant(status)).toBe(variant)
+  })
+})
+
+describe("isRevocationInFlight", () => {
+  it("holds while a revocation is pending or failed, and not otherwise", () => {
+    expect(isRevocationInFlight(base())).toBe(false)
+    expect(isRevocationInFlight(base({ revokeState: "pending" }))).toBe(true)
+    expect(isRevocationInFlight(base({ revokeState: "failed" }))).toBe(true)
+    expect(isRevocationInFlight(base({ revokedAt: "2026-01-02T00:00:00Z", revokeState: "completed" }))).toBe(false)
   })
 })

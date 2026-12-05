@@ -11,6 +11,7 @@ import { resendCert } from "~/lib/workflows/invite.server"
 import { requirePrincipal } from "~/lib/governance/current-principal.server"
 import { revokeSerialForUser } from "~/lib/workflows/cert-revocation.server"
 import { reissueClaimLink } from "~/lib/workflows/cert-reveal.server"
+import { isRevocationInFlight } from "~/lib/cert-status"
 import { deviceBudget } from "~/lib/workflows/device-budget.server"
 import { supportedLngs } from "~/lib/i18n"
 import { localeCookieHeader } from "~/lib/i18n.server"
@@ -115,6 +116,8 @@ function handleEmailRevealLink(revealToken: string, auth: AuthInfo) {
 /** One renewal per device per day. */
 const RENEW_COOLDOWN_MS = 24 * 60 * 60 * 1000
 
+const RENEW_WHILE_REVOKING = "This certificate is being revoked, so it can't be renewed. Add a new device instead."
+
 /**
  * Renew one device's certificate.
  *
@@ -143,6 +146,12 @@ function handleRenewCert(serialNumber: string, auth: AuthInfo, delivery: "email"
     // existence of someone else's serial.
     if (!existing || existing.username !== auth.user || existing.revokedAt) {
       return { certError: "Certificate not found" } as SettingsResult
+    }
+    // A revocation under way (pending, or failed and retried) forbids a
+    // replacement. Ownership is proven, so saying why is no oracle; checked
+    // before the cooldown so a fresh cert gets this answer, not a wait.
+    if (isRevocationInFlight(existing)) {
+      return { certError: RENEW_WHILE_REVOKING } as SettingsResult
     }
 
     const successor = yield* certRepo.findLatestRenewalOf(serialNumber)
