@@ -64,8 +64,9 @@ const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
     const existing = yield* certRepo.findBySerial(serial)
     // An expired failed row is not re-armed: nothing retries it, and the
     // re-arm would only write an audit entry. Self-revoke is not this path.
-    // It answers like an unknown serial ("not found or already revoked"), by
-    // design: an expired row cannot be re-armed, so the message is accurate.
+    // It answers like an unknown serial ("not found or already revoked"), on
+    // purpose: the panel never offers Retry on an expired row, so only a stale
+    // or crafted request reaches this answer.
     if (existing?.revokeState === "failed" && !canRetryRevocation(existing)) return "skipped" as const
     const affected = yield* certRepo.markRevokePending(serial)
     if (affected === 0) return "skipped" as const

@@ -360,13 +360,13 @@ describe("handleAdminUsersMutation", () => {
     it("revokeCert on an expired failed row is refused, with no re-arm audit", async () => {
       // Nothing retries an expired row, so a re-arm would only write an audit entry.
       const expired = { ...cert("sn-old", "failed"), expiresAt: new Date(Date.now() - 86400000).toISOString() }
-      const { result, rearms } = await run(
-        { intent: "revokeCert", serialNumber: "sn-old" },
-        new Map([["sn-old", expired]]),
-      )
+      const certs = new Map([["sn-old", expired]])
+      const { result, rearms } = await run({ intent: "revokeCert", serialNumber: "sn-old" }, certs)
       expect(result).toMatchObject({ error: expect.stringContaining("not found or already revoked") })
       expect(result).not.toHaveProperty("retrying")
       expect(rearms).toEqual([])
+      // The refusal writes nothing: the row is still the failed one it was.
+      expect(certs.get("sn-old")?.revokeState).toBe("failed")
     })
 
     it("revokeCert on an active row is a first request, not a re-arm", async () => {
