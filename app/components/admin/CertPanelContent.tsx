@@ -3,11 +3,38 @@ import { html } from "react-strict-dom"
 import { Badge, Button, Checkbox, List } from "@greenharness/greenrack-ui"
 import { DetailSurface } from "~/components/admin/AdminDetailSurface"
 import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
-import { certStatus } from "~/lib/cert-status"
+import { canRetryRevocation, certStatus } from "~/lib/cert-status"
+import { useFetcherToast } from "~/lib/useFetcherToast"
 
-function CertRevokeButton({ serialNumber, t }: { serialNumber: string; t: (key: string) => string }) {
+/**
+ * Posts `revokeCert` for one serial. On a `failed` row the same request is a
+ * Retry: the pending mark resets the attempt count, so a revocation the
+ * sweeper abandoned is retried again (and audited as a re-arm).
+ */
+function CertRevokeButton({
+  serialNumber,
+  label,
+  accessibleLabel,
+  t,
+}: {
+  serialNumber: string
+  label: string
+  accessibleLabel?: string
+  t: (key: string) => string
+}) {
   const fetcher = useFetcher()
   const isRevoking = fetcher.state !== "idle"
+  // A Retry whose CA call fails again is the expected outcome while the CA
+  // is down: the row goes back to the sweeper, so say so. Any other error
+  // (not found, already revoked, forbidden) is shown as the action words it.
+  useFetcherToast(fetcher, {
+    render: (data) => {
+      if (data == null || typeof data !== "object" || !("error" in data)) return null
+      return "retrying" in data && data.retrying === true
+        ? { variant: "error", message: t("admin.users.certs.revokeFailedRetrying") }
+        : { variant: "error", message: String(data.error) }
+    },
+  })
 
   return (
     // The panel renders under the admin layout (DetailPanel or Drawer), not
@@ -16,8 +43,14 @@ function CertRevokeButton({ serialNumber, t }: { serialNumber: string; t: (key: 
     <fetcher.Form method="post" action="/admin/identities">
       <html.input type="hidden" name="intent" value="revokeCert" />
       <html.input type="hidden" name="serialNumber" value={serialNumber} />
-      <Button type="submit" variant="danger" size="small" disabled={isRevoking}>
-        {isRevoking ? t("admin.users.actions.revoking") : t("admin.users.certs.revokeCert")}
+      <Button
+        type="submit"
+        variant="danger"
+        size="small"
+        disabled={isRevoking}
+        aria-label={isRevoking ? undefined : accessibleLabel}
+      >
+        {isRevoking ? t("admin.users.actions.revoking") : label}
       </Button>
     </fetcher.Form>
   )
@@ -57,10 +90,15 @@ export function CertPanelContent({
           {certPanelCerts.map((cert) => {
             const status = certStatus(cert)
             const isActive = status === "active"
+            const canRetry = canRetryRevocation(cert)
             return (
               // The Checkbox alone toggles: a row onClick too would receive the
               // checkbox's bubbled click and undo its change.
-              <List.Item key={cert.id} selected={selectedCerts.has(cert.serialNumber)} disabled={!isActive}>
+              <List.Item
+                key={cert.id}
+                selected={selectedCerts.has(cert.serialNumber)}
+                disabled={!isActive && !canRetry}
+              >
                 {isActive && (
                   <Checkbox
                     checked={selectedCerts.has(cert.serialNumber)}
@@ -79,7 +117,21 @@ export function CertPanelContent({
                   <Badge variant={isActive ? "success" : status === "expired" ? "default" : "error"} size="sm">
                     {t(`admin.users.certs.${status}`)}
                   </Badge>
-                  {isActive && <CertRevokeButton serialNumber={cert.serialNumber} t={t} />}
+                  {isActive && (
+                    <CertRevokeButton
+                      serialNumber={cert.serialNumber}
+                      label={t("admin.users.certs.revokeCert")}
+                      t={t}
+                    />
+                  )}
+                  {canRetry && (
+                    <CertRevokeButton
+                      serialNumber={cert.serialNumber}
+                      label={t("admin.users.certs.retryRevoke")}
+                      accessibleLabel={t("admin.users.certs.retryRevokeSerial", { serial: cert.serialNumber })}
+                      t={t}
+                    />
+                  )}
                 </List.Actions>
               </List.Item>
             )

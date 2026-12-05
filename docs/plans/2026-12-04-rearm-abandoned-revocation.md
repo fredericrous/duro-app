@@ -1,0 +1,97 @@
+---
+status: done
+branch: prog/follow-ups/t24-rearm-abandoned-revocation
+repos: [duro-app]
+adrs: []
+ticket: duro-app:follow-ups/t24-rearm-abandoned-revocation
+plan-id: p-01M91FA74WH0FGDT3ZVFN6BNY4
+---
+
+# A fresh revoke request re-arms an abandoned revocation
+
+## Review panel
+
+1. 👉 **Decide:** none — approve if a person's revoke request may always reset the attempt cap (the sweeper never does).
+2. 📍 duro-app · 1 phase · next: Phase 1. Panel: backend, lang:typescript, react, ui-design (sonnet), codex.
+3. **Changed by review:** `cert.revocation_rearmed` audit replaces a log line (codex); dev CA always succeeds, so the browser check expects completion; selection stays active-only.
+4. **Verdicts:** 3 approve, 1 approve-with-changes; 7 carried; words 700 → 988 (×1.41, the audit event the ticket asks for); remove 0, merge 0.
+
+📄 Full reviews: [2026-12-04-rearm-abandoned-revocation.reviews.md](2026-12-04-rearm-abandoned-revocation.reviews.md)
+
+## Picture
+
+```
+ sweeper: 20 transient failures -> revoke_attempts = 20 (abandoned)
+
+ today                           after this plan
+ -----                           ---------------
+ admin panel: no button          admin panel: "Retry revocation"
+ owner /devices "Retry?"         owner "Retry?" or admin Retry
+   markRevokePending               markRevokePending
+   attempts stays 20               attempts = 0
+   Vault fails -> 21               Vault fails -> 1
+   never swept again               swept again with backoff
+```
+
+A person's retry used to leave the count above the cap; after this plan it
+resets the count, so a failed retry goes back to the sweeper.
+
+## Goal
+
+A revocation the sweeper abandoned at `MAX_REVOKE_ATTEMPTS` can only be re-armed with SQL today. Every person-initiated revoke already goes through `markRevokePending` or `revokeAllForUser`, but neither resets `revoke_attempts`, so a retry whose inline Vault call fails stays above the cap and is never swept again. Both writes reset the count to 0, and the admin identities cert panel offers a Retry on an unexpired failed row, so an admin can re-arm without SQL.
+
+## Non-goals
+
+- No worker command and no new admin route: the existing `revokeCert` intent is the re-arm.
+- No re-arm event from the whole-user paths (`revokeAllForUser`: revoke-all, invite and user revoke, recovery approval). They reset the count too, and their own action is the request; `cert.revoked` still records each completion.
+- No confirm step on Retry, matching the existing Revoke button; `revoke_error` is not shown in the panel.
+- The homelab rule `ClientCertRevocationAbandoned` is not edited here (another repository); its description is filed as a follow-up if it names SQL as the fix.
+- The sweeper's own writes (`markRevokeFailed`, `markRevokeAbandoned`) are unchanged: only a person's request re-arms.
+
+## Code review
+
+- duro-app: backend, lang:typescript, react, ui-design
+
+## Behaviour
+
+- Audit: admin `revokeCert`, `revokeCertsBatch` and the settings self-revoke read the row (`findBySerial`) before `markRevokePending`; when it was `failed` and the mark claimed it, they emit `cert.revocation_rearmed` (actor = resolved principal id, target `user_certificate`/serial, metadata owner and path `admin` or `self`), whatever the inline CA call then does. An audit failure is logged and never blocks the revoke, as `cert.revoked`'s is. `cert.revoked` stays the completion event.
+- `markRevokePending` and `revokeAllForUser` set `revoke_attempts = 0` with `revoke_state = 'pending'`. Their callers are all person-initiated: admin `revokeCert`, `revokeCertsBatch`, `revokeAllCerts(Batch)`, settings self-revoke, the reveal link (`revokeSupersededCert`), invite/user revoke and recovery approval. The sweeper calls neither. The doc comments say so: only an explicit request re-arms. A person can re-arm again and again; each is an explicit request, not a loop, so the bound on automatic retries holds. A sweep in flight during a re-arm is safe: `markRevokeFailed` counts up from the reset, and `markRevokeCompleted` touches only a row with `revoked_at IS NULL`.
+- A re-armed row whose inline retry fails transiently gets `revoke_attempts = 1` and is due again after its backoff; the abandoned gauge (`revoke_attempts >= MAX`) drops it, so the alert clears.
+- A permanent CA refusal on the retry abandons it again at once (unchanged `markRevokeAbandoned`).
+- Admin cert panel (`CertPanelContent`): `canRetry` is status `failed` and not expired (`certStatus` says `failed` for expired rows too). The item gets `disabled={!isActive && !canRetry}`, so expired and revoked rows stay disabled. A `canRetry` row shows `CertRevokeButton` with a `label` prop, "Retry revocation", an `aria-label` naming the serial, and the existing `revoking` pending text, posting `intent=revokeCert`. It has no checkbox, so selection stays active-only (the Checkbox alone toggles). It shows on a row still in sweeper backoff too; the reset is harmless there. After a transient failure the row stays `failed` with Retry; after success it reads revoked. Who may trigger: an admin on `/admin/identities` (the route's existing admin guard), and the owner through the existing `/devices` "Revocation failed. Retry?" button.
+- A failed revoke from the panel, Retry or Revoke, now toasts (the Revoke button used to fail silently). Only a `retrying: true` result (`RevokeFailed`: the row went back to the sweeper) says it will be retried; any other error shows the action's own text.
+
+## Phases
+
+- [x] Phase 1 — reset in both repo writes with doc comments; `cert.revocation_rearmed` emitted by the three single-serial paths, with mutation tests (a failed row re-armed with a transiently failing CertManager records the event and attempts 1; an active row records none); admin panel Retry button with `admin.users.certs.retryRevoke` in `en` and `fr`; tests: a repo test (abandon → not due → `markRevokePending` and, on another row, `revokeAllForUser` → attempts 0, not due for its 2 minutes, due after a backdate), a workflow test (abandon → re-arm + `revokeSerialForUser` with a transiently (not permanent) failing CertManager → attempts 1 → backdate `revoke_next_at` → in `listDueRevocations` → `sweepRevocations` with a succeeding CertManager → revoked), a `CertPanelContent` test (one Retry button on a failed unexpired row; none on a failed expired or active row; the failed row has no checkbox beside an active row that has one; a Retry the CA refuses again toasts that it will be retried, any other error shows the action's own text); ticket Resolution: `app/lib/services/CertificateRepo.server.ts`, `app/lib/mutations/admin-users.ts`, `app/lib/mutations/settings.ts`, `app/lib/workflows/cert-revocation.server.ts`, `app/lib/mutations/admin-users.test.ts`, `app/lib/mutations/settings.test.ts`, `app/lib/services/CertificateRepo.server.test.ts`, `app/lib/workflows/revocation-sweep.server.test.ts`, `app/components/admin/CertPanelContent.tsx`, `app/components/admin/CertPanelContent.test.tsx`, `app/components/admin/AdminDetailSurface.test.tsx`, `app/lib/cert-status.ts`, `app/lib/db/seed-dev-revocations.server.ts`, `app/lib/db/seed-dev-revocations.server.test.ts`, `app/lib/db/client.server.ts`, `app/locales/en/translation.json`, `app/locales/fr/translation.json`, `docs/programmes/follow-ups/t24-rearm-abandoned-revocation.md`
+
+## Decision log
+
+- 2026-12-04 — Re-arm in the existing pending writes rather than a new `rearmRevocation` method, because every caller of them is already a person's fresh revoke request, and a separate method would leave the /devices Retry button broken.
+
+- 2026-12-04 — The dev store is in-memory and seeded at boot, so the browser check needs a seeded abandoned row: `app/lib/db/seed-dev-revocations.server.ts` (bob's `aa:bb:cc:dd:00:00:00:06`, `failed`, 20 attempts), called from `client.server.ts`. Its own file, not `seed-dev.server.ts`, because touching that file gates on a warning already on main (`seedDevGovernance` cognitive complexity 24); `20` written out because importing `MAX_REVOKE_ATTEMPTS` would close a module cycle through `client.server`.
+- 2026-12-04 — `markAndRevokeAdminSerial` extracted in `admin-users.ts`: the re-arm audit put `handleAdminUsersMutation` at 109 lines (limit 100); `revokeCert` and `revokeCertsBatch` share it.
+
+## Preview
+
+evidence: the admin identities cert panel at 1440 px with a seeded abandoned row, before (no button) and after (Retry revocation), via verify-duro-app and browser-check.
+
+## Verification
+
+- Phase 1: the workflow test, written first, on main's repo → fails at attempts (21, not 1) and the row not due → failed on main's `CertificateRepo`: `expected 21 to be 1`; passes with the reset.
+- Phase 1: the new tests pass; `pnpm typecheck`, `pnpm lint` (0 errors), full `pnpm test` → typecheck 0 errors, lint 0 errors, 181 files and 1789 tests passed (tree e0889ac0228c). Again on the rebased pushed tree 02eee5415f45: typecheck and lint 0 errors; 1795 of 1796 tests passed, the one failure `cert.$revealToken.test.tsx` "forgets the kept password once the link is consumed" (a file this branch does not touch) passed 48/48 on three reruns alone: a flake under load (load average near 50), filed as a follow-up.
+- Phase 1: verify-duro-app: seed a cert with `revoke_state='failed'`, `revoke_attempts=20`, open its identity's cert panel → the row shows the failed badge and "Retry revocation"; the button is not dimmed and is clickable at 1440 px and in the narrow Drawer; with the dev `CertManagerDev` (its revoke always succeeds) clicking Retry completes the revocation and the panel shows revoked, with `cert.revocation_rearmed` emitted (in dev, `AuditServiceDev` logs it; `settings.test.ts` proves the `audit_events` row on PGlite). The transient-failure path is proven by the mutation and workflow tests, not the browser. → browser-check (tree e0889ac0228c): Bob's panel at 1280 shows the failed row with badge "Failed", no checkbox, one button "Retry revocation" named "Retry revocation of aa:bb:cc:dd:00:00:00:06", opacity 1 and pointer-events auto (row and button); clicking the row text shows no batch footer; Retry posts `intent=revokeCert`, `serialNumber=…:06` to `/admin/identities.data`, 200, and the row reads "Revoked"; at 390 the Drawer shows the now-revoked row. The dev audit is a logging double (`AuditServiceDev`, nothing in `audit_events`): the server log shows `emit cert.revocation_rearmed` (actor `p-dev`, target the serial) then `emit cert.revoked`. No console errors; every request to 127.0.0.1. `drive home catalog settings admin` passed. Evidence: `attestations/e0889ac0228c`.
+
+## Outcome
+
+Shipped: a person's revoke request resets `revoke_attempts` (`markRevokePending`, `revokeAllForUser`), so an abandoned revocation is retried again; admin gets "Retry revocation" on an unexpired failed row of the identities cert panel; admin `revokeCert`, `revokeCertsBatch` and the settings self-revoke emit `cert.revocation_rearmed`. Not shown in the browser: the failure toast (the dev CA always succeeds; component tests cover both toasts). Follow-up filed: the homelab `ClientCertRevocationAbandoned` description still says nothing retries them.
+
+## Implementation review
+
+- implementation-review (opus; r1 66k 58 s, deltas 37k 50 s, 26k 31 s, 28k 9 s): approve-with-changes; fixed: un-failable row-click assertion, duplicated expiry clock (`canRetryRevocation`), toast promising a retry on every error, stale comment, plan record.
+- backend (sonnet; r1 44k 29 s, deltas 23k 13 s, 17k 6 s): approve; fixed: audit-failure log names serial and actor, seed pinned to the cap by a test; deliberate: read-then-mark may audit a re-arm twice under concurrency; reveal link and whole-user paths reset without a re-arm event (no principal id; own action is the request).
+- lang:typescript (sonnet; r1 34k 17 s, delta 22k 8 s): approve; deliberate: test fixtures cast as the sibling tests do; two button branches kept.
+- react (sonnet; r1 39k 15 s, delta 21k 12 s): approve; fixed: aria-label dropped while pending, mock reset, catalog-built matchers; deliberate: Revoke names without serial (pre-existing).
+- ui-design via interface-review (opus; r1 55k 76 s, deltas 39k 47 s, 23k 25 s, 25k 12 s): approve; fixed: failed Retry now toasts (catalog en/fr), only promising a retry when one is due; brief carries traits and the token rule.
+
+<!-- panel: repos=duro-app adds= reviewers=backend,lang:typescript,react,ui-design,codex body-sha=409f76569ab8 -->

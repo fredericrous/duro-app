@@ -296,6 +296,87 @@ describe("handleAdminUsersMutation", () => {
     expect(mutationResponse).toEqual({ certRevoked: true, serialNumber: "sn-1" })
   })
 
+  describe("re-arming a failed revocation", () => {
+    const cert = (serialNumber: string, revokeState: string | null): UserCertificate => ({
+      id: serialNumber,
+      inviteId: null,
+      userId: null,
+      username: "alice",
+      email: "alice@example.com",
+      label: null,
+      serialNumber,
+      issuedAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      revokedAt: null,
+      revokeState,
+      revokeError: revokeState === "failed" ? "vault 503" : null,
+      renewedFromSerial: null,
+      claimedPlatform: null,
+    })
+
+    const run = (mutation: AdminUsersMutation, certs: Map<string, UserCertificate>) => {
+      const events: Array<{ eventType: string; actorId?: string; targetId?: string; metadata?: unknown }> = []
+      const layer = Layer.mergeAll(
+        // The CA is still down: the inline retry fails again.
+        Layer.succeed(CertManager, { revokeCert: () => Effect.fail(new Error("vault 503")) } as any),
+        mockCertRepo(certs),
+        mockInviteRepo,
+        mockUserManager,
+        mockEmailService,
+        mockPreferencesRepo,
+        mockCertRevealRepo,
+        Layer.succeed(
+          AuditService,
+          AuditService.of({
+            emit: (event) => Effect.sync(() => void events.push(event)),
+            query: () => Effect.succeed([]),
+            subscribe: () => Effect.succeed(() => {}),
+          }),
+        ),
+        mockPrincipalRepo,
+      )
+      return Effect.runPromise(handleAdminUsersMutation(mutation, "admin").pipe(Effect.provide(layer))).then(
+        (result) => ({ result, rearms: events.filter((e) => e.eventType === "cert.revocation_rearmed") }),
+      )
+    }
+
+    it("revokeCert on a failed row audits the re-arm even when the CA fails again", async () => {
+      const { result, rearms } = await run(
+        { intent: "revokeCert", serialNumber: "sn-stuck" },
+        new Map([["sn-stuck", cert("sn-stuck", "failed")]]),
+      )
+      expect(result).toMatchObject({ error: expect.stringContaining("it will be retried"), retrying: true })
+      expect(rearms).toEqual([
+        {
+          eventType: "cert.revocation_rearmed",
+          actorId: "principal-admin-uuid",
+          targetType: "user_certificate",
+          targetId: "sn-stuck",
+          metadata: { username: "alice", path: "admin" },
+        },
+      ])
+    })
+
+    it("revokeCert on an active row is a first request, not a re-arm", async () => {
+      const { rearms } = await run(
+        { intent: "revokeCert", serialNumber: "sn-live" },
+        new Map([["sn-live", cert("sn-live", null)]]),
+      )
+      expect(rearms).toEqual([])
+    })
+
+    it("revokeCertsBatch audits only the rows that were failed", async () => {
+      const { rearms } = await run(
+        { intent: "revokeCertsBatch", serialNumbers: ["sn-stuck", "sn-live"] },
+        new Map([
+          ["sn-stuck", cert("sn-stuck", "failed")],
+          ["sn-live", cert("sn-live", null)],
+        ]),
+      )
+      expect(rearms.map((e) => e.targetId)).toEqual(["sn-stuck"])
+    })
+  })
+
   it("revokeCert returns error for non-existent serial", async () => {
     const mutation: AdminUsersMutation = { intent: "revokeCert", serialNumber: "nonexistent" }
     const mutationResponse = await Effect.runPromise(

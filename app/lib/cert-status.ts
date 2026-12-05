@@ -27,6 +27,16 @@ export function certStatus(cert: UserCertificate): "active" | "expired" | "revok
   return "active"
 }
 
+/**
+ * Whether a person's revoke request can re-arm this certificate's revocation:
+ * it failed and the cert has not expired. `certStatus` says `failed` for an
+ * expired row too, but the sweeper skips expired rows, so a retry there
+ * would do nothing. `>=` is the complement of `certStatus`'s `<` expiry test.
+ */
+export function canRetryRevocation(cert: UserCertificate): boolean {
+  return certStatus(cert) === "failed" && new Date(cert.expiresAt) >= new Date()
+}
+
 export function statusVariant(status: string): "success" | "error" | "warning" | "default" | "info" {
   switch (status) {
     case "active":

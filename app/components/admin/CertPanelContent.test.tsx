@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { useState } from "react"
+import { createRoutesStub } from "react-router"
+import { ToastProvider } from "@greenharness/greenrack-ui"
+import { AdminDetailSurface } from "./AdminDetailSurface"
+import { CertPanelContent } from "./CertPanelContent"
+import { t as tt } from "~/test/test-utils"
+import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
+
+const t = (key: string, opts?: Record<string, unknown>) => tt(key, undefined, opts)
+
+const cert = (serialNumber: string, revokeState: string | null, expiresAt = "2099-01-01T00:00:00Z"): UserCertificate =>
+  ({
+    id: serialNumber,
+    serialNumber,
+    issuedAt: "2026-01-01T00:00:00Z",
+    expiresAt,
+    revokedAt: null,
+    revokeState,
+  }) as unknown as UserCertificate
+
+const STUCK = "AAAA1111BBBB2222CCCC"
+const STALE = "DDDD3333EEEE4444FFFF"
+const LIVE = "1111222233334444AAAA"
+
+const identitiesAction = vi.fn(async () => ({ certRevoked: true }))
+
+function Harness({ certs }: { certs: UserCertificate[] }) {
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const toggleCert = (serial: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(serial)) next.delete(serial)
+      else next.add(serial)
+      return next
+    })
+  return (
+    <AdminDetailSurface isWide open onOpenChange={() => {}} label="Details">
+      <CertPanelContent
+        t={t}
+        certPanelUser={{ displayName: "Alice" }}
+        certPanelUserId="alice"
+        certPanelCerts={certs}
+        selectedCerts={selected}
+        toggleCert={toggleCert}
+        onClose={() => {}}
+        onRevokeSelected={() => {}}
+      />
+    </AdminDetailSurface>
+  )
+}
+
+const renderPanel = (certs: UserCertificate[]) => {
+  const Stub = createRoutesStub([
+    { path: "/admin", Component: () => <Harness certs={certs} /> },
+    { path: "/admin/identities", action: identitiesAction },
+  ])
+  return render(
+    <ToastProvider>
+      <Stub initialEntries={["/admin"]} />
+    </ToastProvider>,
+  )
+}
+
+const retryName = (serial: string) => t("admin.users.certs.retryRevokeSerial", { serial })
+const retryText = t("admin.users.certs.retryRevoke")
+
+beforeEach(() => identitiesAction.mockClear())
+
+describe("CertPanelContent — retrying a failed revocation", () => {
+  it("offers one Retry on a failed unexpired row, none on an expired failed or an active row", () => {
+    renderPanel([cert(STUCK, "failed"), cert(STALE, "failed", "2020-01-01T00:00:00Z"), cert(LIVE, null)])
+
+    expect(screen.getAllByRole("button", { name: new RegExp(`^${retryText}`) })).toHaveLength(1)
+    expect(screen.getByRole("button", { name: retryName(STUCK) })).toHaveTextContent(t("admin.users.certs.retryRevoke"))
+    expect(screen.queryByRole("button", { name: retryName(STALE) })).toBeNull()
+    // The active row keeps its plain Revoke.
+    expect(screen.getAllByRole("button", { name: t("admin.users.certs.revokeCert") })).toHaveLength(1)
+  })
+
+  it("a failed row has no checkbox, so it cannot join the batch selection", () => {
+    renderPanel([cert(STUCK, "failed"), cert(LIVE, null)])
+
+    expect(screen.queryByRole("checkbox", { name: STUCK })).toBeNull()
+    expect(screen.getByRole("checkbox", { name: LIVE })).toBeTruthy()
+  })
+
+  it("Retry posts revokeCert for its serial to the identities action", async () => {
+    renderPanel([cert(STUCK, "failed")])
+
+    await userEvent.click(screen.getByRole("button", { name: retryName(STUCK) }))
+
+    expect(identitiesAction).toHaveBeenCalledTimes(1)
+    const [{ request }] = identitiesAction.mock.calls[0] as unknown as [{ request: Request }]
+    const form = await request.formData()
+    expect(form.get("intent")).toBe("revokeCert")
+    expect(form.get("serialNumber")).toBe(STUCK)
+  })
+
+  it("a Retry the CA refuses again says it will be retried", async () => {
+    identitiesAction.mockResolvedValueOnce({
+      error: "Revocation failed (vault 503); it will be retried",
+      retrying: true,
+    } as never)
+    renderPanel([cert(STUCK, "failed")])
+
+    await userEvent.click(screen.getByRole("button", { name: retryName(STUCK) }))
+
+    expect(await screen.findByText(t("admin.users.certs.revokeFailedRetrying"))).toBeTruthy()
+  })
+
+  it("any other error is shown as the action words it, with no promise of a retry", async () => {
+    identitiesAction.mockResolvedValueOnce({ error: "Certificate not found or already revoked" } as never)
+    renderPanel([cert(STUCK, "failed")])
+
+    await userEvent.click(screen.getByRole("button", { name: retryName(STUCK) }))
+
+    expect(await screen.findByText("Certificate not found or already revoked")).toBeTruthy()
+    expect(screen.queryByText(t("admin.users.certs.revokeFailedRetrying"))).toBeNull()
+  })
+})

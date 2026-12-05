@@ -76,6 +76,46 @@ export const revokeSerialForUser = (serial: string, opts: RevokeSerialOptions) =
   })
 
 /**
+ * Audit a person's revoke request that re-armed a failed revocation. The
+ * pending mark resets `revoke_attempts`, so a row the sweeper abandoned at
+ * `MAX_REVOKE_ATTEMPTS` is retried again; this records who did it, whatever
+ * the CA answers next. `prior` is the row read before the mark: a row that
+ * was not `failed` is a first request, not a re-arm, and emits nothing.
+ * `cert.revoked` stays the completion event. An audit failure is logged,
+ * never raised, as `cert.revoked`'s is.
+ *
+ * Best-effort under concurrency: the read and the mark are two statements,
+ * so two admins retrying the same row at once may both audit a re-arm. A
+ * duplicate audit row is accepted; the revocation itself is unaffected.
+ * The reveal link (`revokeSupersededCert`) and the whole-user paths
+ * (`revokeAllForUser`) also reset the count but do not call this: their
+ * own action is the request, and the reveal link has no principal id.
+ */
+export const auditRevocationRearm = (
+  prior: { readonly serialNumber: string; readonly username: string; readonly revokeState: string | null } | null,
+  opts: { readonly actorId: string; readonly path: RevokePath },
+) =>
+  prior?.revokeState !== "failed"
+    ? Effect.void
+    : Effect.flatMap(AuditService, (audit) =>
+        audit.emit({
+          eventType: "cert.revocation_rearmed",
+          actorId: opts.actorId,
+          targetType: "user_certificate",
+          targetId: prior.serialNumber,
+          metadata: { username: prior.username, path: opts.path },
+        }),
+      ).pipe(
+        Effect.catchAll((e) =>
+          Effect.logWarning("cert.revocation_rearmed audit emit failed", {
+            serial: prior.serialNumber,
+            actorId: opts.actorId,
+            error: String(e),
+          }),
+        ),
+      )
+
+/**
  * Retire the cert a renewal replaced, once the replacement has actually been
  * revealed to its owner. Best-effort by construction: the user must still get
  * their new certificate even if revoking the old one fails, so every error is

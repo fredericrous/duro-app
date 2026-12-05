@@ -5,6 +5,7 @@ import { Context, Config, Duration, Effect, Layer, Schedule } from "effect"
 import { statSync } from "node:fs"
 
 import { seedDevFixtures } from "./seed-dev.server"
+import { seedDevAbandonedRevocation } from "./seed-dev-revocations.server"
 
 import m0001 from "./migrations/pg/0001_create_schema"
 import m0002 from "./migrations/pg/0002_create_user_revocations"
@@ -244,6 +245,7 @@ const seedDevData = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   yield* Effect.log("seeding dev data")
   yield* seedDevFixtures(sql)
+  yield* seedDevAbandonedRevocation(sql)
 }).pipe(Effect.as(true as const))
 
 export const DbDevLive = Layer.effect(MigrationsRan, seedDevData).pipe(Layer.provideMerge(PgLiteClientLayer))

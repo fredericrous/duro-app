@@ -473,6 +473,34 @@ describe("CertificateRepo — revocation due list", () => {
     )
   })
 
+  it.layer(TestLayer)("a person's revoke request re-arms an abandoned row", (it) => {
+    it.effect("markRevokePending and revokeAllForUser reset the attempts", () =>
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        const sql = yield* SqlClient.SqlClient
+        yield* repo.store(sample({ serialNumber: "SN-ONE", username: "hugo" }))
+        yield* repo.store(sample({ serialNumber: "SN-ALL", username: "ines" }))
+        yield* repo.markRevokeAbandoned("SN-ONE", "vault 503")
+        yield* repo.markRevokeAbandoned("SN-ALL", "vault 503")
+        expect(yield* repo.listDueRevocations(10)).toEqual([])
+
+        yield* repo.markRevokePending("SN-ONE")
+        yield* repo.revokeAllForUser("ines")
+
+        const rows = yield* sql<{ serialNumber: string; revokeAttempts: number; revokeState: string }>`
+          SELECT serial_number, revoke_attempts, revoke_state FROM user_certificates ORDER BY serial_number`
+        expect(rows.map((r) => [r.serialNumber, Number(r.revokeAttempts), r.revokeState])).toEqual([
+          ["SN-ALL", 0, "pending"],
+          ["SN-ONE", 0, "pending"],
+        ])
+        // Not due for the pending mark's two minutes, due once they pass.
+        expect(yield* repo.listDueRevocations(10)).toEqual([])
+        yield* sql`UPDATE user_certificates SET revoke_next_at = NOW() - INTERVAL '1 minute'`
+        expect((yield* repo.listDueRevocations(10)).map((c) => c.serialNumber).sort()).toEqual(["SN-ALL", "SN-ONE"])
+      }),
+    )
+  })
+
   it.layer(TestLayer)("a completed row stays completed", (it) => {
     it.effect("completed and failed marks only touch unrevoked rows", () =>
       Effect.gen(function* () {
