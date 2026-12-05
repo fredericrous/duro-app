@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t26-renew-button-pending-revoke
 repos: [duro-app]
 adrs: []
@@ -60,7 +60,7 @@ then revokes the old one anyway, so the renewal saves nothing.
 - `handleRenewCert` (`app/lib/mutations/settings.ts`): after the
   ownership and `revokedAt` check and before the cooldown check, a cert
   whose `certStatus` is `pending` or `failed` answers
-  `{ certError: "This certificate is being revoked, so it can't be renewed. Add a new device instead." }`
+  `{ certError: RENEW_WHILE_REVOKING }` ("A revocation was requested for this certificate, so it can’t be renewed. Add a new device instead.")
   and issues nothing. Reaching it takes a stale page or a hand-built
   request, since the button is gone. The message is shown where a renew
   `certError` is shown today: the claim dialog's error state
@@ -81,7 +81,7 @@ evidence: the only visible change is the Renew button (and its cooldown line) go
 
 ## Phases
 
-- [ ] Phase 1: refuse, hide and test it. Files: `app/lib/cert-status.ts`, `app/lib/mutations/settings.ts`, `app/lib/mutations/settings.test.ts`, `app/components/DevicesSection/DevicesSection.tsx`, `app/components/DevicesSection/DevicesSection.test.tsx`, `docs/programmes/follow-ups/t26-renew-button-pending-revoke.md`
+- [x] Phase 1: refuse, hide and test it. Files: `app/lib/cert-status.ts`, `app/lib/cert-status.test.ts`, `app/lib/mutations/settings.ts`, `app/lib/mutations/settings.test.ts`, `app/components/DevicesSection/DevicesSection.tsx`, `app/components/DevicesSection/DevicesSection.test.tsx`, `docs/programmes/follow-ups/t26-renew-button-pending-revoke.md`
 
 ## Decision log
 
@@ -93,13 +93,75 @@ evidence: the only visible change is the Renew button (and its cooldown line) go
 - 2026-12-05: the server message differs from "Certificate not found"
   because ownership is already proven at that point; a generic answer
   would tell the owner nothing about why Renew failed.
+- 2026-12-05: Codex's two medium findings were carried into implementation.
+  (1) The Goal's "the renewal saves nothing" and the race non-goal are
+  wrong: a reveal revokes only the predecessor
+  (`cert-reveal.server.ts:125`), so a replacement minted by a concurrent
+  renewal stays usable. The race stays out of scope; this entry corrects
+  the rationale. (2) The refusal tests cover email and link delivery and
+  assert both the exact answer and an unchanged cert count. Issuance calls
+  are not instrumented: the refusal returns before `resendCert`, and the
+  5 refusal tests fail on the unguarded handler.
+- 2026-12-05: the dev `CertManager` double always revokes successfully, so
+  no row can be left `failed` through the UI. For the browser check only,
+  its `revokeCert` was patched to fail in the running preview, never
+  committed, and reverted after. The `pending` state is not reachable live
+  (a self revoke settles inside the request); the component test covers it.
+- 2026-12-05: implementation review changed the refusal wording. The
+  interface review found "is being revoked" untrue for an abandoned
+  `failed` revocation, so the message now reads "A revocation was
+  requested for this certificate, so it can’t be renewed. Add a new
+  device instead." It is exported as `RENEW_WHILE_REVOKING`. The interface
+  review's i18n finding is kept, deliberately: every `certError` in
+  `settings.ts` is an English literal today (pre-existing), and moving
+  them to the catalogue is not this ticket's work.
+- 2026-12-05: backend's round-2 low finding was carried. The handler calls
+  `isRevocationInFlight`, the helper the Behaviour names for both sides.
 
 ## Verification
 
-- `pnpm vitest run app/lib/mutations/settings.test.ts`: a cert marked with `markRevokePending` → renew answers the new `certError` and the user still has 1 cert; a cert marked with `markRevokeFailed` → the same; mallory's pending cert → "Certificate not found"; existing renew cases unchanged. Seed the two refusal tests with the default old cert so the unpatched handler mints; add a third case seeded with an issuedAt less than 24h ago, which pins that the refusal precedes the cooldown. The new refusal tests must fail on the unpatched handler.
-- A unit test of `isRevocationInFlight`: null → false, pending → true, failed → true, revoked → false.
-- A component test in `DevicesSection.test.tsx`, driving `DevicesSection` through `renderRoute` (DeviceRow is not exported) with certs whose `revokeState` is `pending` and `failed`: `queryByRole("button", { name: t("devices.renew") })` is null, the Revoking… or retry action is still present, and no cooldown line shows for one issued less than 24h ago; a healthy cert keeps the Renew button. A second case: a renew answering the new `certError` shows it in the claim dialog.
-- verify-duro-app, /devices at 1280 px and 390 px: revoke one of the dev user's seeded certs (Vault is a dead port; record which state the revoke leaves, `pending` shows "Revoking…", `failed` shows "Retry revoke", and assert that exact one); after reload that row has no Renew button and shows that state; reset the seeded cert afterwards; the other rows keep Renew; no console errors, no failed requests other than the revoke's own error answer.
-- `pnpm typecheck`, `pnpm lint`, `pnpm test`.
+- `pnpm vitest run app/lib/mutations/settings.test.ts`, with the cases
+  below: `markRevokePending` and `markRevokeFailed`, each under email and
+  link delivery, give exactly `{ certError: <refusal> }` with 1 cert left;
+  a pending cert issued under 24h ago gives the refusal, not
+  `rateLimited`; mallory's pending cert gives "Certificate not found". The
+  existing renew cases are unchanged. → 6 new tests pass. With the guard
+  disabled (`if (false && …)`), 5 fail and mallory's passes, as intended.
+- `isRevocationInFlight` unit test: null, pending, failed, and
+  completed-revoked → false, true, true, false. It passes.
+- `DevicesSection.test.tsx`: pending, failed and healthy rows, all three
+  issued under 24h ago, show exactly one Renew button. "Revoking..." and
+  "Revocation failed. Retry?" are present, and "Renewable again" matches
+  exactly once (the healthy row), which also proves the matcher matches. A
+  renew answered with the refusal `certError` shows the dialog's error
+  title and the message. → passes on the final tree (3 files, 99 tests).
+- verify-duro-app, /devices, with dev revoke patched to fail as in the
+  Decision log:
+  - 1280 px before the revoke: two rows, each with Renew (disabled,
+    cooldown), Revoke and "Renewable again".
+  - After "Yes, revoke" on `00:00:01`: POST 200 with certError "vault
+    unreachable", shown as an alert.
+  - After reload: that row's actions are only "Revocation failed. Retry?",
+    with no Renew, no Revoke and no cooldown line (row 45 px). The other
+    row is unchanged (93 px).
+  - 390 px: both actions cells are at left 42 px and 306 px wide, with no
+    overflow.
+  - No console errors, and no requests off 127.0.0.1.
+  - Evidence: `attestations/e5e8da9902b8/` (`verify-duro-app-devices-b1-1280.png`, `b4-1280.png`, `b5-390.png`).
+- `pnpm typecheck` passes. eslint and prettier are clean on the 6 changed
+  source files. `pnpm test` on the final tree: 180 files, 1795 tests passed. The pre-commit
+  gate's greenspotter-size warning (DevicesSection functions over 100
+  lines) is pre-existing and warn-only.
+
+## Implementation review
+
+- implementation-review (opus): round 1 approve, low regex finding fixed; delta approve-with-changes, plan record only (Behaviour quote, component-test row), fixed. 48k + 26k, 57 s + 27 s.
+- backend (sonnet): approve-with-changes, then approve; race comment at the guard, regex and exported constant fixed. 36k + 18k.
+- lang:typescript (sonnet): approve-with-changes, then approve; `revokeState` union and RevokeCell branching kept, deliberate: a repo-type change outside this ticket. 38k + 18k.
+- react (sonnet): approve, low regex finding fixed. 37k, 14 s.
+
+## Interface review
+
+- Advisory (opus): wording made true for pending and failed, curly apostrophe, fixed. English-literal `certError`, deliberate: pre-existing for every certError, outside the ticket. Focus after a refused renew not verified.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript,react,ui-design,codex body-sha=9fe636f9ebe1 -->
