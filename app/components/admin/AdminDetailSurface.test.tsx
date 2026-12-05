@@ -77,7 +77,9 @@ describe("AdminDetailSurface", () => {
   it("renders the cert list in a side panel landmark on wide screens", async () => {
     renderSurface(true)
     const panel = await screen.findByRole("complementary", { name: title })
-    expect(within(panel).getAllByRole("button", { name: t("admin.users.certs.revokeCert") })).toHaveLength(2)
+    expect(
+      within(panel).getAllByRole("button", { name: new RegExp(`^${t("admin.users.certs.revokeCert")} `) }),
+    ).toHaveLength(2)
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 
@@ -85,7 +87,9 @@ describe("AdminDetailSurface", () => {
     renderSurface(false)
     const dialog = await screen.findByRole("dialog")
     expect(within(dialog).getByText(title)).toBeInTheDocument()
-    expect(within(dialog).getAllByRole("button", { name: t("admin.users.certs.revokeCert") })).toHaveLength(2)
+    expect(
+      within(dialog).getAllByRole("button", { name: new RegExp(`^${t("admin.users.certs.revokeCert")} `) }),
+    ).toHaveLength(2)
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument()
   })
 
@@ -123,7 +127,9 @@ describe("AdminDetailSurface", () => {
     identitiesAction.mockClear()
     renderSurface(false)
     const dialog = await screen.findByRole("dialog")
-    await userEvent.click(within(dialog).getAllByRole("button", { name: t("admin.users.certs.revokeCert") })[0])
+    await userEvent.click(
+      within(dialog).getAllByRole("button", { name: new RegExp(`^${t("admin.users.certs.revokeCert")} `) })[0],
+    )
     await waitFor(() => expect(identitiesAction).toHaveBeenCalledTimes(1))
   })
 })

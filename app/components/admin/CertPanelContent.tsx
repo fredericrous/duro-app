@@ -6,6 +6,9 @@ import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
 import { canRetryRevocation, certStatus, statusVariant } from "~/lib/cert-status"
 import { useFetcherToast } from "~/lib/useFetcherToast"
 
+/** The serial as the row shows it, so the spoken name matches the visible text. */
+const shortSerial = (serialNumber: string | undefined) => (serialNumber ?? "").slice(0, 16)
+
 /**
  * Posts `revokeCert` for one serial. On a `failed` row the same request is a
  * Retry: the pending mark resets the attempt count, so a revocation the
@@ -48,8 +51,9 @@ function CertRevokeButton({
         variant="danger"
         size="small"
         disabled={isRevoking}
-        aria-label={accessibleLabel}
-        aria-busy={isRevoking || undefined}
+        // While the request runs the visible text is "Revoking…", so that is
+        // the name: a spoken name that no longer matches the label is WCAG 2.5.3.
+        aria-label={isRevoking ? undefined : accessibleLabel}
       >
         {isRevoking ? t("admin.users.actions.revoking") : label}
       </Button>
@@ -122,6 +126,9 @@ export function CertPanelContent({
                     <CertRevokeButton
                       serialNumber={cert.serialNumber}
                       label={t("admin.users.certs.revokeCert")}
+                      accessibleLabel={t("admin.users.certs.revokeCertSerial", {
+                        serial: shortSerial(cert.serialNumber),
+                      })}
                       t={t}
                     />
                   )}
@@ -129,7 +136,9 @@ export function CertPanelContent({
                     <CertRevokeButton
                       serialNumber={cert.serialNumber}
                       label={t("admin.users.certs.retryRevoke")}
-                      accessibleLabel={t("admin.users.certs.retryRevokeSerial", { serial: cert.serialNumber })}
+                      accessibleLabel={t("admin.users.certs.retryRevokeSerial", {
+                        serial: shortSerial(cert.serialNumber),
+                      })}
                       t={t}
                     />
                   )}

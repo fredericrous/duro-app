@@ -1,4 +1,5 @@
 import { Effect, Option } from "effect"
+import { canRetryRevocation } from "~/lib/cert-status"
 import { errorMessage } from "~/lib/error-message"
 import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
 import { InviteRepo } from "~/lib/services/InviteRepo.server"
@@ -61,6 +62,9 @@ const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
     const certRepo = yield* CertificateRepo
     // Read before the mark: a row that was `failed` is a re-arm.
     const existing = yield* certRepo.findBySerial(serial)
+    // An expired failed row is not re-armed: nothing retries it, and the
+    // re-arm would only write an audit entry. Self-revoke is not this path.
+    if (existing?.revokeState === "failed" && !canRetryRevocation(existing)) return "skipped" as const
     const affected = yield* certRepo.markRevokePending(serial)
     if (affected === 0) return "skipped" as const
     yield* auditRevocationRearm(existing, { actorId, path: "admin" })

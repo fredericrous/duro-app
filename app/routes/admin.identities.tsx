@@ -323,6 +323,15 @@ export default function AdminIdentitiesPage({ loaderData }: Route.ComponentProps
     }
   }, [certPanelUserId, panelCerts, activeSelectedCerts, identities, setContent, t, toggleCert, closeCertPanel])
 
+  // Leaving this page must not leave its panel mounted: the content keeps the
+  // page's toggleCert and setConfirmBulk, which no longer exist.
+  useEffect(() => {
+    return () => {
+      setContent(null)
+      onOpenChange(false)
+    }
+  }, [setContent, onOpenChange])
+
   const revokeFetcher = useFetcher()
   const certRevokeFetcher = useFetcher()
   const userCertRevokeFetcher = useFetcher()
@@ -355,6 +364,8 @@ export default function AdminIdentitiesPage({ loaderData }: Route.ComponentProps
   }
 
   const handleRevokeCerts = () => {
+    // Every ticked cert may have turned non-active while the dialog was open.
+    if (activeSelectedCerts.size === 0) return
     certRevokeFetcher.submit(buildBatchForm("revokeCertsBatch", "serialNumbers", activeSelectedCerts), {
       method: "post",
     })

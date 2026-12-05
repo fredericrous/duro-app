@@ -1278,6 +1278,7 @@
         "revokeCert": "Revoke",
         "retryRevoke": "Retry revocation",
         "retryRevokeSerial": "Retry revocation of {{serial}}",
+        "revokeCertSerial": "Revoke {{serial}}",
         "revokeFailedRetrying": "Revocation failed; it will be retried automatically.",
         "revokeAll": "Revoke All",
         "revokeAllConfirm": "Revoke all certificates for this user?",
