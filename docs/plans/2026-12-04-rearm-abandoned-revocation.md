@@ -67,6 +67,8 @@ A revocation the sweeper abandoned at `MAX_REVOKE_ATTEMPTS` can only be re-armed
 
 ## Decision log
 
+- 2026-12-05 — The panel's badge uses the shared `statusVariant`, so a `pending` row shows amber (`warning`) instead of red, matching `/devices`. The earlier red badge for pending was a leftover, not a decision.
+
 - 2026-12-04 — Re-arm in the existing pending writes rather than a new `rearmRevocation` method, because every caller of them is already a person's fresh revoke request, and a separate method would leave the /devices Retry button broken.
 
 - 2026-12-04 — The dev store is in-memory and seeded at boot, so the browser check needs a seeded abandoned row: `app/lib/db/seed-dev-revocations.server.ts` (bob's `aa:bb:cc:dd:00:00:00:06`, `failed`, 20 attempts), called from `client.server.ts`. Its own file, not `seed-dev.server.ts`, because touching that file gates on a warning already on main (`seedDevGovernance` cognitive complexity 24); `20` written out because importing `MAX_REVOKE_ATTEMPTS` would close a module cycle through `client.server`.

@@ -366,7 +366,7 @@ describe("handleAdminUsersMutation", () => {
       expect(result).not.toHaveProperty("retrying")
       expect(rearms).toEqual([])
       // The refusal writes nothing: the row is still the failed one it was.
-      expect(certs.get("sn-old")?.revokeState).toBe("failed")
+      expect(certs.get("sn-old")).toBe(expired)
     })
 
     it("revokeCert on an active row is a first request, not a re-arm", async () => {
