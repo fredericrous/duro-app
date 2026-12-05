@@ -27,6 +27,16 @@ export function certStatus(cert: UserCertificate): "active" | "expired" | "revok
   return "active"
 }
 
+/**
+ * Someone asked for this certificate to be revoked and the CA has not yet
+ * confirmed it: the sweep is retrying (`pending`, `failed`) or gave up and the
+ * row offers a retry (`failed`, abandoned). Such a certificate is not renewed:
+ * the server refuses it and /devices offers no Renew button.
+ */
+export function isRevocationInFlight(cert: Pick<UserCertificate, "revokeState">): boolean {
+  return cert.revokeState === "pending" || cert.revokeState === "failed"
+}
+
 export function statusVariant(status: string): "success" | "error" | "warning" | "default" | "info" {
   switch (status) {
     case "active":

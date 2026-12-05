@@ -7,7 +7,7 @@ import { NEW_DEVICE_LIMIT, type DeviceBudget } from "~/lib/device-budget"
 import type { SettingsResult } from "~/lib/mutations/settings"
 import { useFetcherToast } from "~/lib/useFetcherToast"
 import { useDisplayFormat } from "~/hooks/useDisplayFormat"
-import { daysUntil, expiryStatus } from "~/lib/cert-status"
+import { daysUntil, expiryStatus, isRevocationInFlight } from "~/lib/cert-status"
 import { buildDeviceRows, renewalCooldownUntil, sortDeviceRows, type DeviceSort } from "~/lib/devices"
 import { CardSection } from "~/components/CardSection/CardSection"
 import { QrCode } from "~/components/QrCode/QrCode"
@@ -463,6 +463,9 @@ function DeviceRow({
   const status = expiryStatus(cert.expiresAt)
   const atRisk = status === "expired" || status === "imminent"
   const cooldownUntil = renewalCooldownUntil(cert, certificates)
+  // A revocation under way leaves RevokeCell as the row's only action: the
+  // server refuses to renew such a certificate.
+  const renewable = !isRevocationInFlight(cert)
 
   return (
     <Table.Row>
@@ -542,18 +545,20 @@ function DeviceRow({
                 noise, but on an expiring one it IS the next step. The click
                 opens the same QR dialog a new device gets: the replacement
                 is claimed from the device itself or by scanning. */}
-            <Button
-              type="button"
-              size="small"
-              variant={atRisk ? "primary" : "secondary"}
-              disabled={isSubmitting || renewDisabled || cooldownUntil !== null}
-              onClick={() => onRenew(cert.serialNumber)}
-            >
-              {t("devices.renew")}
-            </Button>
+            {renewable && (
+              <Button
+                type="button"
+                size="small"
+                variant={atRisk ? "primary" : "secondary"}
+                disabled={isSubmitting || renewDisabled || cooldownUntil !== null}
+                onClick={() => onRenew(cert.serialNumber)}
+              >
+                {t("devices.renew")}
+              </Button>
+            )}
             <RevokeCell cert={cert} onRevoked={() => setRevoked(true)} />
           </Inline>
-          {cooldownUntil !== null && (
+          {renewable && cooldownUntil !== null && (
             <Text variant="bodySm" color="muted">
               {t("devices.renewNextAvailable", { time: formatDateTime(cooldownUntil) })}
             </Text>

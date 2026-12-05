@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from "vitest"
 import { Effect } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
-import { emailOnlyWhileRevoked, parseSettingsMutation, handleSettingsMutation } from "./settings"
+import { emailOnlyWhileRevoked, parseSettingsMutation, handleSettingsMutation, RENEW_WHILE_REVOKING } from "./settings"
 import { CertificateRepo, type UserCertificate } from "~/lib/services/CertificateRepo.server"
 import type { AuthInfo } from "~/lib/auth.server"
 import { truncateAll, testRunEffect } from "~/test/test-runtime"
@@ -365,12 +365,12 @@ describe("handleSettingsMutation — renewCert", () => {
       }) as Effect.Effect<void, never, never>,
     )
 
-  const renew = (serialNumber: string) =>
+  const renew = (serialNumber: string, delivery: "email" | "link" = "email") =>
     testRunEffect(
       handleSettingsMutation({
         intent: "renewCert",
         serialNumber,
-        delivery: "email",
+        delivery,
         auth,
       }) as unknown as Effect.Effect<unknown, unknown, never>,
     )
@@ -598,5 +598,43 @@ describe("handleSettingsMutation — renewCert", () => {
     )
 
     expect(await renew("SN-DEAD")).toMatchObject({ certError: "Certificate not found" })
+  })
+
+  describe("a certificate whose revocation is under way", () => {
+    const REFUSAL = RENEW_WHILE_REVOKING
+    const mark = (serialNumber: string, state: "pending" | "failed", username?: string) =>
+      testRunEffect(
+        Effect.gen(function* () {
+          const repo = yield* CertificateRepo
+          yield* repo.markRevokePending(serialNumber, username)
+          if (state === "failed") yield* repo.markRevokeFailed(serialNumber, "vault unreachable")
+        }) as Effect.Effect<void, never, never>,
+      )
+
+    for (const state of ["pending", "failed"] as const) {
+      for (const delivery of ["email", "link"] as const) {
+        it(`refuses a ${state} revocation (${delivery} delivery) and issues nothing`, async () => {
+          await seedCert({ serialNumber: "SN-GOING" })
+          await mark("SN-GOING", state)
+
+          expect(await renew("SN-GOING", delivery)).toEqual({ certError: REFUSAL })
+          expect(await certsFor(auth.user!)).toHaveLength(1)
+        })
+      }
+    }
+
+    it("refuses before the cooldown: a fresh cert being revoked is not told to wait", async () => {
+      await seedCert({ serialNumber: "SN-FRESHGOING", issuedAt: new Date(Date.now() - 60 * 60 * 1000) })
+      await mark("SN-FRESHGOING", "pending")
+
+      expect(await renew("SN-FRESHGOING")).toEqual({ certError: REFUSAL })
+    })
+
+    it("still answers 'Certificate not found' for another user's cert being revoked", async () => {
+      await seedCert({ serialNumber: "SN-MALLORY-GOING", username: "mallory" })
+      await mark("SN-MALLORY-GOING", "pending", "mallory")
+
+      expect(await renew("SN-MALLORY-GOING")).toMatchObject({ certError: "Certificate not found" })
+    })
   })
 })
