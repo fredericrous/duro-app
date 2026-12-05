@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from "vitest"
 import { Effect } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
-import { emailOnlyWhileRevoked, parseSettingsMutation, handleSettingsMutation } from "./settings"
+import { emailOnlyWhileRevoked, parseSettingsMutation, handleSettingsMutation, RENEW_WHILE_REVOKING } from "./settings"
 import { CertificateRepo, type UserCertificate } from "~/lib/services/CertificateRepo.server"
 import type { AuthInfo } from "~/lib/auth.server"
 import { truncateAll, testRunEffect } from "~/test/test-runtime"
@@ -601,7 +601,7 @@ describe("handleSettingsMutation — renewCert", () => {
   })
 
   describe("a certificate whose revocation is under way", () => {
-    const REFUSAL = "This certificate is being revoked, so it can't be renewed. Add a new device instead."
+    const REFUSAL = RENEW_WHILE_REVOKING
     const mark = (serialNumber: string, state: "pending" | "failed", username?: string) =>
       testRunEffect(
         Effect.gen(function* () {

@@ -255,7 +255,7 @@ describe("DevicesSection", () => {
         certificates: [
           certExpiringIn(5, "PENDING1", { revokeState: "pending", issuedAt: fresh }),
           certExpiringIn(5, "FAILED01", { revokeState: "failed", issuedAt: fresh }),
-          certExpiringIn(5, "HEALTHY1"),
+          certExpiringIn(5, "HEALTHY1", { issuedAt: fresh }),
         ],
       })
       // Only the healthy row keeps Renew.
@@ -263,12 +263,17 @@ describe("DevicesSection", () => {
       // Each in-flight row keeps its revoke state as its action.
       expect(screen.getByText(t("devices.list.revoking"))).toBeInTheDocument()
       expect(screen.getByRole("button", { name: t("devices.list.revokeFailed") })).toBeInTheDocument()
+      // All three are inside their cooldown, yet only the healthy row says so:
+      // the one match also proves the matcher can match.
       const prefix = t("devices.renewNextAvailable", undefined, { time: "" }).trim()
-      expect(screen.queryByText(new RegExp(prefix.split(/\s+/).slice(0, 2).join("\\s+"), "i"))).toBeNull()
+      expect(prefix).not.toBe("")
+      expect(screen.getAllByText(prefix, { exact: false })).toHaveLength(1)
     })
 
     it("shows the server's refusal inside the dialog when a stale page renews a cert being revoked", async () => {
-      const refusal = "This certificate is being revoked, so it can't be renewed. Add a new device instead."
+      // Any certError reaches the dialog; this one is the server's refusal.
+      const refusal =
+        "A revocation was requested for this certificate, so it can’t be renewed. Add a new device instead."
       renderSection({ certificates: [certExpiringIn(5, "STALE001")] }, { certError: refusal })
       fireEvent.click(await screen.findByRole("button", { name: t("devices.renew") }))
       expect(await screen.findByText(t("devices.qr.errorTitle"))).toBeInTheDocument()

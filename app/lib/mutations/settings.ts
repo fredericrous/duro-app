@@ -116,7 +116,9 @@ function handleEmailRevealLink(revealToken: string, auth: AuthInfo) {
 /** One renewal per device per day. */
 const RENEW_COOLDOWN_MS = 24 * 60 * 60 * 1000
 
-const RENEW_WHILE_REVOKING = "This certificate is being revoked, so it can't be renewed. Add a new device instead."
+/** Renew refused: true for a pending and a failed revocation alike. */
+export const RENEW_WHILE_REVOKING =
+  "A revocation was requested for this certificate, so it can’t be renewed. Add a new device instead."
 
 /**
  * Renew one device's certificate.
@@ -150,6 +152,9 @@ function handleRenewCert(serialNumber: string, auth: AuthInfo, delivery: "email"
     // A revocation under way (pending, or failed and retried) forbids a
     // replacement. Ownership is proven, so saying why is no oracle; checked
     // before the cooldown so a fresh cert gets this answer, not a wait.
+    // Read-then-act: a revoke marked between this read and the issue below
+    // still yields a replacement. That holds while a renewal is a person's
+    // click; an automated renewal would need the check inside the issue.
     if (isRevocationInFlight(existing)) {
       return { certError: RENEW_WHILE_REVOKING } as SettingsResult
     }

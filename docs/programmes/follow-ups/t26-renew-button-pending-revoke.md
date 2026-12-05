@@ -36,8 +36,7 @@ gist: renew refuses a cert whose revocation is pending or failed, and /devices h
 
 `handleRenewCert` (`app/lib/mutations/settings.ts`) answers a cert for which
 `isRevocationInFlight` (`app/lib/cert-status.ts`: `revoke_state` pending or
-failed) holds with "This certificate is being revoked, so it can't be
-renewed. Add a new device instead." and issues nothing. The check runs after
+failed) holds with "A revocation was requested for this certificate, so it can’t be renewed. Add a new device instead." and issues nothing. The check runs after
 the ownership and `revokedAt` check, so another user's serial still answers
 "Certificate not found", and before the cooldown, so a fresh cert gets the
 refusal and not a wait. On /devices such a row keeps only its revoke state
