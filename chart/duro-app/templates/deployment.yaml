@@ -52,6 +52,10 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with (include "duro-app.caInit" . | fromYaml).initContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
@@ -76,6 +80,10 @@ spec:
             {{- range $key, $value := .Values.web.env }}
             - name: {{ $key }}
               value: {{ $value | quote }}
+            {{- end }}
+            {{- if .Values.internalCA.enabled }}
+            - name: NODE_EXTRA_CA_CERTS
+              value: /certs/ca.crt
             {{- end }}
             - name: OTEL_SERVICE_NAME
               value: {{ .Values.web.otelServiceName | quote }}
@@ -157,12 +165,4 @@ spec:
             name: {{ .Values.web.appsConfig.configMapName }}
             optional: true
         {{- end }}
-        {{- if .Values.internalCA.enabled }}
-        - name: internal-ca
-          secret:
-            secretName: {{ .Values.internalCA.secretName }}
-            items:
-              - key: {{ .Values.internalCA.key | default "ca.crt" }}
-                path: ca.crt
-            optional: true
-        {{- end }}
+        {{- include "duro-app.caVolumes" . | nindent 8 }}

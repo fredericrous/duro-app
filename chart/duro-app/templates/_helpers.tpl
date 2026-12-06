@@ -58,3 +58,61 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Init container that builds the CA bundle when internalCA.extra is set.
+*/}}
+{{- define "duro-app.caInit" -}}
+{{- if and .Values.internalCA.enabled .Values.internalCA.extra }}
+initContainers:
+  - name: ca-bundle
+    image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+    imagePullPolicy: {{ .Values.image.pullPolicy }}
+    command: ["sh", "-c", "for f in /ca-src/*.crt; do cat \"$f\"; echo; done > /certs/ca.crt"]
+    securityContext:
+      {{- toYaml .Values.securityContext | nindent 6 }}
+    volumeMounts:
+      - name: ca-src
+        mountPath: /ca-src
+        readOnly: true
+      - name: internal-ca
+        mountPath: /certs
+{{- end }}
+{{- end }}
+
+{{/*
+Volumes for the internal CA: the secret itself, or sources + emptyDir bundle.
+*/}}
+{{- define "duro-app.caVolumes" -}}
+{{- if .Values.internalCA.enabled }}
+{{- if .Values.internalCA.extra }}
+- name: ca-src
+  projected:
+    sources:
+      - secret:
+          name: {{ .Values.internalCA.secretName }}
+          items:
+            - key: {{ .Values.internalCA.key | default "ca.crt" }}
+              path: 0-internal.crt
+      {{- range $i, $e := .Values.internalCA.extra }}
+      - secret:
+          name: {{ $e.secretName }}
+          items:
+            - key: {{ $e.key | default "ca.crt" }}
+              path: {{ add $i 1 }}-extra.crt
+      {{- end }}
+- name: internal-ca
+  emptyDir:
+    medium: Memory
+    sizeLimit: 1Mi
+{{- else }}
+- name: internal-ca
+  secret:
+    secretName: {{ .Values.internalCA.secretName }}
+    items:
+      - key: {{ .Values.internalCA.key | default "ca.crt" }}
+        path: ca.crt
+    optional: true
+{{- end }}
+{{- end }}
+{{- end }}
