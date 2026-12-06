@@ -61,36 +61,36 @@ or closed as not worth doing. Reached when no ticket here is open.
   `ALLOWED_ORIGIN_SUFFIX=127.0.0.1`, the host it serves, so admin
   mutations from the brief's URL pass the origin check; the brief stays
   on 127.0.0.1.
+- [t24](t24-rearm-abandoned-revocation.md): a person's revoke request
+  re-arms an abandoned revocation (`revoke_attempts` reset); admin gets
+  "Retry revocation" on an unexpired failed row of the cert panel, audited
+  as `cert.revocation_rearmed`; an expired failed row is refused, and a
+  permanent CA refusal promises no retry (PR #218).
 
 ## Handoff
 
-2026-11-20, boundary: t12 closed (`fix/verify-origin-suffix`).
+2026-12-06, boundary: t24 closed (PR #218, merged b86f287).
 
-- Done: [t12](t12-verify-origin-403.md): a verify run's admin
-  mutations answer 200 from `127.0.0.1`; `features/admin.md` step 5
-  drives a cert Revoke.
-- Live state: nothing in flight.
-- Next, in order: t14 to t17, filed 2026-11-22 from the greenrack
-  sweep's inbox, all due 2026-12-05.
-- [t18](t18-audit-actor-on-sub.md): filed 2026-11-26 from the
-  cert-revocation Phase 1 inbox: align audit `actorId` on `auth.sub`.
-- [t19](t19-tls-verification-off.md): filed 2026-11-26 from the
-  cert-revocation Phase 2 checks: the chart sets
-  `NODE_TLS_REJECT_UNAUTHORIZED=0` for every duro process.
-- [t20](t20-renew-expired-cert.md): filed 2026-11-26 from the
-  cert-revocation Phase 1 inbox: offer renewal for an expired, unrevoked
-  cert, after the plan's Phase 5.
-- [t21](t21-cert-row-dates-as-strings.md), [t22](t22-presented-cert-defect-log-and-small-button.md):
-  filed 2026-11-28 from the revoked-cert-notice inbox lines. t20 gained
-  the person's 14-day renewal rule.
-- [t23](t23-revoke-user-actor-principal-id.md), [t24](t24-rearm-abandoned-revocation.md):
-  filed 2026-11-28 from half-built-audit: `revokeUser`'s actor, and an
-  admin re-arm for abandoned revocations.
-- [t25](t25-hook-shim-greengate-skew.md): filed 2026-12-04 from the
-  PR #209 land: the pre-push shim runs another worktree's greengate.
-- Lessons: drive admin mutations through the brief's URL; `localhost`
-  is no longer needed. A feature file's mutation step is what catches
-  an origin or CSRF regression: GET journeys never send an Origin.
+- Done: [t24](t24-rearm-abandoned-revocation.md).
+- Filed 2026-12-06 from the t24 reviews and verification, within the
+  Destination:
+  [t29](t29-revoke-result-lost-on-panel-close.md) a Revoke result lost
+  when the admin panel closes mid-request;
+  [t30](t30-revoke-pending-expiry-in-sql.md) `markRevokePending` has no
+  expiry predicate (the reveal-link path re-arms an expired row);
+  [t31](t31-batch-revoke-reports-skipped.md) batch counts for expired and
+  skipped serials;
+  [t32](t32-identities-sort-header-keyboard.md) the sort header is not
+  keyboard-reachable;
+  [t33](t33-revocation-ui-lows.md) the revocation UI lows;
+  [t34](t34-revocation-result-types.md) the result-type lows;
+  [t35](t35-abandoned-alert-description.md) the homelab alert still says
+  nothing retries (repo homelab);
+  [t36](t36-reveal-token-test-flake.md) a `cert.$revealToken` test flake
+  under load.
+- Still open from before: t14 to t17 and t19 (due 2026-12-05, overdue),
+  t27 (the person's devices), t28. t20, t22 and t26 are closed; their
+  worktrees are left to tear down.
 
 ## Not yet specified
 

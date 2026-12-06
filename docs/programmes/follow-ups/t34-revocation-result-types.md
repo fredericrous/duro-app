@@ -1,0 +1,31 @@
++++
+type = "task"
+mode = "afk"
+status = "open"
+blocked_by = []
+repos = ["duro-app"]
++++
+
+# Revocation result types overlap
+
+## Question
+
+The t24 reviews left typing items: `revokeState` is a plain string; the
+translate-function type is declared five times; the settings result union has
+members that overlap (`retrying` beside `certError` with `reason`); the
+self-revoke path falls through to `certRevoked` for an unknown outcome where
+the admin path is exhaustive; and `RevokeFailed` reports `abandoned` when a
+concurrent completion leaves no row to mark. Should they be tightened?
+
+## Look at
+
+- `app/lib/mutations/settings.ts`, `app/lib/mutations/admin-users.ts`,
+  `app/lib/workflows/cert-revocation.server.ts` (`recordFailure`).
+- `UserCertificate` in `app/lib/services/CertificateRepo.server.ts`.
+
+## Answer looks like
+
+A discriminated result union per path, `revokeState` as a literal union, one
+shared translate type, typecheck clean. Or the items ruled out with a reason.
+
+Filed 2026-12-06 from the t24 TypeScript review lows.
