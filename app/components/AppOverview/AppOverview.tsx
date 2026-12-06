@@ -1,7 +1,18 @@
 import { useFetcher } from "react-router"
 import { useTranslation } from "react-i18next"
 import { css, html } from "react-strict-dom"
-import { Badge, Button, Callout, Heading, Inline, LinkButton, Panel, Stack, Text } from "@greenharness/greenrack-ui"
+import {
+  Badge,
+  Button,
+  Callout,
+  Cluster,
+  Heading,
+  Inline,
+  LinkButton,
+  Panel,
+  Stack,
+  Text,
+} from "@greenharness/greenrack-ui"
 import { spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
 import { hasStarterTemplate } from "~/lib/governance/defaultRbac"
 import type { Application, Entitlement, Grant, Role } from "~/lib/governance/types"
@@ -145,7 +156,7 @@ export function AppOverview({
         </Panel.Body>
       </Panel.Root>
 
-      <Inline gap="sm">
+      <Cluster gap="sm" align="center">
         <syncFetcher.Form method="post">
           <html.input type="hidden" name="intent" value="syncNow" />
           <Button type="submit" variant="secondary" disabled={isSyncing}>
@@ -158,7 +169,7 @@ export function AppOverview({
         <LinkButton href={`/admin/audit?applicationId=${application.id}`} variant="secondary">
           View audit log
         </LinkButton>
-      </Inline>
+      </Cluster>
 
       {syncFetcher.data && "message" in syncFetcher.data && (
         <Callout variant="success">
