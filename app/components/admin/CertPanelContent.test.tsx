@@ -69,7 +69,7 @@ const renderPanel = (initial: UserCertificate[]) => {
       action: async (args) => {
         const actionResponse = await identitiesAction(args)
         if ("retrying" in actionResponse)
-          setRows(initial.map((c) => ({ ...c, revokeState: "pending" }) as UserCertificate))
+          setRows(initial.map((c) => ({ ...c, revokeState: "pending" as const }) satisfies UserCertificate))
         return actionResponse
       },
     },

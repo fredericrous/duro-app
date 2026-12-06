@@ -321,7 +321,8 @@ describe("handleSettingsMutation", () => {
       ).pipe(Effect.provideService(CertManager, vaultDown), Effect.provide(AuditServiceLive)),
     )
 
-    expect(outcome).toMatchObject({ certError: expect.stringContaining("vault 503") })
+    // The CA's raw error stays server-side; the device page says it will be retried.
+    expect(outcome).toEqual({ retrying: true })
     const state = await testRunEffect(
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient

@@ -105,7 +105,7 @@ function CertRow({
   return (
     // The Checkbox alone toggles: a row onClick too would receive the
     // checkbox's bubbled click and undo its change.
-    <List.Item key={cert.id} selected={selected} disabled={!isActive && !canRetry}>
+    <List.Item selected={selected} disabled={!isActive && !canRetry}>
       {isActive && (
         <Checkbox checked={selected} onChange={() => toggleCert(cert.serialNumber)} aria-label={cert.serialNumber} />
       )}

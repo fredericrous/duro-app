@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 import { css, html } from "react-strict-dom"
 import { useTranslation } from "react-i18next"
 import { useFetcher } from "react-router"
@@ -46,6 +46,7 @@ function certToast(raw: unknown, t: (key: string) => string): ToastOptions | nul
   // the section's "add a device" button does, so this has to be announced.
   if ("rateLimited" in d) return { variant: "error", message: t("devices.renewTooSoon") }
   if ("reason" in d && d.reason === "expired") return { variant: "error", message: t("devices.list.revokeExpired") }
+  if ("retrying" in d) return { variant: "error", message: t("devices.list.revokeFailedRetrying") }
   if ("certError" in d) return { variant: "error", message: d.certError }
   if ("error" in d) return { variant: "error", message: d.error }
   return null
@@ -348,6 +349,14 @@ function RevokeCell({ cert, onRevoked }: { cert: UserCertificate; onRevoked: () 
   const fetcher = useFetcher<SettingsResult>()
   useFetcherToast(fetcher, { render: (d) => certToast(d, t) })
   const isSubmitting = fetcher.state !== "idle"
+  // The confirm step removes its own focused button when it closes: focus
+  // goes back to the row's Revoke or Retry control, or the page loses it.
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const wasConfirming = useRef(false)
+  useEffect(() => {
+    if (wasConfirming.current && !confirming) triggerRef.current?.focus()
+    wasConfirming.current = confirming
+  }, [confirming])
 
   // The revalidation a revoke triggers drops the row from the loader data
   // anyway; telling the parent lets it hide until that lands.
@@ -361,6 +370,15 @@ function RevokeCell({ cert, onRevoked }: { cert: UserCertificate; onRevoked: () 
     if (fetcher.data != null) setConfirming(false)
   }
 
+  // A row the revalidation has turned pending shows that, even mid-confirm:
+  // "Yes, revoke" must not come back on it.
+  if (cert.revokeState === "pending") {
+    return (
+      <Text variant="bodySm" color="muted">
+        {t("devices.list.revoking")}
+      </Text>
+    )
+  }
   if (confirming) {
     return (
       <Inline gap="sm">
@@ -377,17 +395,10 @@ function RevokeCell({ cert, onRevoked }: { cert: UserCertificate; onRevoked: () 
       </Inline>
     )
   }
-  if (cert.revokeState === "pending") {
-    return (
-      <Text variant="bodySm" color="muted">
-        {t("devices.list.revoking")}
-      </Text>
-    )
-  }
   // An expired failed revocation has nothing left to retry: offer no action.
   if (cert.revokeState === "failed" && !canRetryRevocation(cert, new Date())) return null
   return (
-    <Button variant="danger" size="small" onClick={() => setConfirming(true)}>
+    <Button ref={triggerRef} variant="danger" size="small" onClick={() => setConfirming(true)}>
       {cert.revokeState === "failed" ? t("devices.list.revokeFailed") : t("devices.list.revoke")}
     </Button>
   )

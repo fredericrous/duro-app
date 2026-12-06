@@ -28,7 +28,7 @@ export function BulkRevokeDialog({
   const cancelRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (noneLeft) cancelRef.current?.focus()
-  }, [noneLeft, kind])
+  }, [noneLeft])
   return (
     <Dialog.Root open={kind !== null} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal size="sm">

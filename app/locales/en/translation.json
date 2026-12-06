@@ -227,6 +227,7 @@
       "revoked": "Certificate revoked.",
       "revokeFailed": "Revocation failed. Retry?",
       "revokeExpired": "This certificate has expired; there is nothing left to revoke.",
+      "revokeFailedRetrying": "Revocation failed; it will be retried automatically.",
       "empty": "No devices yet.",
       "loadFailed": "Your devices could not be loaded. Reload the page or try again later.",
       "expired": "Expired",
