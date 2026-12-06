@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 +++
 
@@ -35,3 +35,7 @@ A merged PR whose lockfile resolves cross-spawn >= 7.1.1 and ws >= 7.5.14,
 green.
 
 Filed 2026-12-06 from t37's HELD report.
+
+## Resolution
+
+gist: `pnpm.overrides` pins cross-spawn@7 >= 7.1.1 and ws@7 >= 7.5.14 (no greenrack/react-native bump carries them); `scripts/mcp` lockfile fixed by `npm audit fix`; both audits exit 0 at high.
