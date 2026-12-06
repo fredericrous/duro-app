@@ -1,0 +1,30 @@
++++
+type = "task"
+mode = "afk"
+status = "open"
+blocked_by = []
+repos = ["duro-app"]
++++
+
+# The app detail tab row and stat cards overflow at 390
+
+## Question
+
+On `/admin/applications/<id>` at 390 px touch, the tab row and the stat
+cards overflow the 366 px content box by far more than the 15 px the
+action row did (t14 fixed only the action row). How should they fit: a
+scrolling tab list, cards that stack, or greenrack parts that already do?
+
+## Look at
+
+- `app/components/AppOverview/AppOverview.tsx` and the route that renders its tabs.
+- `docs/plans/2026-12-06-action-row-390.md` (Non-goals, Verification).
+- greenrack `Tabs` and `Grid` (`mcp__greenrack__greenrack_lookup`).
+
+## Answer looks like
+
+At 390 px touch `documentElement.scrollWidth` is 390 or less and every tab
+stays reachable, measured in a browser, with a preview. Or the greenrack
+ticket that owns it.
+
+Filed 2026-12-06 from the t14 Outcome (sibling residual).
