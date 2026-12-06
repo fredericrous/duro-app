@@ -66,31 +66,38 @@ or closed as not worth doing. Reached when no ticket here is open.
   "Retry revocation" on an unexpired failed row of the cert panel, audited
   as `cert.revocation_rearmed`; an expired failed row is refused, and a
   permanent CA refusal promises no retry (PR #218).
+- [t14](t14-action-row-overflows-at-390.md): the app overview action row
+  is a greenrack `Cluster` that wraps at 390 px touch and stays one line
+  at 1280 (PR #223).
+- [t15](t15-dockerfile-comment-and-apk-pin.md): apk packages pinned to
+  Alpine 3.25 with the base `node:24-alpine3.25`; the stale @duro-app
+  comment is gone (PR #222).
+- [t16](t16-greenrack-7-4.md): nothing to do, duro-app already runs
+  greenrack 7.15 (PR #221).
+- [t17](t17-pre-existing-visual-drift.md): the 404 page follows the theme
+  cookie, and the dark muted and accent variables match the design
+  system; the Drawer focus stays greenrack's (PR #224).
+- [t19](t19-tls-verification-off.md): TLS verification can come back once
+  the NAS Vault CA is in duro's bundle; the chart builds the bundle
+  (`NODE_EXTRA_CA_CERTS`, `internalCA.extra`), homelab does the rest
+  (PR #220).
 
 ## Handoff
 
-2026-12-06, boundary: t24 closed (PR #218, merged b86f287).
+2026-12-06, boundary: t14, t15, t16, t17 and t19 closed (PRs #220 to #224).
 
-- Done: [t24](t24-rearm-abandoned-revocation.md).
-- Filed 2026-12-06 from the t24 reviews and verification, within the
-  Destination:
-  [t29](t29-revoke-result-lost-on-panel-close.md) a Revoke result lost
-  when the admin panel closes mid-request;
-  [t30](t30-revoke-pending-expiry-in-sql.md) `markRevokePending` has no
-  expiry predicate (the reveal-link path re-arms an expired row);
-  [t31](t31-batch-revoke-reports-skipped.md) batch counts for expired and
-  skipped serials;
-  [t32](t32-identities-sort-header-keyboard.md) the sort header is not
-  keyboard-reachable;
-  [t33](t33-revocation-ui-lows.md) the revocation UI lows;
-  [t34](t34-revocation-result-types.md) the result-type lows;
-  [t35](t35-abandoned-alert-description.md) the homelab alert still says
-  nothing retries (repo homelab);
-  [t36](t36-reveal-token-test-flake.md) a `cert.$revealToken` test flake
-  under load.
-- Still open from before: t14 to t17 and t19 (due 2026-12-05, overdue),
-  t27 (the person's devices), t28. t20, t22 and t26 are closed; their
-  worktrees are left to tear down.
+- Filed 2026-12-06, within the Destination:
+  [t37](t37-homelab-tls-verification-on.md) release the chart, then turn
+  TLS verification back on in homelab (from t19);
+  [t38](t38-app-tabs-and-stats-overflow-at-390.md) the app detail tab row
+  and stat cards overflow at 390 (from t14);
+  [t39](t39-404-theme-render-test.md) a render test for the 404 theme
+  (from t17).
+- Open and ready: t29 to t39 (t24's and this fold's follow-ups); t28.
+- The person's: [t27](t27-expired-cert-browser-test.md), the expired-cert
+  test on their own devices.
+- Lesson: a UI ticket's session holds at the push preview; the driver
+  serves it, asks the person, then lands it.
 
 ## Not yet specified
 
