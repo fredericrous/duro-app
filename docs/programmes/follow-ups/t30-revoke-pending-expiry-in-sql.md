@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -29,3 +29,9 @@ every caller handles "nothing marked", and an expired pending row reads as
 expired. Or the reason the TypeScript guards are enough.
 
 Filed 2026-12-06 from the t24 backend review (deferred low).
+
+## Resolution
+
+gist: the database decides expiry: `markRevokePending` has `expires_at > NOW()` and leaves an expired row untouched (0 affected); an expired pending row reads as expired.
+
+Callers already handle 0 (admin "skipped", self "not found", reveal ignores the count). Repo test on PGlite and a `certStatus` test cover it.

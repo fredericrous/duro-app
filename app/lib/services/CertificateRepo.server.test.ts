@@ -141,6 +141,18 @@ describe("CertificateRepo — revoke state transitions", () => {
     )
   })
 
+  it.layer(TestLayer)("markRevokePending leaves an expired row untouched", (it) => {
+    it.effect("returns 0 and does not re-arm", () =>
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store(sample({ serialNumber: "SN-EXP", username: "alice", expiresAt: inDays(-1) }))
+        expect(yield* repo.markRevokePending("SN-EXP")).toBe(0)
+        expect(yield* repo.markRevokePending("SN-EXP", "alice")).toBe(0)
+        expect((yield* repo.findBySerial("SN-EXP"))?.revokeState).toBeNull()
+      }),
+    )
+  })
+
   it.layer(TestLayer)("markRevokeCompleted sets revoked_at and clears revoke_error", (it) => {
     it.effect("terminal completed state", () =>
       Effect.gen(function* () {

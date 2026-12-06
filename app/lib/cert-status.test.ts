@@ -21,6 +21,12 @@ const base = (overrides: Partial<UserCertificate> = {}): UserCertificate =>
   }) as UserCertificate
 
 describe("certStatus", () => {
+  it("reads an expired pending row as expired", () => {
+    expect(certStatus(base({ revokeState: "pending", expiresAt: new Date(Date.now() - 1000).toISOString() }))).toBe(
+      "expired",
+    )
+  })
+
   it("reports pending while a revoke is in flight", () => {
     expect(certStatus(base({ revokeState: "pending" }))).toBe("pending")
   })

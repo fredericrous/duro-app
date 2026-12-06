@@ -108,6 +108,9 @@ export class CertificateRepo extends Context.Tag("CertificateRepo")<
      * abandoned at `MAX_REVOKE_ATTEMPTS`. Only a person's explicit revoke
      * request calls it (admin, owner, reveal link); the sweeper never does,
      * so the cap still bounds the automatic retries.
+     *
+     * Leaves an expired row untouched (resolves 0): the sweeper skips expired
+     * rows, so a mark there would read "Revoking…" forever.
      */
     readonly markRevokePending: (serialNumber: string, username?: string) => Effect.Effect<number, CertificateRepoError>
     /**
@@ -306,10 +309,11 @@ export const CertificateRepoLive = Layer.effect(
             ? sql`UPDATE user_certificates SET revoke_state = 'pending', revoke_next_at = NOW() + INTERVAL '2 minutes',
                       revoke_attempts = 0
                   WHERE serial_number = ${serialNumber} AND username = ${username} AND revoked_at IS NULL
+                        AND expires_at > NOW()
                   RETURNING serial_number`.pipe(Effect.map((rows) => rows.length))
             : sql`UPDATE user_certificates SET revoke_state = 'pending', revoke_next_at = NOW() + INTERVAL '2 minutes',
                       revoke_attempts = 0
-                  WHERE serial_number = ${serialNumber} AND revoked_at IS NULL
+                  WHERE serial_number = ${serialNumber} AND revoked_at IS NULL AND expires_at > NOW()
                   RETURNING serial_number`.pipe(Effect.map((rows) => rows.length)),
           "Failed to mark certificate as revoke-pending",
         ),
