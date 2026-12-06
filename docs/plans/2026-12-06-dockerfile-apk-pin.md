@@ -13,9 +13,15 @@ Panel: not run (three-line Dockerfile change, no UI; the implementation review c
 ## Picture
 
 - Before: `apk add --no-cache python3 make g++` (hadolint DL3018) and a comment naming `@duro-app`.
-- After: the three packages pinned to the Alpine 3.25 index that `node:24-alpine` ships (`python3=3.14.10-r1`, `make=4.4.1-r4`, `g++=15.2.0-r9`), a comment saying to re-pin on a base bump, and the other comment says "the scoped packages".
+- After: the three packages pinned to the Alpine 3.25 index that `node:24-alpine` ships (`python3=3.14.10-r1`, `make=4.4.1-r4`, `g++=15.2.0-r9`), all three `FROM` lines on `node:24-alpine3.25` so base and pins move together, a `holds-until:` comment naming both triggers, and the other comment says "the scoped packages".
+
+## Code review
+
+duro-app: none — three-line Dockerfile change, covered by the implementation review.
 
 ## Verification
 
-- `hadolint Dockerfile` exits 0; `grep -c duro-app Dockerfile` is 0.
-- Versions read from the v3.25 main/community x86_64 APKINDEX. The image build needs a Docker daemon, down in this session; CI builds the image.
+- `hadolint Dockerfile` → exit 0 (observed). `grep -c duro-app Dockerfile` → 0 (observed).
+- `node:24-alpine` image layer 0 `/etc/alpine-release` → `3.25.0` (read through the registry API); tag `node:24-alpine3.25` exists (manifest HTTP 200).
+- `python3-3.14.10-r1`, `make-4.4.1-r4`, `g++-15.2.0-r9` .apk files under alpine/v3.25/main/x86_64 → HTTP 200 each.
+- Not run: `docker build` (the Docker daemon would not start here). The ticket's "image builds" is checked by the PR's CI image build, which gates the merge.
