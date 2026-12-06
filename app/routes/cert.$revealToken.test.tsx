@@ -281,7 +281,8 @@ describe("CertRevealPage errors", () => {
     keepSession(3)
     renderReveal({ valid: false, error, appName: "Duro" })
     await screen.findByText(t(`certReveal.error.${error}`))
-    expect(sessionStorage.getItem("cert-reveal:tok")).toBeNull()
+    // The clear runs in a mount effect, which may land after the text is found.
+    await waitFor(() => expect(sessionStorage.getItem("cert-reveal:tok")).toBeNull())
   })
 })
 
@@ -612,15 +613,19 @@ describe("CertRevealPage guided steps", () => {
     renderReveal(page({ revealed: true }))
     await screen.findByRole("button", { name: t("certReveal.installStep.installed") })
     const visibility = vi.spyOn(document, "visibilityState", "get")
-    visibility.mockReturnValue("hidden")
-    act(() => {
-      document.dispatchEvent(new Event("visibilitychange"))
+    // The listener attaches in a mount effect that may land after the button is
+    // found, so a leave-and-return fired too early is lost: repeat it until seen.
+    await waitFor(() => {
+      visibility.mockReturnValue("hidden")
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"))
+      })
+      visibility.mockReturnValue("visible")
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"))
+      })
+      expect(screen.getByRole("button", { name: t("certReveal.installStep.back") })).toBeInTheDocument()
     })
-    visibility.mockReturnValue("visible")
-    act(() => {
-      document.dispatchEvent(new Event("visibilitychange"))
-    })
-    expect(await screen.findByRole("button", { name: t("certReveal.installStep.back") })).toBeInTheDocument()
     visibility.mockRestore()
   })
 })
