@@ -138,6 +138,47 @@ function FacetFilters({
   )
 }
 
+type IdentityTable = ReturnType<typeof useIdentitiesTable>["table"]
+
+/** The table's header rows: one row per header group, a cell per column. */
+function IdentityHeaderRows({ table, t }: { table: IdentityTable; t: TFunction }) {
+  return (
+    <>
+      {table.getHeaderGroups().map((headerGroup) => (
+        <Table.Row key={headerGroup.id}>
+          {headerGroup.headers.map((header) => {
+            const isActions = header.column.columnDef.id === "actions"
+            return (
+              <Table.HeaderCell
+                key={header.id}
+                // The select column's header is a checkbox, so it has no
+                // text: name it, or stack mode shows an unlabelled cell.
+                label={
+                  typeof header.column.columnDef.header === "string"
+                    ? header.column.columnDef.header
+                    : header.column.id === "select"
+                      ? t("admin.users.cols.select")
+                      : ""
+                }
+                width={isActions ? "max-content" : header.column.id === "select" ? "controlLg" : undefined}
+              >
+                {header.isPlaceholder ? null : header.column.getCanSort() ? (
+                  <html.span style={styles.sortHeader} onClick={header.column.getToggleSortingHandler()}>
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                    <Table.SortIndicator column={header.column} />
+                  </html.span>
+                ) : (
+                  flexRender(header.column.columnDef.header, header.getContext())
+                )}
+              </Table.HeaderCell>
+            )
+          })}
+        </Table.Row>
+      ))}
+    </>
+  )
+}
+
 export function IdentitiesTable({
   identities,
   tableState,
@@ -187,37 +228,7 @@ export function IdentitiesTable({
         pagination={<Table.Pagination table={table} />}
       >
         <Table.Header>
-          {table.getHeaderGroups().map((headerGroup) => (
-            <Table.Row key={headerGroup.id}>
-              {headerGroup.headers.map((header) => {
-                const isActions = header.column.columnDef.id === "actions"
-                return (
-                  <Table.HeaderCell
-                    key={header.id}
-                    // The select column's header is a checkbox, so it has no
-                    // text: name it, or stack mode shows an unlabelled cell.
-                    label={
-                      typeof header.column.columnDef.header === "string"
-                        ? header.column.columnDef.header
-                        : header.column.id === "select"
-                          ? t("admin.users.cols.select")
-                          : ""
-                    }
-                    width={isActions ? "max-content" : header.column.id === "select" ? "controlLg" : undefined}
-                  >
-                    {header.isPlaceholder ? null : header.column.getCanSort() ? (
-                      <html.span style={styles.sortHeader} onClick={header.column.getToggleSortingHandler()}>
-                        {flexRender(header.column.columnDef.header, header.getContext())}
-                        <Table.SortIndicator column={header.column} />
-                      </html.span>
-                    ) : (
-                      flexRender(header.column.columnDef.header, header.getContext())
-                    )}
-                  </Table.HeaderCell>
-                )
-              })}
-            </Table.Row>
-          ))}
+          <IdentityHeaderRows table={table} t={t} />
         </Table.Header>
         <Table.Body>
           {table.getRowModel().rows.map((row) => (
