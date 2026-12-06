@@ -336,4 +336,36 @@ describe("AdminIdentitiesPage cert panel toggle", () => {
       errorSpy.mockRestore()
     }
   })
+
+  it("counts only the ticked active row in the batch; a failed row has no checkbox", async () => {
+    const base = {
+      inviteId: null,
+      userId: null,
+      username: "alice",
+      email: "alice.com",
+      label: "laptop",
+      issuedAt: "2024-01-01T00:00:00Z",
+      expiresAt: "2999-01-01T00:00:00Z",
+      revokedAt: null,
+      revokeError: null,
+    }
+    const active = { ...base, id: "c2", serialNumber: "AAAA1111BBBB2222", revokeState: null }
+    const failed = { ...base, id: "c3", serialNumber: "CCCC3333DDDD4444", revokeState: "failed" }
+    renderRoute({
+      route: {
+        path: "/admin/identities",
+        Component: PageWithProviders as never,
+        loader: () => ({ ...fixture, certsByUser: { alice: [active, failed] } }),
+      },
+      parentComponent: StatefulLayout,
+    })
+    fireEvent.click(await screen.findByRole("button", { name: t("admin.users.actions.viewCerts") }))
+    const box = await screen.findByRole("checkbox", { name: "AAAA1111BBBB2222" })
+    expect(screen.queryByRole("checkbox", { name: "CCCC3333DDDD4444" })).toBeNull()
+    fireEvent.click(box)
+    await waitFor(() => expect(box).toBeChecked())
+    expect(
+      screen.getByRole("button", { name: t("admin.users.certs.revokeSelected", undefined, { count: 1 }) }),
+    ).toBeInTheDocument()
+  })
 })

@@ -66,6 +66,9 @@ const renderPanel = (certs: UserCertificate[]) => {
 
 const retryName = (serial: string) => t("admin.users.certs.retryRevokeSerial", { serial: serial.slice(0, 16) })
 const retryText = t("admin.users.certs.retryRevoke")
+const revokeRe = new RegExp(
+  `^${t("admin.users.certs.revokeCertSerial", { serial: "@" }).replace("@", "[0-9A-F]{16}")}$`,
+)
 
 beforeEach(() => identitiesAction.mockClear())
 
@@ -77,9 +80,7 @@ describe("CertPanelContent — retrying a failed revocation", () => {
     expect(screen.getByRole("button", { name: retryName(STUCK) })).toHaveTextContent(t("admin.users.certs.retryRevoke"))
     expect(screen.queryByRole("button", { name: retryName(STALE) })).toBeNull()
     // The active row keeps its plain Revoke.
-    expect(screen.getAllByRole("button", { name: new RegExp(`^${t("admin.users.certs.revokeCert")} `) })).toHaveLength(
-      1,
-    )
+    expect(screen.getAllByRole("button", { name: revokeRe })).toHaveLength(1)
   })
 
   it("a failed row has no checkbox, so it cannot join the batch selection", () => {
