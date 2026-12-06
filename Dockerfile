@@ -1,9 +1,11 @@
 FROM node:24-alpine AS builder
 WORKDIR /app
-RUN apk add --no-cache python3 make g++
+# Pinned for hadolint DL3018 against the Alpine 3.25 that node:24-alpine ships;
+# a base-image bump that drops a revision fails here, so re-pin it then.
+RUN apk add --no-cache python3=3.14.10-r1 make=4.4.1-r4 g++=15.2.0-r9
 COPY package.json pnpm-lock.yaml .npmrc ./
 # Base registry → in-cluster Verdaccio mirror in CI (all deps are public npm,
-# incl. @duro-app). Public default keeps local builds working.
+# incl. the scoped packages). Public default keeps local builds working.
 ARG NPM_REGISTRY=https://registry.npmjs.org/
 RUN npm_config_registry="$NPM_REGISTRY" npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
 RUN npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile

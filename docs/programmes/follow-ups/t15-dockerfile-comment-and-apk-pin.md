@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 due = "2026-12-05"
 repos = ["duro-app"]
@@ -21,3 +21,9 @@ Line 6 of `Dockerfile` still mentions `@duro-app` in a comment. Any Dockerfile c
 ## Answer looks like
 
 A PR whose Dockerfile passes hadolint, with the apk packages pinned and no `@duro-app` left in it; the image builds.
+
+## Resolution
+
+gist: apk packages pinned to Alpine 3.25 revisions and the `@duro-app` comment reworded; hadolint passes.
+
+See docs/plans/2026-12-06-dockerfile-apk-pin.md. Pins go stale when `node:24-alpine` moves to another Alpine release: the build fails loudly and the comment above the line says to re-pin.
