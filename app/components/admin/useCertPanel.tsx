@@ -33,8 +33,7 @@ export function useCertPanel({
 }) {
   const [selectedCerts, setSelectedCerts] = useState<Set<string>>(new Set())
   const [certPanelUserId, setCertPanelUserId] = useState<string | null>(null)
-  // Set once this page has put content in the layout's panel; the unmount
-  // cleanup below only closes a panel this page opened.
+  // Set once this page has put content in the layout's panel.
   const panelOpened = useRef(false)
   // Depend on the stable setters, never the outlet-context object (rebuilt each
   // /admin render), to avoid the setContent→re-render feedback loop (React #185).
@@ -120,10 +119,21 @@ export function useCertPanel({
     setConfirmBulk,
   ])
 
-  // Leaving this page must not leave its panel mounted: the content keeps the
-  // page's toggleCert and setConfirmBulk, which no longer exist. Only a panel
-  // this page opened is closed, so StrictMode's replay of this cleanup right
-  // after the first mount leaves the layout alone.
+  useClosePanelOnLeave(panelOpened, sidePanel)
+
+  return { certPanelUserId, toggleCertPanel, activeSelectedCerts, clearSelectedCerts }
+}
+
+/**
+ * Leaving the page must not leave its panel mounted: the content keeps the
+ * page's toggleCert and setConfirmBulk, which no longer exist. Only a panel
+ * the page opened is closed, so StrictMode's replay of this cleanup right
+ * after the first mount leaves the layout alone.
+ */
+function useClosePanelOnLeave(
+  panelOpened: { current: boolean },
+  { setContent, onOpenChange }: Pick<SidePanelControls, "setContent" | "onOpenChange">,
+) {
   useEffect(() => {
     return () => {
       if (!panelOpened.current) return
@@ -131,7 +141,5 @@ export function useCertPanel({
       setContent(null)
       onOpenChange(false)
     }
-  }, [setContent, onOpenChange])
-
-  return { certPanelUserId, toggleCertPanel, activeSelectedCerts, clearSelectedCerts }
+  }, [panelOpened, setContent, onOpenChange])
 }
