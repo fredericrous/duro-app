@@ -268,7 +268,6 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
     // told why; anyone else gets the answer for an unknown serial.
     const now = new Date(yield* Clock.currentTimeMillis)
     if (existing?.revokeState === "failed" && !canRetryRevocation(existing, now)) {
-      // The owner gets the real reason; a serial that is not theirs does not reveal itself.
       if (existing.username === auth.user) {
         return { certError: "Certificate has expired", reason: "expired" as const } as SettingsResult
       }
