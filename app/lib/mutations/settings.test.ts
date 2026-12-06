@@ -343,6 +343,48 @@ describe("handleSettingsMutation", () => {
     expect(state.events.map((e) => [e.eventType, e.actorId])).toEqual([["cert.revocation_rearmed", principal.id]])
   })
 
+  it("revokeCert on an expired abandoned revocation is refused with no re-arm and no CA call", async () => {
+    await seedPrincipal()
+    await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store({
+          username: auth.user!,
+          email: auth.email!,
+          serialNumber: "SN-EXPIRED",
+          issuedAt: new Date(Date.now() - 2 * 86_400_000),
+          expiresAt: new Date(Date.now() - 86_400_000),
+        })
+        yield* repo.markRevokeAbandoned("SN-EXPIRED", "vault 503")
+      }),
+    )
+    const revokeCalls: string[] = []
+    const vault = CertManager.of({
+      revokeCert: (serial: string) => Effect.sync(() => void revokeCalls.push(serial)),
+    } as unknown as Parameters<typeof CertManager.of>[0])
+
+    const result = await testRunEffect(
+      (
+        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-EXPIRED", auth }) as unknown as Effect.Effect<
+          unknown,
+          unknown,
+          never
+        >
+      ).pipe(Effect.provideService(CertManager, vault), Effect.provide(AuditServiceLive)),
+    )
+
+    expect(result).toMatchObject({ certError: "Certificate not found" })
+    expect(revokeCalls).toEqual([])
+    const events = await testRunEffect(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        return yield* sql<{ eventType: string }>`
+          SELECT event_type FROM audit_events WHERE target_id = 'SN-EXPIRED'`
+      }) as Effect.Effect<Array<{ eventType: string }>, never, never>,
+    )
+    expect(events).toEqual([])
+  })
+
   it("revokeCert returns 'Certificate not found' when the serial doesn't match a row", async () => {
     await seedPrincipal()
     const result = await testRunEffect(

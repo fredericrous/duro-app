@@ -368,4 +368,48 @@ describe("AdminIdentitiesPage cert panel toggle", () => {
       screen.getByRole("button", { name: t("admin.users.certs.revokeSelected", undefined, { count: 1 }) }),
     ).toBeInTheDocument()
   })
+  it("offers no batch once a ticked row turns failed: the footer is gone and no batch is sent", async () => {
+    const base = {
+      inviteId: null,
+      userId: null,
+      username: "alice",
+      email: "alice@corp.com",
+      label: "laptop",
+      issuedAt: "2024-01-01T00:00:00Z",
+      expiresAt: "2999-01-01T00:00:00Z",
+      revokedAt: null,
+      revokeError: null,
+    }
+    let aFailed = false
+    const posted: string[] = []
+    const loader = () => ({
+      ...fixture,
+      certsByUser: {
+        alice: [
+          { ...base, id: "ca", serialNumber: "AAAA1111BBBB2222", revokeState: aFailed ? "failed" : null },
+          { ...base, id: "cb", serialNumber: "CCCC3333DDDD4444", revokeState: null },
+        ],
+      },
+    })
+    const action = async ({ request }: { request: Request }) => {
+      const form = await request.formData()
+      posted.push(String(form.get("intent")))
+      // A per-row Revoke of the other cert; the revalidation then reads the
+      // ticked row back as failed.
+      aFailed = true
+      return { certRevoked: true }
+    }
+    renderRoute({
+      route: { path: "/admin/identities", Component: PageWithProviders as never, loader, action },
+      parentComponent: StatefulLayout,
+    })
+    fireEvent.click(await screen.findByRole("button", { name: t("admin.users.actions.viewCerts") }))
+    fireEvent.click(await screen.findByRole("checkbox", { name: "AAAA1111BBBB2222" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke CCCC3333DDDD4444" }))
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "AAAA1111BBBB2222" })).toBeNull())
+    expect(
+      screen.queryByRole("button", { name: t("admin.users.certs.revokeSelected", undefined, { count: 1 }) }),
+    ).toBeNull()
+    expect(posted).toEqual(["revokeCert"])
+  })
 })

@@ -33,9 +33,14 @@ function CertRevokeButton({
   useFetcherToast(fetcher, {
     render: (data) => {
       if (data == null || typeof data !== "object" || !("error" in data)) return null
-      return "retrying" in data && data.retrying === true
-        ? { variant: "error", message: t("admin.users.certs.revokeFailedRetrying") }
-        : { variant: "error", message: String(data.error) }
+      if ("retrying" in data && data.retrying === true) {
+        return { variant: "error", message: t("admin.users.certs.revokeFailedRetrying") }
+      }
+      // A stale panel can still offer Retry on a row that has since expired.
+      if ("reason" in data && data.reason === "expired") {
+        return { variant: "error", message: t("admin.users.certs.revokeExpired") }
+      }
+      return { variant: "error", message: String(data.error) }
     },
   })
 

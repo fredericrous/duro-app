@@ -1280,6 +1280,8 @@
         "retryRevokeSerial": "Retry revocation of {{serial}}",
         "revokeCertSerial": "Revoke {{serial}}",
         "revokeFailedRetrying": "Revocation failed; it will be retried automatically.",
+        "revokeExpired": "This certificate has expired; there is nothing left to revoke.",
+        "noneLeftToRevoke": "No active certificate is left to revoke.",
         "revokeAll": "Revoke All",
         "revokeAllConfirm": "Revoke all certificates for this user?",
         "empty": "No certificates",

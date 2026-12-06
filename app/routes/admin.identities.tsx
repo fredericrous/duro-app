@@ -51,6 +51,7 @@ import {
   Text,
   Toggle,
   ToggleGroup,
+  useToast,
 } from "@greenharness/greenrack-ui"
 import { Table } from "@greenharness/greenrack-ui/table"
 import { CardSection } from "~/components/CardSection/CardSection"
@@ -363,6 +364,8 @@ export default function AdminIdentitiesPage({ loaderData }: Route.ComponentProps
     )
   }
 
+  const { toast } = useToast()
+
   const handleRevokeCerts = () => {
     // Every ticked cert may have turned non-active while the dialog was open.
     if (activeSelectedCerts.size === 0) return
@@ -617,7 +620,14 @@ export default function AdminIdentitiesPage({ loaderData }: Route.ComponentProps
                 variant="danger"
                 onClick={() => {
                   if (confirmBulk === "users") handleRevokeUserCerts()
-                  else if (confirmBulk === "certs") handleRevokeCerts()
+                  else if (confirmBulk === "certs") {
+                    // Every ticked cert turned non-active while the dialog was
+                    // open: say so, rather than close as if the revoke went out.
+                    if (activeSelectedCerts.size === 0) {
+                      toast({ variant: "warning", message: t("admin.users.certs.noneLeftToRevoke") })
+                      setSelectedCerts(new Set())
+                    } else handleRevokeCerts()
+                  }
                   setConfirmBulk(null)
                 }}
               >

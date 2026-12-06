@@ -11,7 +11,7 @@ import { resendCert } from "~/lib/workflows/invite.server"
 import { requirePrincipal } from "~/lib/governance/current-principal.server"
 import { auditRevocationRearm, revokeSerialForUser } from "~/lib/workflows/cert-revocation.server"
 import { reissueClaimLink } from "~/lib/workflows/cert-reveal.server"
-import { isRevocationInFlight } from "~/lib/cert-status"
+import { canRetryRevocation, isRevocationInFlight } from "~/lib/cert-status"
 import { deviceBudget } from "~/lib/workflows/device-budget.server"
 import { supportedLngs } from "~/lib/i18n"
 import { localeCookieHeader } from "~/lib/i18n.server"
@@ -264,6 +264,11 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
     // Read before the mark: a row that was `failed` is a re-arm. The mark's
     // ownership guard decides whether it is this user's at all.
     const existing = yield* certRepo.findBySerial(serialNumber)
+    // An expired failed row is not re-armed (nothing retries it): it answers
+    // like an unknown serial, as on the admin path.
+    if (existing?.revokeState === "failed" && !canRetryRevocation(existing)) {
+      return yield* Effect.fail(new Error("Certificate not found"))
+    }
     const affected = yield* certRepo.markRevokePending(serialNumber, auth.user!)
     if (affected === 0) {
       return yield* Effect.fail(new Error("Certificate not found"))

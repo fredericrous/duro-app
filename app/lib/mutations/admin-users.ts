@@ -25,6 +25,8 @@ export type AdminUsersResult =
   | { error: string }
   /** The CA refused this time; the row is marked for the sweeper, which retries it. */
   | { error: string; retrying: true }
+  /** The row is an expired failed one: nothing retries it, so there is nothing to revoke. */
+  | { error: string; reason: "expired" }
   | { certRevoked: true; serialNumber: string }
   | { certsRevoked: true; count: number; failed: number }
   | Response
@@ -55,7 +57,8 @@ const revokeUserAs = (mutation: RevokeUserMutation, principalId: string, actorSu
  * One admin revoke of one serial: mark it pending, audit a re-arm when the
  * row was `failed`, then revoke it in the CA. The pending mark gates the
  * revoke: a serial it does not claim (unknown, already revoked) is
- * `"skipped"`, never revoked or counted.
+ * `"skipped"` (unknown or already revoked) or `"expired"` (an expired failed
+ * row, not re-armed): neither is revoked or counted.
  */
 const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
   Effect.gen(function* () {
@@ -63,16 +66,24 @@ const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
     // Read before the mark: a row that was `failed` is a re-arm.
     const existing = yield* certRepo.findBySerial(serial)
     // An expired failed row is not re-armed: nothing retries it, and the
-    // re-arm would only write an audit entry. Self-revoke is not this path.
-    // It answers like an unknown serial ("not found or already revoked"), on
-    // purpose: the panel never offers Retry on an expired row, so only a stale
-    // or crafted request reaches this answer.
-    if (existing?.revokeState === "failed" && !canRetryRevocation(existing)) return "skipped" as const
+    // re-arm would only write an audit entry. The answer says so ("expired"),
+    // so a stale panel's Retry shows a sentence that matches the row.
+    if (existing?.revokeState === "failed" && !canRetryRevocation(existing)) return "expired" as const
     const affected = yield* certRepo.markRevokePending(serial)
     if (affected === 0) return "skipped" as const
     yield* auditRevocationRearm(existing, { actorId, path: "admin" })
     return yield* revokeAdminSerial(serial, existing?.username, actorId)
   })
+
+/** The answer to one admin revoke of one serial, as the panel shows it. */
+const revokeCertResult = (outcome: RevokeOutcome | "skipped" | "expired", serialNumber: string): AdminUsersResult => {
+  if (outcome === "expired") return { error: "Certificate has expired", reason: "expired" as const }
+  if (outcome === "skipped") return { error: "Certificate not found or already revoked" }
+  if (outcome._tag === "RevokeFailed") {
+    return { error: `Revocation failed (${outcome.error}); it will be retried`, retrying: true as const }
+  }
+  return { certRevoked: true as const, serialNumber }
+}
 
 /**
  * `actorSub` is the admin's OIDC subject. Audit events record the principal
@@ -104,13 +115,7 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
         const actorId = yield* resolveActorId()
         if (actorId === null) return forbidden()
         const outcome = yield* markAndRevokeAdminSerial(mutation.serialNumber, actorId)
-        if (outcome === "skipped") {
-          return { error: "Certificate not found or already revoked" }
-        }
-        if (outcome._tag === "RevokeFailed") {
-          return { error: `Revocation failed (${outcome.error}); it will be retried`, retrying: true as const }
-        }
-        return { certRevoked: true as const, serialNumber: mutation.serialNumber }
+        return revokeCertResult(outcome, mutation.serialNumber)
       }
 
       case "revokeAllCerts": {
@@ -147,7 +152,7 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
           mutation.serialNumbers,
           (serial) =>
             markAndRevokeAdminSerial(serial, actorId).pipe(
-              Effect.map((outcome) => (outcome === "skipped" ? outcome : outcome._tag)),
+              Effect.map((outcome) => (typeof outcome === "string" ? outcome : outcome._tag)),
             ),
           { concurrency: 4 },
         )
