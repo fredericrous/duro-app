@@ -27,3 +27,5 @@ Panel: not run (small component change; the implementation review covers it).
   once the row is unmounted. Actual: 15 of 15 pass; the first attempt, with
   `useFetchers` alone (no watcher), failed all four toast tests.
 - `pnpm typecheck` and `pnpm lint`: 0 errors.
+- Re-run on the final tree: vitest 15 of 15, typecheck and lint 0 errors. The
+  watcher's removal on settle is checked by reading the code, not by a test.

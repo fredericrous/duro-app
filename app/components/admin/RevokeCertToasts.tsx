@@ -36,8 +36,9 @@ function Watcher({ fetcherKey, t, onDone }: { fetcherKey: string; t: T; onDone: 
   // Declared after the toast hook, so its effect has already fired in the commit
   // that sees the fetcher idle.
   useEffect(() => {
-    // Idle with nothing seen in flight: it settled before this mounted, so there
-    // is no answer to wait for and nothing to keep this watcher for.
+    // Settled: its toast effect (above) has run, so this watcher is done. In the
+    // rare race where the request settled before this mounted, the answer is
+    // dropped; the row's status still shows it after the revalidation.
     if (fetcher.state === "idle") onDone(fetcherKey)
   }, [fetcher.state, fetcherKey, onDone])
   return null
