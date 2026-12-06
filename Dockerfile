@@ -1,9 +1,11 @@
-FROM node:24-alpine AS builder
+FROM node:24-alpine3.25 AS builder
 WORKDIR /app
-RUN apk add --no-cache python3 make g++
+# holds-until: the base is bumped past Alpine 3.25, or Alpine rebuilds a pinned
+# package and drops its old -rN from the 3.25 index; re-pin then (hadolint DL3018).
+RUN apk add --no-cache python3=3.14.10-r1 make=4.4.1-r4 g++=15.2.0-r9
 COPY package.json pnpm-lock.yaml .npmrc ./
 # Base registry → in-cluster Verdaccio mirror in CI (all deps are public npm,
-# incl. @duro-app). Public default keeps local builds working.
+# incl. the scoped packages). Public default keeps local builds working.
 ARG NPM_REGISTRY=https://registry.npmjs.org/
 RUN npm_config_registry="$NPM_REGISTRY" npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
 RUN npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile
@@ -12,14 +14,14 @@ RUN pnpm run build
 
 # Prod-only deps in their own stage so the runtime image is just
 # node + node_modules + build artifacts — no package manager.
-FROM node:24-alpine AS deps
+FROM node:24-alpine3.25 AS deps
 WORKDIR /app
 COPY package.json pnpm-lock.yaml .npmrc ./
 ARG NPM_REGISTRY=https://registry.npmjs.org/
 RUN npm_config_registry="$NPM_REGISTRY" npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
 RUN npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile --prod
 
-FROM node:24-alpine
+FROM node:24-alpine3.25
 RUN adduser -u 1001 -D appuser
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
