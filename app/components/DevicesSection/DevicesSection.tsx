@@ -45,6 +45,7 @@ function certToast(raw: unknown, t: (key: string) => string): ToastOptions | nul
   // A row's renew button has no inline cooldown text to fall back on the way
   // the section's "add a device" button does, so this has to be announced.
   if ("rateLimited" in d) return { variant: "error", message: t("devices.renewTooSoon") }
+  if ("reason" in d && d.reason === "expired") return { variant: "error", message: t("devices.list.revokeExpired") }
   if ("certError" in d) return { variant: "error", message: d.certError }
   if ("error" in d) return { variant: "error", message: d.error }
   return null

@@ -226,6 +226,7 @@
       "revokeYes": "Oui, révoquer",
       "revoked": "Certificat révoqué.",
       "revokeFailed": "La révocation a échoué. Réessayer ?",
+      "revokeExpired": "Ce certificat a expiré ; il n'y a plus rien à révoquer.",
       "empty": "Aucun appareil.",
       "loadFailed": "Vos appareils n'ont pas pu être chargés. Rechargez la page ou réessayez plus tard.",
       "expired": "Expiré",

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
 import {
   useReactTable,
@@ -31,6 +31,15 @@ export function useIdentitiesTable(identities: Identity[], t: Translate) {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>(() =>
     facet === "all" ? [] : [{ id: "type", value: facet }],
   )
+  // The URL is the source of the type facet: when it changes (also by Back or
+  // Forward), the table's type filter follows it and the selection is cleared.
+  useEffect(() => {
+    setRowSelection({})
+    setColumnFilters((prev) => [
+      ...prev.filter((f) => f.id !== "type"),
+      ...(facet === "all" ? [] : [{ id: "type", value: facet }]),
+    ])
+  }, [facet])
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 })
   const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({})
 

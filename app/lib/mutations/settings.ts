@@ -268,6 +268,10 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
     // like an unknown serial (the admin path says "expired" instead).
     const now = new Date(yield* Clock.currentTimeMillis)
     if (existing?.revokeState === "failed" && !canRetryRevocation(existing, now)) {
+      // The owner gets the real reason; a serial that is not theirs does not reveal itself.
+      if (existing.username === auth.user) {
+        return { certError: "Certificate has expired", reason: "expired" as const } as SettingsResult
+      }
       return yield* Effect.fail(new Error("Certificate not found"))
     }
     const affected = yield* certRepo.markRevokePending(serialNumber, auth.user!)

@@ -373,7 +373,7 @@ describe("handleSettingsMutation", () => {
       ).pipe(Effect.provideService(CertManager, vault), Effect.provide(AuditServiceLive)),
     )
 
-    expect(refusal).toMatchObject({ certError: "Certificate not found" })
+    expect(refusal).toMatchObject({ certError: "Certificate has expired", reason: "expired" })
     expect(revokeCalls).toEqual([])
     const events = await testRunEffect(
       Effect.gen(function* () {
