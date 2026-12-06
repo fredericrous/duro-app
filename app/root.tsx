@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import {
   Links,
   Meta,
@@ -23,6 +23,7 @@ import {
   resolveTheme,
   resolveThemePreference,
   themeCookieHeader,
+  type ThemeChoice,
   type ThemePreference,
 } from "~/lib/theme.server"
 import { getSession } from "~/lib/session.server"
@@ -91,14 +92,25 @@ export function Layout({ children }: { children: ReactNode }) {
 
   // The concrete theme fed to BOTH html[data-theme] and <ThemeProvider>.
   // For "system" it follows the OS scheme live.
-  const theme = useResolvedTheme(ssrTheme, themePreference)
+  const resolvedTheme = useResolvedTheme(ssrTheme, themePreference)
+
+  // An unmatched URL renders the root ErrorBoundary without the root loader,
+  // so there is no theme data: the server can only paint the default. The
+  // pre-paint script has already set html[data-theme] from the cookie, so
+  // adopt that after hydration instead of forcing dark over it.
+  const [documentTheme, setDocumentTheme] = useState<ThemeChoice | null>(null)
+  useEffect(() => {
+    if (loaderData) return
+    setDocumentTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark")
+  }, [loaderData])
+  const theme = loaderData ? resolvedTheme : (documentTheme ?? ssrTheme)
 
   // Keep html[data-theme] in sync after client-side changes (OS scheme flip,
   // stale scheme-cookie correction). First paint is handled by the SSR attr +
   // the pre-paint script.
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-  }, [theme])
+    if (loaderData || documentTheme) document.documentElement.dataset.theme = theme
+  }, [theme, loaderData, documentTheme])
 
   return (
     <html lang={locale} data-theme={theme} suppressHydrationWarning>

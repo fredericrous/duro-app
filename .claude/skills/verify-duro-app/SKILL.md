@@ -8,21 +8,21 @@ description: Start a throwaway, isolated duro-app dev server on a free loopback 
 generated-from (first 12 hex of `git hash-object <file>`; a file whose
 hash moved may have made a step below stale):
 
-- package.json fbf2d1cf7229
-- vite.config.ts 3d8d7ddb6e8b
-- react-router.config.ts f8525650e242
+- package.json 52940f04ad8a
+- vite.config.ts 0a80df9f975d
+- react-router.config.ts 01633973d594
 - app/routes.ts 8b54497526bd
-- app/lib/auth.server.ts b58a57c38566
+- app/lib/auth.server.ts afe10330ccae
 - app/lib/services/AppLayer.server.ts 14c25077dd15
 - app/lib/config.server.ts 29c016d4fcb3
-- app/lib/db/client.server.ts a408c5e9450d
-- app/lib/db/seed-dev.server.ts 4af244e97643
+- app/lib/db/client.server.ts e6ef2d7077de
+- app/lib/db/seed-dev.server.ts 2c822ce8ac7a
 - app/routes/health.ready.ts b777e34c790d
 - app/routes/api.catalog.ts f05f7072b9ff
 - app/routes/catalog.tsx d2b95794d96d
-- app/routes/admin.tsx eddda186c74f
-- app/routes/settings.tsx 9c08cea75db5
-- app/locales/en/translation.json 55459f9795fe
+- app/routes/admin.tsx de44b8eb326d
+- app/routes/settings.tsx b6c61da50570
+- app/locales/en/translation.json e8ad55e2b31a
 - .env.example aef606f08663
 
 duro-app is a React Router (SSR) app on Effect. With

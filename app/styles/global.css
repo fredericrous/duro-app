@@ -11,9 +11,9 @@ html[data-theme="dark"] {
   --color-bg-card: #1a1a1a;
   --color-bg-card-hover: #242424;
   --color-text: #e5e5e5;
-  --color-text-muted: #888;
-  --color-accent: #3b82f6;
-  --color-accent-hover: #2563eb;
+  --color-text-muted: #b0b0b0;
+  --color-accent: #6aaffc;
+  --color-accent-hover: #93c5fd;
   --color-border: #333;
   --radius-sm: 8px;
   --radius-md: 12px;
