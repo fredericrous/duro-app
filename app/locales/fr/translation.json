@@ -1283,6 +1283,7 @@
         "revokeFailedRetrying": "La révocation a échoué ; elle sera relancée automatiquement.",
         "revokeExpired": "Ce certificat a expiré ; il n'y a plus rien à révoquer.",
         "noneLeftToRevoke": "Aucun certificat actif à révoquer.",
+        "noneLeftTitle": "Rien à révoquer",
         "revokeAll": "Tout révoquer",
         "revokeAllConfirm": "Révoquer tous les certificats de cet utilisateur ?",
         "empty": "Aucun certificat",

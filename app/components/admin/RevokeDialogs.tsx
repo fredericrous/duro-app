@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react"
 import { Button, Dialog, Inline, Input, Stack, Text } from "@greenharness/greenrack-ui"
 import type { BulkRevokeKind } from "./useCertPanel"
 import type { RevokeTarget } from "./UserColumns"
@@ -21,6 +22,13 @@ export function BulkRevokeDialog({
 }) {
   // Every ticked cert left the active set: nothing can be revoked, so no warning or confirm.
   const noneLeft = kind === "certs" && certCount === 0
+  // The Confirm button can be the focused element when the last active cert
+  // turns non-active mid-dialog; removing it would drop focus to the page, so
+  // focus moves to Cancel instead.
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (noneLeft) cancelRef.current?.focus()
+  }, [noneLeft, kind])
   return (
     <Dialog.Root open={kind !== null} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal size="sm">
@@ -28,7 +36,9 @@ export function BulkRevokeDialog({
           <Dialog.Title>
             {kind === "users"
               ? t("admin.users.certs.confirmRevokeUsersTitle")
-              : t("admin.users.certs.confirmRevokeCertsTitle")}
+              : noneLeft
+                ? t("admin.users.certs.noneLeftTitle")
+                : t("admin.users.certs.confirmRevokeCertsTitle")}
           </Dialog.Title>
           <Dialog.Close />
         </Dialog.Header>
@@ -50,8 +60,8 @@ export function BulkRevokeDialog({
         </Dialog.Body>
         <Dialog.Footer>
           <Inline gap="sm">
-            <Button variant="secondary" onClick={onClose}>
-              {t("common.cancel")}
+            <Button ref={cancelRef} variant="secondary" onClick={onClose}>
+              {noneLeft ? t("common.close") : t("common.cancel")}
             </Button>
             {!noneLeft && (
               <Button

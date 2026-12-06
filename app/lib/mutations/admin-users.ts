@@ -80,10 +80,17 @@ const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
 const revokeCertResult = (outcome: RevokeOutcome | "skipped" | "expired", serialNumber: string): AdminUsersResult => {
   if (outcome === "expired") return { error: "Certificate has expired", reason: "expired" as const }
   if (outcome === "skipped") return { error: "Certificate not found or already revoked" }
-  if (outcome._tag === "RevokeFailed") {
-    return { error: `Revocation failed (${outcome.error}); it will be retried`, retrying: true as const }
+  switch (outcome._tag) {
+    case "Revoked":
+      return { certRevoked: true as const, serialNumber }
+    case "RevokeFailed":
+      return { error: `Revocation failed (${outcome.error}); it will be retried`, retrying: true as const }
+    default: {
+      // A new outcome tag must be answered here, not reported as a success.
+      const unhandled: never = outcome
+      return unhandled
+    }
   }
-  return { certRevoked: true as const, serialNumber }
 }
 
 /**
