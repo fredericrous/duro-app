@@ -1,0 +1,121 @@
+import { Button, Dialog, Inline, Input, Stack, Text } from "@greenharness/greenrack-ui"
+import type { BulkRevokeKind } from "./useCertPanel"
+import type { RevokeTarget } from "./UserColumns"
+
+type Translate = (key: string, opts?: Record<string, unknown>) => string
+
+export function BulkRevokeDialog({
+  kind,
+  userCount,
+  certCount,
+  onConfirm,
+  onClose,
+  t,
+}: {
+  kind: BulkRevokeKind | null
+  userCount: number
+  certCount: number
+  onConfirm: (kind: BulkRevokeKind | null) => void
+  onClose: () => void
+  t: Translate
+}) {
+  return (
+    <Dialog.Root open={kind !== null} onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal size="sm">
+        <Dialog.Header>
+          <Dialog.Title>
+            {kind === "users"
+              ? t("admin.users.certs.confirmRevokeUsersTitle")
+              : t("admin.users.certs.confirmRevokeCertsTitle")}
+          </Dialog.Title>
+          <Dialog.Close />
+        </Dialog.Header>
+        <Dialog.Body>
+          <Stack gap="md">
+            <Text as="p">
+              {kind === "users"
+                ? t("admin.users.certs.confirmRevokeUsersBody", { count: userCount })
+                : t("admin.users.certs.confirmRevokeCertsBody", { count: certCount })}
+            </Text>
+            <Text as="p" color="muted" variant="bodySm">
+              {t("admin.users.certs.confirmRevokeWarning")}
+            </Text>
+          </Stack>
+        </Dialog.Body>
+        <Dialog.Footer>
+          <Inline gap="sm">
+            <Button variant="secondary" onClick={onClose}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                onConfirm(kind)
+                onClose()
+              }}
+            >
+              {t("admin.users.actions.confirmRevoke")}
+            </Button>
+          </Inline>
+        </Dialog.Footer>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+// Single-user revoke — a row action opens this dialog with the reason
+// field inside it (replacing the old swapping revoke ActionBar).
+export function RevokeUserDialog({
+  target,
+  reason,
+  onReasonChange,
+  isRevoking,
+  onConfirm,
+  onClose,
+  t,
+}: {
+  target: RevokeTarget | null
+  reason: string
+  onReasonChange: (reason: string) => void
+  isRevoking: boolean
+  onConfirm: () => void
+  onClose: () => void
+  t: Translate
+}) {
+  return (
+    <Dialog.Root open={target !== null} onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal size="sm">
+        <Dialog.Header>
+          <Dialog.Title>{t("admin.users.actions.confirmRevokeUserTitle")}</Dialog.Title>
+          <Dialog.Close />
+        </Dialog.Header>
+        <Dialog.Body>
+          <Stack gap="md">
+            <Text as="p">
+              {t("admin.users.actions.confirmRevokeUserBody", {
+                user: target?.displayName ?? target?.id,
+              })}
+            </Text>
+            <Input
+              name="reason"
+              type="text"
+              value={reason}
+              onChange={(e) => onReasonChange((e.target as HTMLInputElement).value)}
+              placeholder={t("admin.users.actions.reasonPlaceholder")}
+            />
+          </Stack>
+        </Dialog.Body>
+        <Dialog.Footer>
+          <Inline gap="sm">
+            <Button variant="secondary" onClick={onClose}>
+              {t("common.cancel")}
+            </Button>
+            <Button variant="danger" disabled={isRevoking} onClick={onConfirm}>
+              {isRevoking ? t("admin.users.actions.revoking") : t("admin.users.actions.confirmRevoke")}
+            </Button>
+          </Inline>
+        </Dialog.Footer>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

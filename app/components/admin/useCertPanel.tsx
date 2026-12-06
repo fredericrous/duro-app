@@ -1,0 +1,122 @@
+import { useState, useEffect, useMemo, useCallback, type Dispatch, type SetStateAction } from "react"
+import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
+import { certStatus } from "~/lib/cert-status"
+import type { Identity } from "~/lib/identities"
+import { CertPanelContent } from "./CertPanelContent"
+
+export type BulkRevokeKind = "users" | "certs"
+
+// The layout's setters; stable, unlike the outlet-context object that holds them.
+export interface SidePanelControls {
+  onOpenChange: (open: boolean) => void
+  setContent: (content: React.ReactNode) => void
+  onCloseRef: { current: (() => void) | null }
+}
+
+export function useCertPanel({
+  identities,
+  certsByUser,
+  t,
+  sidePanel,
+  setConfirmBulk,
+}: {
+  identities: Identity[]
+  certsByUser: Record<string, UserCertificate[]>
+  t: (key: string) => string
+  sidePanel: SidePanelControls
+  setConfirmBulk: Dispatch<SetStateAction<BulkRevokeKind | null>>
+}) {
+  const [selectedCerts, setSelectedCerts] = useState<Set<string>>(new Set())
+  const [certPanelUserId, setCertPanelUserId] = useState<string | null>(null)
+  // Depend on the stable setters, never the outlet-context object (rebuilt each
+  // /admin render), to avoid the setContent→re-render feedback loop (React #185).
+  const { onOpenChange, setContent, onCloseRef } = sidePanel
+
+  const closeCertPanel = useCallback(() => {
+    setCertPanelUserId(null)
+    onOpenChange(false)
+    setContent(null)
+  }, [onOpenChange, setContent])
+
+  onCloseRef.current = closeCertPanel
+
+  // The next id is computed here, not in a setCertPanelUserId updater: React
+  // may run an updater during render (StrictMode replays it), and the layout's
+  // setters called from there update AdminLayout while this page renders.
+  const toggleCertPanel = useCallback(
+    (userId: string) => {
+      const next = certPanelUserId === userId ? null : userId
+      setCertPanelUserId(next)
+      onOpenChange(next !== null)
+      if (next === null) setContent(null)
+    },
+    [certPanelUserId, onOpenChange, setContent],
+  )
+
+  const toggleCert = useCallback((serialNumber: string) => {
+    setSelectedCerts((prev) => {
+      const next = new Set(prev)
+      if (next.has(serialNumber)) next.delete(serialNumber)
+      else next.add(serialNumber)
+      return next
+    })
+  }, [])
+
+  const clearSelectedCerts = useCallback(() => setSelectedCerts(new Set()), [])
+
+  const panelCerts = useMemo(
+    () => (certPanelUserId ? (certsByUser[certPanelUserId] ?? []) : []),
+    [certPanelUserId, certsByUser],
+  )
+  // Only an active cert can be revoked in a batch: a row that became failed or
+  // pending after it was ticked has no checkbox, so it must not be counted or
+  // submitted with the batch.
+  const activeSelectedCerts = useMemo(
+    () =>
+      new Set(
+        panelCerts
+          .filter((c) => certStatus(c) === "active" && selectedCerts.has(c.serialNumber))
+          .map((c) => c.serialNumber),
+      ),
+    [panelCerts, selectedCerts],
+  )
+
+  useEffect(() => {
+    if (certPanelUserId) {
+      const identity = identities.find((i) => i.uid === certPanelUserId)
+      setContent(
+        <CertPanelContent
+          t={t}
+          certPanelUser={identity ? { displayName: identity.displayName } : undefined}
+          certPanelUserId={certPanelUserId}
+          certPanelCerts={panelCerts}
+          selectedCerts={activeSelectedCerts}
+          toggleCert={toggleCert}
+          onClose={closeCertPanel}
+          onRevokeSelected={() => setConfirmBulk("certs")}
+        />,
+      )
+    }
+  }, [
+    certPanelUserId,
+    panelCerts,
+    activeSelectedCerts,
+    identities,
+    setContent,
+    t,
+    toggleCert,
+    closeCertPanel,
+    setConfirmBulk,
+  ])
+
+  // Leaving this page must not leave its panel mounted: the content keeps the
+  // page's toggleCert and setConfirmBulk, which no longer exist.
+  useEffect(() => {
+    return () => {
+      setContent(null)
+      onOpenChange(false)
+    }
+  }, [setContent, onOpenChange])
+
+  return { certPanelUserId, toggleCertPanel, activeSelectedCerts, clearSelectedCerts }
+}
