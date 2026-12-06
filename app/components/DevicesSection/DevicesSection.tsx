@@ -7,7 +7,7 @@ import { NEW_DEVICE_LIMIT, type DeviceBudget } from "~/lib/device-budget"
 import type { SettingsResult } from "~/lib/mutations/settings"
 import { useFetcherToast } from "~/lib/useFetcherToast"
 import { useDisplayFormat } from "~/hooks/useDisplayFormat"
-import { daysUntil, expiryStatus, isRevocationInFlight } from "~/lib/cert-status"
+import { canRetryRevocation, daysUntil, expiryStatus, isRevocationInFlight } from "~/lib/cert-status"
 import { buildDeviceRows, renewalCooldownUntil, sortDeviceRows, type DeviceSort } from "~/lib/devices"
 import { CardSection } from "~/components/CardSection/CardSection"
 import { QrCode } from "~/components/QrCode/QrCode"
@@ -379,6 +379,8 @@ function RevokeCell({ cert, onRevoked }: { cert: UserCertificate; onRevoked: () 
       </Text>
     )
   }
+  // An expired failed revocation has nothing left to retry: offer no action.
+  if (cert.revokeState === "failed" && !canRetryRevocation(cert, new Date())) return null
   return (
     <Button variant="danger" size="small" onClick={() => setConfirming(true)}>
       {cert.revokeState === "failed" ? t("devices.list.revokeFailed") : t("devices.list.revoke")}

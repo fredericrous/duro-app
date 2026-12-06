@@ -87,6 +87,8 @@ export function CertPanelContent({
    *  inside the identity's detail facet instead of a page-level ActionBar. */
   onRevokeSelected?: () => void
 }) {
+  // The panel's own render time: a Retry offered before expiry is refused after it.
+  const now = new Date()
   return (
     <>
       <DetailSurface.Header>
@@ -100,9 +102,9 @@ export function CertPanelContent({
           {certPanelCerts.map((cert) => {
             // A failed row past its expiry has nothing left to revoke: show it as expired.
             const rawStatus = certStatus(cert)
-            const status = rawStatus === "failed" && !canRetryRevocation(cert) ? "expired" : rawStatus
+            const status = rawStatus === "failed" && !canRetryRevocation(cert, now) ? "expired" : rawStatus
             const isActive = status === "active"
-            const canRetry = canRetryRevocation(cert)
+            const canRetry = canRetryRevocation(cert, now)
             return (
               // The Checkbox alone toggles: a row onClick too would receive the
               // checkbox's bubbled click and undo its change.

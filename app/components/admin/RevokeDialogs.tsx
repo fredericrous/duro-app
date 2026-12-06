@@ -51,7 +51,6 @@ export function BulkRevokeDialog({
             </Button>
             <Button
               variant="danger"
-              disabled={kind === "certs" && certCount === 0}
               onClick={() => {
                 onConfirm(kind)
                 onClose()

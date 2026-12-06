@@ -59,6 +59,7 @@ export function useIdentitiesTable(identities: Identity[], t: Translate) {
     .filter((u): u is string => Boolean(u))
 
   const applyFacet = (next: IdentityFacet) => {
+    setRowSelection({})
     const sp = new URLSearchParams(searchParams)
     if (next === "all") sp.delete("type")
     else sp.set("type", next)
@@ -67,6 +68,7 @@ export function useIdentitiesTable(identities: Identity[], t: Translate) {
   }
 
   const setNameFilter = (value: string | null) => {
+    setRowSelection({})
     table.getColumn("displayName")?.setFilterValue(value || undefined)
   }
 

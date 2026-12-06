@@ -43,8 +43,8 @@ export function isRevocationInFlight(cert: Pick<UserCertificate, "revokeState">)
  * expired row too, but the sweeper skips expired rows, so a retry there
  * would do nothing. `>=` is the complement of `certStatus`'s `<` expiry test.
  */
-export function canRetryRevocation(cert: UserCertificate): boolean {
-  return certStatus(cert) === "failed" && new Date(cert.expiresAt) >= new Date()
+export function canRetryRevocation(cert: Pick<UserCertificate, "revokeState" | "expiresAt">, now: Date): boolean {
+  return cert.revokeState === "failed" && new Date(cert.expiresAt) >= now
 }
 
 export function statusVariant(status: string): "success" | "error" | "warning" | "default" | "info" {

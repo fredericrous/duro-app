@@ -363,7 +363,7 @@ describe("handleSettingsMutation", () => {
       revokeCert: (serial: string) => Effect.sync(() => void revokeCalls.push(serial)),
     } as unknown as Parameters<typeof CertManager.of>[0])
 
-    const result = await testRunEffect(
+    const refusal = await testRunEffect(
       (
         handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-EXPIRED", auth }) as unknown as Effect.Effect<
           unknown,
@@ -373,7 +373,7 @@ describe("handleSettingsMutation", () => {
       ).pipe(Effect.provideService(CertManager, vault), Effect.provide(AuditServiceLive)),
     )
 
-    expect(result).toMatchObject({ certError: "Certificate not found" })
+    expect(refusal).toMatchObject({ certError: "Certificate not found" })
     expect(revokeCalls).toEqual([])
     const events = await testRunEffect(
       Effect.gen(function* () {

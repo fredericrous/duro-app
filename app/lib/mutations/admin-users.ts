@@ -1,4 +1,4 @@
-import { Effect, Option } from "effect"
+import { Clock, Effect, Option } from "effect"
 import { canRetryRevocation } from "~/lib/cert-status"
 import { errorMessage } from "~/lib/error-message"
 import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
@@ -68,7 +68,8 @@ const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
     // An expired failed row is not re-armed: nothing retries it, and the
     // re-arm would only write an audit entry. The answer says so ("expired"),
     // so a stale panel's Retry shows a sentence that matches the row.
-    if (existing?.revokeState === "failed" && !canRetryRevocation(existing)) return "expired" as const
+    const now = new Date(yield* Clock.currentTimeMillis)
+    if (existing?.revokeState === "failed" && !canRetryRevocation(existing, now)) return "expired" as const
     const affected = yield* certRepo.markRevokePending(serial)
     if (affected === 0) return "skipped" as const
     yield* auditRevocationRearm(existing, { actorId, path: "admin" })

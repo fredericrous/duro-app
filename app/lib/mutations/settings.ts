@@ -266,7 +266,8 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
     const existing = yield* certRepo.findBySerial(serialNumber)
     // An expired failed row is not re-armed (nothing retries it): it answers
     // like an unknown serial, as on the admin path.
-    if (existing?.revokeState === "failed" && !canRetryRevocation(existing)) {
+    const now = new Date(yield* Clock.currentTimeMillis)
+    if (existing?.revokeState === "failed" && !canRetryRevocation(existing, now)) {
       return yield* Effect.fail(new Error("Certificate not found"))
     }
     const affected = yield* certRepo.markRevokePending(serialNumber, auth.user!)
