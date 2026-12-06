@@ -17,7 +17,9 @@ react-native 0.87.1's `@react-native/dev-middleware` and
 react-strict-dom). Patch them, by a react-native/greenrack bump if one
 carries the fixed versions, else by `pnpm.overrides` scoped to the 7.x lines,
 so that `pnpm audit --prod --audit-level high` is clean and a release passes
-audit-js with no waiver.
+audit-js with no waiver. audit-js also reads `scripts/mcp` (its own npm
+`package-lock.json`): cross-spawn there is critical too, and `npm audit fix`
+there clears it.
 
 ## Look at
 
@@ -28,6 +30,8 @@ audit-js with no waiver.
 ## Answer looks like
 
 A merged PR whose lockfile resolves cross-spawn >= 7.1.1 and ws >= 7.5.14,
-`pnpm audit --prod --audit-level high` exiting 0, and the checks green.
+`pnpm audit --prod --audit-level high` exiting 0 at the root and
+`npm audit --audit-level high` exiting 0 in `scripts/mcp`, and the checks
+green.
 
 Filed 2026-12-06 from t37's HELD report.
