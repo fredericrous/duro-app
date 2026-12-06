@@ -172,6 +172,29 @@ describe("DevicesSection", () => {
     expect(toast).toHaveTextContent(t("devices.list.revoked"))
   })
 
+  it("a transient CA failure says it will be retried, closes the confirm step and returns focus to Revoke", async () => {
+    renderSection({ certificates: [certExpiringIn(60)] }, { retrying: true })
+    fireEvent.click(await screen.findByRole("button", { name: t("devices.list.revoke") }))
+    const yes = await screen.findByRole("button", { name: t("devices.list.revokeYes") })
+    yes.focus()
+    fireEvent.click(yes)
+
+    expect(await screen.findByText(t("devices.list.revokeFailedRetrying"))).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole("button", { name: t("devices.list.revokeYes") })).toBeNull())
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: t("devices.list.revoke") })),
+    )
+  })
+
+  it("a permanent CA refusal promises no retry", async () => {
+    renderSection({ certificates: [certExpiringIn(60)] }, { certError: "vault 400", reason: "abandoned" })
+    fireEvent.click(await screen.findByRole("button", { name: t("devices.list.revoke") }))
+    fireEvent.click(await screen.findByRole("button", { name: t("devices.list.revokeYes") }))
+
+    expect(await screen.findByText(t("devices.list.revokeAbandoned"))).toBeTruthy()
+    expect(screen.queryByText(t("devices.list.revokeFailedRetrying"))).toBeNull()
+  })
+
   describe("renaming a device", () => {
     // The rename form submits through `fetcher.Form` while its own onSubmit
     // captures the typed label for the optimistic render and closes the form.

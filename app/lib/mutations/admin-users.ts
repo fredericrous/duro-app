@@ -1,10 +1,11 @@
-import { Effect, Option } from "effect"
+import { Clock, Effect, Option } from "effect"
+import { canRetryRevocation } from "~/lib/cert-status"
 import { errorMessage } from "~/lib/error-message"
 import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
 import { InviteRepo } from "~/lib/services/InviteRepo.server"
 import { revokeUser, resendCert } from "~/lib/workflows/invite.server"
 import { requirePrincipal } from "~/lib/governance/current-principal.server"
-import { revokeSerialForUser, type RevokeOutcome } from "~/lib/workflows/cert-revocation.server"
+import { auditRevocationRearm, revokeSerialForUser, type RevokeOutcome } from "~/lib/workflows/cert-revocation.server"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -22,6 +23,10 @@ export type AdminUsersMutation =
 export type AdminUsersResult =
   | { success: true; message: string; reinviteEmail?: string }
   | { error: string }
+  /** The CA refused this time; the row is marked for the sweeper, which retries it. */
+  | { error: string; retrying: true }
+  /** The row is an expired failed one: nothing retries it, so there is nothing to revoke. */
+  | { error: string; reason: "expired" | "abandoned" }
   | { certRevoked: true; serialNumber: string }
   | { certsRevoked: true; count: number; failed: number }
   | Response
@@ -47,6 +52,50 @@ const revokeUserAs = (mutation: RevokeUserMutation, principalId: string, actorSu
   revokeUser(mutation.username, mutation.email, { principalId, revokedBy: actorSub }, mutation.reason).pipe(
     Effect.as({ success: true as const, message: `User ${mutation.username} revoked` }),
   )
+
+/**
+ * One admin revoke of one serial: mark it pending, audit a re-arm when the
+ * row was `failed`, then revoke it in the CA. The pending mark gates the
+ * revoke: a serial it does not claim (unknown, already revoked) is
+ * `"skipped"`. An expired failed row is refused before the mark runs, and
+ * answers `"expired"`: neither is revoked or counted.
+ */
+const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
+  Effect.gen(function* () {
+    const certRepo = yield* CertificateRepo
+    // Read before the mark: a row that was `failed` is a re-arm.
+    const existing = yield* certRepo.findBySerial(serial)
+    // An expired failed row is not re-armed: nothing retries it, and the
+    // re-arm would only write an audit entry. The answer says so ("expired"),
+    // so a stale panel's Retry shows a sentence that matches the row.
+    const now = new Date(yield* Clock.currentTimeMillis)
+    if (existing?.revokeState === "failed" && !canRetryRevocation(existing, now)) return "expired" as const
+    const affected = yield* certRepo.markRevokePending(serial)
+    if (affected === 0) return "skipped" as const
+    yield* auditRevocationRearm(existing, { actorId, path: "admin" })
+    return yield* revokeAdminSerial(serial, existing?.username, actorId)
+  })
+
+/** The answer to one admin revoke of one serial, as the panel shows it. */
+const revokeCertResult = (outcome: RevokeOutcome | "skipped" | "expired", serialNumber: string): AdminUsersResult => {
+  if (outcome === "expired") return { error: "Certificate has expired", reason: "expired" as const }
+  if (outcome === "skipped") return { error: "Certificate not found or already revoked" }
+  switch (outcome._tag) {
+    case "Revoked":
+      return { certRevoked: true as const, serialNumber }
+    case "RevokeFailed":
+      // An abandoned failure (a permanent CA refusal) is not retried by the
+      // sweeper: say so rather than promise a retry.
+      return outcome.abandoned
+        ? { error: `Revocation failed (${outcome.error}); it will not be retried`, reason: "abandoned" as const }
+        : { error: `Revocation failed (${outcome.error}); it will be retried`, retrying: true as const }
+    default: {
+      // A new outcome tag must be answered here, not reported as a success.
+      const unhandled: never = outcome
+      return unhandled
+    }
+  }
+}
 
 /**
  * `actorSub` is the admin's OIDC subject. Audit events record the principal
@@ -77,17 +126,8 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
       case "revokeCert": {
         const actorId = yield* resolveActorId()
         if (actorId === null) return forbidden()
-        const certRepo = yield* CertificateRepo
-        const existing = yield* certRepo.findBySerial(mutation.serialNumber)
-        const affected = yield* certRepo.markRevokePending(mutation.serialNumber)
-        if (affected === 0) {
-          return { error: "Certificate not found or already revoked" }
-        }
-        const outcome = yield* revokeAdminSerial(mutation.serialNumber, existing?.username, actorId)
-        if (outcome._tag === "RevokeFailed") {
-          return { error: `Revocation failed (${outcome.error}); it will be retried` }
-        }
-        return { certRevoked: true as const, serialNumber: mutation.serialNumber }
+        const outcome = yield* markAndRevokeAdminSerial(mutation.serialNumber, actorId)
+        return revokeCertResult(outcome, mutation.serialNumber)
       }
 
       case "revokeAllCerts": {
@@ -119,21 +159,13 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
       case "revokeCertsBatch": {
         const actorId = yield* resolveActorId()
         if (actorId === null) return forbidden()
-        const certRepo = yield* CertificateRepo
+        // A failed serial does not abort the batch: each yields its own outcome.
         const attempted = yield* Effect.forEach(
           mutation.serialNumbers,
           (serial) =>
-            // The markRevokePending gate stays paired with its revoke: a serial
-            // is only revoked (and counted) if the pending mark claimed it.
-            Effect.gen(function* () {
-              const affected = yield* certRepo.markRevokePending(serial)
-              if (affected === 0) return "skipped" as const
-              // Continue on failure (was Effect.tapError, which aborted the whole
-              // batch on the first bad serial and reported total failure).
-              const existing = yield* certRepo.findBySerial(serial)
-              const outcome = yield* revokeAdminSerial(serial, existing?.username, actorId)
-              return outcome._tag
-            }),
+            markAndRevokeAdminSerial(serial, actorId).pipe(
+              Effect.map((outcome) => (typeof outcome === "string" ? outcome : outcome._tag)),
+            ),
           { concurrency: 4 },
         )
         const count = attempted.filter((tag) => tag === "Revoked").length

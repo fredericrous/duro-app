@@ -9,9 +9,9 @@ import { config } from "~/lib/config.server"
 import { isLinkTargetMode, type LinkTargetMode } from "~/lib/link-target"
 import { resendCert } from "~/lib/workflows/invite.server"
 import { requirePrincipal } from "~/lib/governance/current-principal.server"
-import { revokeSerialForUser } from "~/lib/workflows/cert-revocation.server"
+import { auditRevocationRearm, revokeSerialForUser } from "~/lib/workflows/cert-revocation.server"
 import { reissueClaimLink } from "~/lib/workflows/cert-reveal.server"
-import { isRevocationInFlight } from "~/lib/cert-status"
+import { canRetryRevocation, isRevocationInFlight } from "~/lib/cert-status"
 import { deviceBudget } from "~/lib/workflows/device-budget.server"
 import { supportedLngs } from "~/lib/i18n"
 import { localeCookieHeader } from "~/lib/i18n.server"
@@ -42,6 +42,10 @@ export type SettingsResult =
   | { certSent: true }
   | { certLinkReady: true; revealToken: string; expiresAt: string; claimUrl: string }
   | { certError: string }
+  | { certError: string; reason: "expired" | "abandoned" }
+  // The CA refused and the row is pending: the sweeper retries it, so the
+  // device page says so instead of showing the CA's raw error.
+  | { retrying: true }
   | { rateLimited: true; nextAvailable: string }
   | { certRevoked: true }
   | { certRenamed: true }
@@ -261,17 +265,34 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
       return new Response("Forbidden", { status: 403 }) as SettingsResult
     }
     const certRepo = yield* CertificateRepo
+    // Read before the mark: a row that was `failed` is a re-arm. The mark's
+    // ownership guard decides whether it is this user's at all.
+    const existing = yield* certRepo.findBySerial(serialNumber)
+    // An expired failed row is not re-armed (nothing retries it). The owner is
+    // told why; anyone else gets the answer for an unknown serial.
+    const now = new Date(yield* Clock.currentTimeMillis)
+    if (existing?.revokeState === "failed" && !canRetryRevocation(existing, now)) {
+      if (existing.username === auth.user) {
+        return { certError: "Certificate has expired", reason: "expired" as const }
+      }
+      return yield* Effect.fail(new Error("Certificate not found"))
+    }
     const affected = yield* certRepo.markRevokePending(serialNumber, auth.user!)
     if (affected === 0) {
       return yield* Effect.fail(new Error("Certificate not found"))
     }
+    yield* auditRevocationRearm(existing, { actorId: principal.id, path: "self" })
     const outcome = yield* revokeSerialForUser(serialNumber, {
       auditUsername: auth.user!,
       actorId: principal.id,
       path: "self",
     })
     if (outcome._tag === "RevokeFailed") {
-      return yield* Effect.fail(new Error(outcome.error))
+      // Only a failure the sweeper will retry may promise a retry; an
+      // abandoned one (a permanent CA refusal) waits for the person's Retry.
+      return outcome.abandoned
+        ? { certError: outcome.error, reason: "abandoned" as const }
+        : { retrying: true as const }
     }
     // No budget bookkeeping to undo: the revoked cert simply stops counting
     // toward the rolling window, which frees its slot immediately.

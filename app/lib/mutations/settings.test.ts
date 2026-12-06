@@ -8,6 +8,7 @@ import type { AuthInfo } from "~/lib/auth.server"
 import { truncateAll, testRunEffect } from "~/test/test-runtime"
 import { AuditServiceLive } from "~/lib/governance/AuditService.server"
 import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
+import { CertManager, CertManagerError } from "~/lib/services/CertManager.server"
 
 // The principal row behind `auth.sub`: its UUID is the audit actor.
 const seedPrincipal = () =>
@@ -289,6 +290,168 @@ describe("handleSettingsMutation", () => {
       }) as Effect.Effect<Array<{ eventType: string; actorId: string | null }>, never, never>,
     )
     expect(rows).toEqual([{ eventType: "cert.revoked", actorId: principal.id }])
+  })
+
+  it("revokeCert on an abandoned revocation re-arms it and audits who did, even when the CA fails again", async () => {
+    const principal = await seedPrincipal()
+    await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store({
+          username: auth.user!,
+          email: auth.email!,
+          serialNumber: "SN-STUCK",
+          issuedAt: new Date(),
+          expiresAt: new Date(Date.now() + 86_400_000),
+        })
+        yield* repo.markRevokeAbandoned("SN-STUCK", "vault 503")
+      }),
+    )
+    const vaultDown = CertManager.of({
+      revokeCert: () => Effect.fail(new CertManagerError({ message: "vault 503" })),
+    } as unknown as Parameters<typeof CertManager.of>[0])
+
+    const outcome = await testRunEffect(
+      (
+        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-STUCK", auth }) as unknown as Effect.Effect<
+          unknown,
+          unknown,
+          never
+        >
+      ).pipe(Effect.provideService(CertManager, vaultDown), Effect.provide(AuditServiceLive)),
+    )
+
+    // The CA's raw error stays server-side; the device page says it will be retried.
+    expect(outcome).toEqual({ retrying: true })
+    const state = await testRunEffect(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const certs = yield* sql<{ revokeState: string; revokeAttempts: number }>`
+          SELECT revoke_state, revoke_attempts FROM user_certificates WHERE serial_number = 'SN-STUCK'`
+        const events = yield* sql<{ eventType: string; actorId: string | null; metadata: unknown }>`
+          SELECT event_type, actor_id, metadata FROM audit_events WHERE target_id = 'SN-STUCK'`
+        return { certs, events }
+      }) as Effect.Effect<
+        {
+          certs: Array<{ revokeState: string; revokeAttempts: number }>
+          events: Array<{ eventType: string; actorId: string | null; metadata: unknown }>
+        },
+        never,
+        never
+      >,
+    )
+    expect(state.certs.map((c) => [c.revokeState, Number(c.revokeAttempts)])).toEqual([["failed", 1]])
+    expect(state.events.map((e) => [e.eventType, e.actorId])).toEqual([["cert.revocation_rearmed", principal.id]])
+  })
+
+  it("revokeCert the CA refuses permanently promises no retry: the row is abandoned", async () => {
+    await seedPrincipal()
+    await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store({
+          username: auth.user!,
+          email: auth.email!,
+          serialNumber: "SN-REFUSED",
+          issuedAt: new Date(),
+          expiresAt: new Date(Date.now() + 86_400_000),
+        })
+      }),
+    )
+    const vaultRefuses = CertManager.of({
+      revokeCert: () => Effect.fail(new CertManagerError({ message: "vault 400", permanent: true })),
+    } as unknown as Parameters<typeof CertManager.of>[0])
+
+    const refusal = await testRunEffect(
+      (
+        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-REFUSED", auth }) as unknown as Effect.Effect<
+          unknown,
+          unknown,
+          never
+        >
+      ).pipe(Effect.provideService(CertManager, vaultRefuses), Effect.provide(AuditServiceLive)),
+    )
+
+    // The sweeper skips an abandoned row, so "it will be retried" would be false.
+    expect(refusal).toMatchObject({ reason: "abandoned" })
+    expect(refusal).not.toHaveProperty("retrying")
+  })
+
+  it("revokeCert on an expired abandoned revocation is refused with no re-arm and no CA call", async () => {
+    await seedPrincipal()
+    await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store({
+          username: auth.user!,
+          email: auth.email!,
+          serialNumber: "SN-EXPIRED",
+          issuedAt: new Date(Date.now() - 2 * 86_400_000),
+          expiresAt: new Date(Date.now() - 86_400_000),
+        })
+        yield* repo.markRevokeAbandoned("SN-EXPIRED", "vault 503")
+      }),
+    )
+    const revokeCalls: string[] = []
+    const vault = CertManager.of({
+      revokeCert: (serial: string) => Effect.sync(() => void revokeCalls.push(serial)),
+    } as unknown as Parameters<typeof CertManager.of>[0])
+
+    const refusal = await testRunEffect(
+      (
+        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-EXPIRED", auth }) as unknown as Effect.Effect<
+          unknown,
+          unknown,
+          never
+        >
+      ).pipe(Effect.provideService(CertManager, vault), Effect.provide(AuditServiceLive)),
+    )
+
+    expect(refusal).toMatchObject({ certError: "Certificate has expired", reason: "expired" })
+    expect(revokeCalls).toEqual([])
+    const events = await testRunEffect(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        return yield* sql<{ eventType: string }>`
+          SELECT event_type FROM audit_events WHERE target_id = 'SN-EXPIRED'`
+      }) as Effect.Effect<Array<{ eventType: string }>, never, never>,
+    )
+    expect(events).toEqual([])
+  })
+
+  it("revokeCert on another user's expired abandoned revocation answers as an unknown serial", async () => {
+    await seedPrincipal()
+    await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store({
+          username: "someone-else",
+          email: "someone-else@example.com",
+          serialNumber: "SN-OTHERS",
+          issuedAt: new Date(Date.now() - 2 * 86_400_000),
+          expiresAt: new Date(Date.now() - 86_400_000),
+        })
+        yield* repo.markRevokeAbandoned("SN-OTHERS", "vault 503")
+      }),
+    )
+    const revokeCalls: string[] = []
+    const vault = CertManager.of({
+      revokeCert: (serial: string) => Effect.sync(() => void revokeCalls.push(serial)),
+    } as unknown as Parameters<typeof CertManager.of>[0])
+
+    const unknownSerialAnswer = await testRunEffect(
+      (
+        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-OTHERS", auth }) as unknown as Effect.Effect<
+          unknown,
+          unknown,
+          never
+        >
+      ).pipe(Effect.provideService(CertManager, vault), Effect.provide(AuditServiceLive)),
+    )
+
+    expect(unknownSerialAnswer).toMatchObject({ certError: "Certificate not found" })
+    expect(unknownSerialAnswer).not.toHaveProperty("reason")
+    expect(revokeCalls).toEqual([])
   })
 
   it("revokeCert returns 'Certificate not found' when the serial doesn't match a row", async () => {
