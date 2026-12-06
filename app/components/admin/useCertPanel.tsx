@@ -48,7 +48,6 @@ export function useCertPanel({
     (userId: string) => {
       const next = certPanelUserId === userId ? null : userId
       setCertPanelUserId(next)
-      // Ticks belong to the panel they were made in: another user's are not kept.
       setSelectedCerts(new Set())
       onOpenChange(next !== null)
       if (next === null) setContent(null)
