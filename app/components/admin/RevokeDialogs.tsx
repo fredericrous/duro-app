@@ -35,7 +35,9 @@ export function BulkRevokeDialog({
             <Text as="p">
               {kind === "users"
                 ? t("admin.users.certs.confirmRevokeUsersBody", { count: userCount })
-                : t("admin.users.certs.confirmRevokeCertsBody", { count: certCount })}
+                : certCount === 0
+                  ? t("admin.users.certs.noneLeftToRevoke")
+                  : t("admin.users.certs.confirmRevokeCertsBody", { count: certCount })}
             </Text>
             <Text as="p" color="muted" variant="bodySm">
               {t("admin.users.certs.confirmRevokeWarning")}
@@ -49,6 +51,7 @@ export function BulkRevokeDialog({
             </Button>
             <Button
               variant="danger"
+              disabled={kind === "certs" && certCount === 0}
               onClick={() => {
                 onConfirm(kind)
                 onClose()

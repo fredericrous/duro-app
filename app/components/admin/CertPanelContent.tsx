@@ -98,7 +98,9 @@ export function CertPanelContent({
       <DetailSurface.Body padded={false}>
         <List.Root selectionMode="multiple" aria-label={t("admin.users.actions.viewCerts")}>
           {certPanelCerts.map((cert) => {
-            const status = certStatus(cert)
+            // A failed row past its expiry has nothing left to revoke: show it as expired.
+            const rawStatus = certStatus(cert)
+            const status = rawStatus === "failed" && !canRetryRevocation(cert) ? "expired" : rawStatus
             const isActive = status === "active"
             const canRetry = canRetryRevocation(cert)
             return (

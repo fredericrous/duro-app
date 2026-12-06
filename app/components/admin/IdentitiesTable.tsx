@@ -7,10 +7,10 @@ import { Combobox, LinkButton, Toggle, ToggleGroup } from "@greenharness/greenra
 import { Table } from "@greenharness/greenrack-ui/table"
 import { CardSection } from "~/components/CardSection/CardSection"
 import { enumLabel } from "~/lib/enum-labels"
-import type { Identity, IdentityType } from "~/lib/identities"
+import type { Identity } from "~/lib/identities"
 import { ActionCell } from "./ActionCell"
 import type { RevokeTarget } from "./UserColumns"
-import type { useIdentitiesTable, IdentityFacet } from "./useIdentitiesTable"
+import { facetFromParam, type useIdentitiesTable, type IdentityFacet } from "./useIdentitiesTable"
 
 const styles = css.create({
   filterRow: {
@@ -108,11 +108,7 @@ function FacetFilters({
 
   return (
     <html.div style={styles.filterRow}>
-      <ToggleGroup
-        size="small"
-        value={[facet]}
-        onValueChange={(v) => applyFacet((v[0] as "all" | IdentityType) ?? "all")}
-      >
+      <ToggleGroup size="small" value={[facet]} onValueChange={(v) => applyFacet(facetFromParam(v[0] ?? null))}>
         {facetChips.map((chip) => {
           const count = typeCounts[chip.value] ?? 0
           if (chip.value !== "all" && count === 0) return null

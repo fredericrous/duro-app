@@ -18,7 +18,7 @@ type Translate = (key: string, opts?: Record<string, unknown>) => string
 
 // The type facet lives in the URL (?type=user|group|…) so it's bookmarkable
 // and shareable, and survives reloads. Derive it (source of truth = the URL).
-function facetFromParam(param: string | null): IdentityFacet {
+export function facetFromParam(param: string | null): IdentityFacet {
   return param === "user" || param === "group" || param === "service_account" || param === "device" ? param : "all"
 }
 
@@ -42,6 +42,9 @@ export function useIdentitiesTable(identities: Identity[], t: Translate) {
     onColumnFiltersChange: setColumnFilters,
     onPaginationChange: setPagination,
     onRowSelectionChange: setRowSelection,
+    // Key the selection by the row's stable key, not its position: a sort, a
+    // facet or a page change would otherwise select other people's rows.
+    getRowId: (row) => row.key,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -50,8 +53,9 @@ export function useIdentitiesTable(identities: Identity[], t: Translate) {
     enableRowSelection: (row) => row.original.type === "user" && row.original.hasActiveCerts && !row.original.isSystem,
   })
 
-  const selectedUserIds = Object.keys(table.getState().rowSelection)
-    .map((idx) => table.getRowModel().rows[Number(idx)]?.original.uid)
+  const selectedUserIds = table
+    .getSelectedRowModel()
+    .rows.map((row) => row.original.uid)
     .filter((u): u is string => Boolean(u))
 
   const applyFacet = (next: IdentityFacet) => {
