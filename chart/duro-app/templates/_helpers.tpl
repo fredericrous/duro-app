@@ -68,7 +68,7 @@ initContainers:
   - name: ca-bundle
     image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
     imagePullPolicy: {{ .Values.image.pullPolicy }}
-    command: ["sh", "-c", "for f in /ca-src/*.crt; do cat \"$f\"; echo; done > /certs/ca.crt"]
+    command: ["sh", "-c", "set -e; for f in /ca-src/*.crt; do cat \"$f\"; echo; done > /certs/ca.crt"]
     securityContext:
       {{- toYaml .Values.securityContext | nindent 6 }}
     volumeMounts:

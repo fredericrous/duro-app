@@ -69,7 +69,7 @@ web:
   env:
     # Certificate checks are off until every endpoint's CA is in the bundle
     # (internalCA, below). Drop per workload with `null` once its live proof
-    # passes: worker first, then web (t19-tls-verification-off).
+    # passes: worker first, then web (the homelab release values hold it until NAS Vault's CA is in internalCA.extra).
     NODE_TLS_REJECT_UNAUTHORIZED: "0"
     LLDAP_URL: "http://lldap.lldap.svc.cluster.local.:17170"
     LLDAP_ADMIN_USER: "admin"
@@ -153,7 +153,7 @@ internalCA:
   secretName: "duro-internal-ca"
   # key: "ca.crt"
   # Further CAs to trust, each a secret in the release namespace:
-  #   extra:
+  #   extra:   (a missing secret blocks the pods: the sources are not optional)
   #     - secretName: nas-vault-ca
   #       key: ca.crt
   extra: []

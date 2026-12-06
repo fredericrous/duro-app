@@ -21,3 +21,10 @@ Panel: not run (chart-only change, no UI; the implementation review covers it).
   file.
 - Live check (read-only, from the worker pod): a bundle of `vault-internal-ca`
   plus `nas-vault-ca` verifies NAS Vault, Stalwart 465 and the public hosts.
+- Render check: `helm template` with `internalCA.extra=[{secretName: nas-vault-ca}]`
+  gives the `ca-bundle` init container, a `ca-src` projected volume
+  (`0-internal.crt`, `1-extra.crt`) and `NODE_EXTRA_CA_CERTS` on both
+  deployments; `web.env.NODE_TLS_REJECT_UNAUTHORIZED=null` drops the flag
+  from web only; without `extra` no init container renders.
+- The homelab stages are filed by the driver as a follow-up; the flag stays
+  `"0"` until then.
