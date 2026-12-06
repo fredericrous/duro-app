@@ -115,7 +115,9 @@
       "qs": "^6.16.0",
       "proxy-addr": "^2.0.8",
       "compression": "^1.8.2",
-      "minimatch": ">=11.0.1"
+      "minimatch": ">=11.0.1",
+      "cross-spawn@7": "^7.1.1",
+      "ws@7": "^7.5.14"
     }
   }
 }
