@@ -145,6 +145,8 @@ export const revokeSupersededCert = (serial: string, username: string) =>
     const existing = yield* certRepo.findBySerial(serial)
     // Already gone, never existed, or not this user's to revoke.
     if (!existing || existing.revokedAt || existing.username !== username) return
+    // An expired cert needs no revoking, and the sweeper would never retry a failure on it.
+    if (new Date(existing.expiresAt) < new Date()) return
     yield* certRepo.markRevokePending(serial, username)
     yield* revokeSerialForUser(serial, { auditUsername: username, actorId: username, path: "reveal" })
   }).pipe(

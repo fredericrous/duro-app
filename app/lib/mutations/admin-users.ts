@@ -24,7 +24,7 @@ export type AdminUsersResult =
   | { error: string }
   /** The CA refused this time; the row is marked for the sweeper, which retries it. */
   | { error: string; retrying: true }
-  /** The row is an expired failed one: nothing retries it, so there is nothing to revoke. */
+  /** The row is expired: nothing retries it, so there is nothing to revoke. */
   | { error: string; reason: "expired" | "abandoned" }
   | { certRevoked: true; serialNumber: string }
   | { certsRevoked: true; count: number; failed: number }
@@ -64,7 +64,7 @@ const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
     const certRepo = yield* CertificateRepo
     // Read before the mark: a row that was `failed` is a re-arm.
     const existing = yield* certRepo.findBySerial(serial)
-    // An expired failed row is not re-armed: nothing retries it, and the
+    // An expired row is not marked: nothing retries it, and the
     // re-arm would only write an audit entry. The answer says so ("expired"),
     // so a stale panel's Retry shows a sentence that matches the row.
     const now = new Date(yield* Clock.currentTimeMillis)

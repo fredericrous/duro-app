@@ -391,6 +391,15 @@ describe("handleAdminUsersMutation", () => {
       expect(certs.get("sn-old")).toBe(expired)
     })
 
+    it("revokeCert on an expired row that never failed is refused as expired, not 'not found'", async () => {
+      const expired = { ...cert("sn-plain", null), expiresAt: new Date(Date.now() - 86400000).toISOString() }
+      const certs = new Map([["sn-plain", expired]])
+      const { result, rearms } = await run({ intent: "revokeCert", serialNumber: "sn-plain" }, certs)
+      expect(result).toMatchObject({ error: "Certificate has expired", reason: "expired" })
+      expect(rearms).toEqual([])
+      expect(certs.get("sn-plain")).toBe(expired)
+    })
+
     it("revokeCert on an active row is a first request, not a re-arm", async () => {
       const { rearms } = await run(
         { intent: "revokeCert", serialNumber: "sn-live" },
