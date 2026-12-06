@@ -265,7 +265,7 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
     // ownership guard decides whether it is this user's at all.
     const existing = yield* certRepo.findBySerial(serialNumber)
     // An expired failed row is not re-armed (nothing retries it): it answers
-    // like an unknown serial, as on the admin path.
+    // like an unknown serial (the admin path says "expired" instead).
     const now = new Date(yield* Clock.currentTimeMillis)
     if (existing?.revokeState === "failed" && !canRetryRevocation(existing, now)) {
       return yield* Effect.fail(new Error("Certificate not found"))

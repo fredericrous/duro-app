@@ -57,8 +57,8 @@ const revokeUserAs = (mutation: RevokeUserMutation, principalId: string, actorSu
  * One admin revoke of one serial: mark it pending, audit a re-arm when the
  * row was `failed`, then revoke it in the CA. The pending mark gates the
  * revoke: a serial it does not claim (unknown, already revoked) is
- * `"skipped"` (unknown or already revoked) or `"expired"` (an expired failed
- * row, not re-armed): neither is revoked or counted.
+ * `"skipped"`. An expired failed row is refused before the mark runs, and
+ * answers `"expired"`: neither is revoked or counted.
  */
 const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
   Effect.gen(function* () {
