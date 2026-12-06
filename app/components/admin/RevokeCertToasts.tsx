@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useFetcher, useFetchers } from "react-router"
 import type { ToastOptions } from "@greenharness/greenrack-ui"
 import { useFetcherToast } from "~/lib/useFetcherToast"
@@ -35,10 +35,10 @@ function Watcher({ fetcherKey, t, onDone }: { fetcherKey: string; t: T; onDone: 
   useFetcherToast(fetcher, { render: (data) => render(data, t) })
   // Declared after the toast hook, so its effect has already fired in the commit
   // that sees the fetcher idle.
-  const wasBusy = useRef(fetcher.state !== "idle")
   useEffect(() => {
-    if (fetcher.state !== "idle") wasBusy.current = true
-    else if (wasBusy.current) onDone(fetcherKey)
+    // Idle with nothing seen in flight: it settled before this mounted, so there
+    // is no answer to wait for and nothing to keep this watcher for.
+    if (fetcher.state === "idle") onDone(fetcherKey)
   }, [fetcher.state, fetcherKey, onDone])
   return null
 }

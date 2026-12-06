@@ -19,3 +19,11 @@ Panel: not run (small component change; the implementation review covers it).
   watcher with a fetcher under the same key, which toasts the settled answer
   and then goes. Same copy as before.
 - Test: closes the panel before the action settles; the toast still shows.
+
+## Verification
+
+- Input: `npx vitest run app/components/admin` ("a Revoke answered after the
+  panel closed still toasts its answer"). Expected: the retrying toast shows
+  once the row is unmounted. Actual: 15 of 15 pass; the first attempt, with
+  `useFetchers` alone (no watcher), failed all four toast tests.
+- `pnpm typecheck` and `pnpm lint`: 0 errors.
