@@ -29,7 +29,6 @@ securityContext:
 
 # Shared env vars
 env:
-  NODE_TLS_REJECT_UNAUTHORIZED: "0"
   SMTP_HOST: "stalwart-mail-external.stalwart.svc.cluster.local."
   SMTP_PORT: "465"
   SMTP_USER: "admin"
@@ -68,6 +67,10 @@ web:
   port: 3000
   otelServiceName: "duro"
   env:
+    # Certificate checks are off until every endpoint's CA is in the bundle
+    # (internalCA, below). Drop per workload with `null` once its live proof
+    # passes: worker first, then web (the homelab release values hold it until NAS Vault's CA is in internalCA.extra).
+    NODE_TLS_REJECT_UNAUTHORIZED: "0"
     LLDAP_URL: "http://lldap.lldap.svc.cluster.local.:17170"
     LLDAP_ADMIN_USER: "admin"
     OPERATOR_API_URL: "http://duro-operator.duro.svc.cluster.local:9090"
@@ -96,6 +99,7 @@ worker:
   port: 3001
   otelServiceName: "duro-worker"
   env:
+    NODE_TLS_REJECT_UNAUTHORIZED: "0"
     # The worker syncs DashboardApps from the operator every minute (a
     # conditional GET: a 304 when nothing changed). Unset = auto-sync off,
     # and apps only arrive through the admin "Sync from cluster" button.
@@ -140,9 +144,19 @@ persistence:
   accessModes:
     - ReadWriteOnce
 
+# Internal CA(s), exported as NODE_EXTRA_CA_CERTS=/certs/ca.crt: Node adds
+# them to its built-in store, so public hosts keep verifying. Node reads one
+# file, so with `extra` set an init container concatenates every source into
+# an emptyDir bundle; without it the one secret is mounted as is.
 internalCA:
   enabled: true
   secretName: "duro-internal-ca"
+  # key: "ca.crt"
+  # Further CAs to trust, each a secret in the release namespace:
+  #   extra:   (a missing secret blocks the pods: the sources are not optional)
+  #     - secretName: nas-vault-ca
+  #       key: ca.crt
+  extra: []
 
 nodeSelector: {}
 tolerations: []
