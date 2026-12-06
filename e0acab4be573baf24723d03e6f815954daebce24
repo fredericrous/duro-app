@@ -1,0 +1,16 @@
+greengate-provenance-v1
+commit e0acab4be573baf24723d03e6f815954daebce24
+tree c4f37f58bee372e3c6162668627721ddd68e5fe8
+canon 9dcdf11c3b4d7dd92e31a4bfbbef100757f479a4
+patch 696ed0105cd165ec38313a2d5a9b572fa7f0cfd3
+plan docs/plans/2026-12-06-tls-verification-off.md b8ad142eba2d1ad354a8f3bb6c292f58335069a801cf17d6b4ff56bb0f88de19
+review reviewed 118f36f3b28b1b56a9f4e269ea364dfd92ee24569b9f1a7ba7c6fc5f28fbcae1
+preview not-required
+producer greenbelay 6.25.0
+
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg7UOvJ8myo4dhW907VFty7T/bUV
+RFQerK+MWJ4bjChwcAAAAUZ3JlZW5nYXRlLXByb3ZlbmFuY2UAAAAAAAAABnNoYTUxMgAA
+AFMAAAALc3NoLWVkMjU1MTkAAABADbxPGbwAjM1UvQ3Y/p7hKSuBQXUajPiUleorOYn7+H
+szcrHNl844dlMC/Be/zHpx1f0rlbgW5LgcowV4SiAMCg==
+-----END SSH SIGNATURE-----
