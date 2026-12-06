@@ -46,6 +46,7 @@ function certToast(raw: unknown, t: (key: string) => string): ToastOptions | nul
   // the section's "add a device" button does, so this has to be announced.
   if ("rateLimited" in d) return { variant: "error", message: t("devices.renewTooSoon") }
   if ("reason" in d && d.reason === "expired") return { variant: "error", message: t("devices.list.revokeExpired") }
+  if ("reason" in d && d.reason === "abandoned") return { variant: "error", message: t("devices.list.revokeAbandoned") }
   if ("retrying" in d) return { variant: "error", message: t("devices.list.revokeFailedRetrying") }
   if ("certError" in d) return { variant: "error", message: d.certError }
   if ("error" in d) return { variant: "error", message: d.error }
@@ -340,8 +341,9 @@ function ExpiryBadge({ expiresAt }: { expiresAt: string }) {
 
 /**
  * Revoke control, shared by a device's current certificate and the ones it
- * superseded. `revokeState` is the only trace a failed revocation leaves —
- * nothing retries in the background — so the retry has to be offered here.
+ * superseded. A pending revocation is retried by the sweeper; an abandoned
+ * one (a permanent CA refusal, or the attempt cap) is not, so the retry has
+ * to be offered here.
  */
 function RevokeCell({ cert, onRevoked }: { cert: UserCertificate; onRevoked: () => void }) {
   const { t } = useTranslation()
@@ -349,14 +351,25 @@ function RevokeCell({ cert, onRevoked }: { cert: UserCertificate; onRevoked: () 
   const fetcher = useFetcher<SettingsResult>()
   useFetcherToast(fetcher, { render: (d) => certToast(d, t) })
   const isSubmitting = fetcher.state !== "idle"
-  // The confirm step removes its own focused button when it closes: focus
-  // goes back to the row's Revoke or Retry control, or the page loses it.
+  // Closing the confirm step removes its focused button, and the
+  // revalidation can then turn the row pending, removing the Revoke button
+  // too. Each time, focus goes to whichever control the cell still shows,
+  // and only when the page has lost it, so a person who moved on keeps it.
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const pendingRef = useRef<HTMLSpanElement>(null)
   const wasConfirming = useRef(false)
+  const restoreFocus = useRef(false)
   useEffect(() => {
-    if (wasConfirming.current && !confirming) triggerRef.current?.focus()
+    if (confirming) restoreFocus.current = false
+    else if (wasConfirming.current) restoreFocus.current = true
     wasConfirming.current = confirming
-  }, [confirming])
+    if (!restoreFocus.current) return
+    const focusLost = !document.activeElement || document.activeElement === document.body
+    const target = triggerRef.current ?? pendingRef.current
+    if (target && focusLost) target.focus()
+    // The pending text is where this flow ends.
+    if (target === pendingRef.current) restoreFocus.current = false
+  }, [confirming, cert.revokeState])
 
   // The revalidation a revoke triggers drops the row from the loader data
   // anyway; telling the parent lets it hide until that lands.
@@ -369,14 +382,23 @@ function RevokeCell({ cert, onRevoked }: { cert: UserCertificate; onRevoked: () 
     // must not stay on screen for it.
     if (fetcher.data != null) setConfirming(false)
   }
+  // A state change no answer of this cell caused (another tab, the sweeper)
+  // also ends the confirm step, so it cannot come back unasked.
+  const [seenState, setSeenState] = useState(cert.revokeState)
+  if (cert.revokeState !== seenState) {
+    setSeenState(cert.revokeState)
+    setConfirming(false)
+  }
 
   // A row the revalidation has turned pending shows that, even mid-confirm:
   // "Yes, revoke" must not come back on it.
   if (cert.revokeState === "pending") {
     return (
-      <Text variant="bodySm" color="muted">
-        {t("devices.list.revoking")}
-      </Text>
+      <html.span ref={pendingRef} tabIndex={-1}>
+        <Text variant="bodySm" color="muted">
+          {t("devices.list.revoking")}
+        </Text>
+      </html.span>
     )
   }
   if (confirming) {

@@ -1,3 +1,8 @@
+// Split out of app/routes/admin.identities.tsx, which opts out of the React
+// Compiler: TanStack Table hands back a mutable table that compiled
+// memoization leaves stale. Keep this module opted out with it.
+"use no memo"
+
 import { useEffect, useRef } from "react"
 import { Button, Dialog, Inline, Input, Stack, Text } from "@greenharness/greenrack-ui"
 import type { BulkRevokeKind } from "./useCertPanel"

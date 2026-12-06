@@ -1,4 +1,9 @@
-import { useState, useEffect, useMemo, useCallback, type Dispatch, type SetStateAction } from "react"
+// Split out of app/routes/admin.identities.tsx, which opts out of the React
+// Compiler: TanStack Table hands back a mutable table that compiled
+// memoization leaves stale. Keep this module opted out with it.
+"use no memo"
+
+import { useState, useEffect, useMemo, useCallback, useRef, type Dispatch, type SetStateAction } from "react"
 import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
 import { certStatus } from "~/lib/cert-status"
 import type { Identity } from "~/lib/identities"
@@ -28,6 +33,9 @@ export function useCertPanel({
 }) {
   const [selectedCerts, setSelectedCerts] = useState<Set<string>>(new Set())
   const [certPanelUserId, setCertPanelUserId] = useState<string | null>(null)
+  // Set once this page has put content in the layout's panel; the unmount
+  // cleanup below only closes a panel this page opened.
+  const panelOpened = useRef(false)
   // Depend on the stable setters, never the outlet-context object (rebuilt each
   // /admin render), to avoid the setContent→re-render feedback loop (React #185).
   const { onOpenChange, setContent, onCloseRef } = sidePanel
@@ -85,6 +93,7 @@ export function useCertPanel({
 
   useEffect(() => {
     if (certPanelUserId) {
+      panelOpened.current = true
       const identity = identities.find((i) => i.uid === certPanelUserId)
       setContent(
         <CertPanelContent
@@ -112,9 +121,13 @@ export function useCertPanel({
   ])
 
   // Leaving this page must not leave its panel mounted: the content keeps the
-  // page's toggleCert and setConfirmBulk, which no longer exist.
+  // page's toggleCert and setConfirmBulk, which no longer exist. Only a panel
+  // this page opened is closed, so StrictMode's replay of this cleanup right
+  // after the first mount leaves the layout alone.
   useEffect(() => {
     return () => {
+      if (!panelOpened.current) return
+      panelOpened.current = false
       setContent(null)
       onOpenChange(false)
     }

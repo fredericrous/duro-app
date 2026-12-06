@@ -26,7 +26,7 @@ export type AdminUsersResult =
   /** The CA refused this time; the row is marked for the sweeper, which retries it. */
   | { error: string; retrying: true }
   /** The row is an expired failed one: nothing retries it, so there is nothing to revoke. */
-  | { error: string; reason: "expired" }
+  | { error: string; reason: "expired" | "abandoned" }
   | { certRevoked: true; serialNumber: string }
   | { certsRevoked: true; count: number; failed: number }
   | Response
@@ -84,7 +84,11 @@ const revokeCertResult = (outcome: RevokeOutcome | "skipped" | "expired", serial
     case "Revoked":
       return { certRevoked: true as const, serialNumber }
     case "RevokeFailed":
-      return { error: `Revocation failed (${outcome.error}); it will be retried`, retrying: true as const }
+      // An abandoned failure (a permanent CA refusal) is not retried by the
+      // sweeper: say so rather than promise a retry.
+      return outcome.abandoned
+        ? { error: `Revocation failed (${outcome.error}); it will not be retried`, reason: "abandoned" as const }
+        : { error: `Revocation failed (${outcome.error}); it will be retried`, retrying: true as const }
     default: {
       // A new outcome tag must be answered here, not reported as a success.
       const unhandled: never = outcome

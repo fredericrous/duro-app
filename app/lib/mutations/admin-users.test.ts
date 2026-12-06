@@ -4,10 +4,10 @@ import { Effect, Layer } from "effect"
 import { handleAdminUsersMutation, parseAdminUsersMutation, type AdminUsersMutation } from "./admin-users"
 import { InviteRepo, type Revocation } from "~/lib/services/InviteRepo.server"
 import { UserManager } from "~/lib/services/UserManager.server"
-import { CertManager } from "~/lib/services/CertManager.server"
+import { CertManager, CertManagerError } from "~/lib/services/CertManager.server"
 import { EmailService } from "~/lib/services/EmailService.server"
 import { PreferencesRepo } from "~/lib/services/PreferencesRepo.server"
-import { CertificateRepo, type UserCertificate } from "~/lib/services/CertificateRepo.server"
+import { CertificateRepo, MAX_REVOKE_ATTEMPTS, type UserCertificate } from "~/lib/services/CertificateRepo.server"
 import { CertRevealRepo } from "~/lib/services/CertRevealRepo.server"
 import { AuditService, AuditServiceLive } from "~/lib/governance/AuditService.server"
 import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
@@ -61,6 +61,12 @@ const mockCertRepo = (certs: Map<string, UserCertificate> = new Map()) =>
       const cert = certs.get(sn)
       if (cert) certs.set(sn, { ...cert, revokeState: "failed", revokeError: error })
       return Effect.succeed(1)
+    },
+    // A permanent refusal sets the attempts to the cap at once.
+    markRevokeAbandoned: (sn: string, error: string) => {
+      const cert = certs.get(sn)
+      if (cert) certs.set(sn, { ...cert, revokeState: "failed", revokeError: error })
+      return Effect.succeed(MAX_REVOKE_ATTEMPTS)
     },
     revokeAllForUser: (username: string) => {
       const serials = [...certs.values()]
@@ -314,11 +320,16 @@ describe("handleAdminUsersMutation", () => {
       claimedPlatform: null,
     })
 
-    const run = (mutation: AdminUsersMutation, certs: Map<string, UserCertificate>) => {
+    // By default the CA is still down: the inline retry fails again, transiently.
+    const vaultDown = () => Effect.fail(new Error("vault 503"))
+    const run = (
+      mutation: AdminUsersMutation,
+      certs: Map<string, UserCertificate>,
+      revokeCert: () => Effect.Effect<void, unknown> = vaultDown,
+    ) => {
       const events: Array<{ eventType: string; actorId?: string; targetId?: string; metadata?: unknown }> = []
       const layer = Layer.mergeAll(
-        // The CA is still down: the inline retry fails again.
-        Layer.succeed(CertManager, { revokeCert: () => Effect.fail(new Error("vault 503")) } as any),
+        Layer.succeed(CertManager, { revokeCert } as any),
         mockCertRepo(certs),
         mockInviteRepo,
         mockUserManager,
@@ -355,6 +366,17 @@ describe("handleAdminUsersMutation", () => {
           metadata: { username: "alice", path: "admin" },
         },
       ])
+    })
+
+    it("revokeCert the CA refuses permanently says it will not be retried", async () => {
+      // The sweeper skips an abandoned row: promising a retry would be false.
+      const { result } = await run(
+        { intent: "revokeCert", serialNumber: "sn-refused" },
+        new Map([["sn-refused", cert("sn-refused", null)]]),
+        () => Effect.fail(new CertManagerError({ message: "vault 400", permanent: true })),
+      )
+      expect(result).toMatchObject({ error: expect.stringContaining("will not be retried"), reason: "abandoned" })
+      expect(result).not.toHaveProperty("retrying")
     })
 
     it("revokeCert on an expired failed row is refused, with no re-arm audit", async () => {

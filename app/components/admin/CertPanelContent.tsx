@@ -95,6 +95,10 @@ function CertRow({
       if ("reason" in data && data.reason === "expired") {
         return { variant: "error", message: t("admin.users.certs.revokeExpired") }
       }
+      // A permanent CA refusal: the sweeper will not retry it, so no promise.
+      if ("reason" in data && data.reason === "abandoned") {
+        return { variant: "error", message: t("admin.users.certs.revokeAbandoned") }
+      }
       return { variant: "error", message: String(data.error) }
     },
   })

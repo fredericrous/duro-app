@@ -1,4 +1,9 @@
-import { useEffect, useMemo, useState } from "react"
+// Split out of app/routes/admin.identities.tsx, which opts out of the React
+// Compiler: TanStack Table hands back a mutable table that compiled
+// memoization leaves stale. Keep this module opted out with it.
+"use no memo"
+
+import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
 import {
   useReactTable,
@@ -35,13 +40,20 @@ export function useIdentitiesTable(identities: Identity[], t: Translate) {
   const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({})
   // The URL is the source of the type facet: when it changes (also by Back or
   // Forward), the table's type filter follows it and the selection is cleared.
-  useEffect(() => {
+  // Synced during render against the last facet seen, not in an effect: the
+  // initializer above already applied the first facet, and an effect would
+  // replace the filters on mount, which makes the table queue a page reset
+  // before it has mounted (React's "update on a component that hasn't
+  // mounted yet").
+  const [syncedFacet, setSyncedFacet] = useState(facet)
+  if (facet !== syncedFacet) {
+    setSyncedFacet(facet)
     setRowSelection({})
     setColumnFilters((prev) => [
       ...prev.filter((f) => f.id !== "type"),
       ...(facet === "all" ? [] : [{ id: "type", value: facet }]),
     ])
-  }, [facet])
+  }
 
   const table = useReactTable({
     data: identities,
@@ -62,9 +74,13 @@ export function useIdentitiesTable(identities: Identity[], t: Translate) {
     enableRowSelection: (row) => row.original.type === "user" && row.original.hasActiveCerts && !row.original.isSystem,
   })
 
-  const selectedUserIds = table
-    .getSelectedRowModel()
-    .rows.map((row) => row.original.uid)
+  // Read from the selection state, keyed by row key (getRowId), not from
+  // table.getSelectedRowModel(): asking the table for a row model during
+  // render, before it mounts, makes it queue a page reset on a component that
+  // has not mounted yet. The result is the same users.
+  const selectedUserIds = identities
+    .filter((identity) => rowSelection[identity.key])
+    .map((identity) => identity.uid)
     .filter((u): u is string => Boolean(u))
 
   const applyFacet = (next: IdentityFacet) => {

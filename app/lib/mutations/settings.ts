@@ -42,7 +42,7 @@ export type SettingsResult =
   | { certSent: true }
   | { certLinkReady: true; revealToken: string; expiresAt: string; claimUrl: string }
   | { certError: string }
-  | { certError: string; reason: "expired" }
+  | { certError: string; reason: "expired" | "abandoned" }
   // The CA refused and the row is pending: the sweeper retries it, so the
   // device page says so instead of showing the CA's raw error.
   | { retrying: true }
@@ -288,7 +288,11 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
       path: "self",
     })
     if (outcome._tag === "RevokeFailed") {
-      return { retrying: true as const } as SettingsResult
+      // Only a failure the sweeper will retry may promise a retry; an
+      // abandoned one (a permanent CA refusal) waits for the person's Retry.
+      return outcome.abandoned
+        ? { certError: outcome.error, reason: "abandoned" as const }
+        : { retrying: true as const }
     }
     // No budget bookkeeping to undo: the revoked cert simply stops counting
     // toward the rolling window, which frees its slot immediately.

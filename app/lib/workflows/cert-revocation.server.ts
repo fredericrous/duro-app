@@ -16,7 +16,12 @@ export interface RevokeSerialOptions {
 
 export type RevokeOutcome = Data.TaggedEnum<{
   Revoked: Record<never, never>
-  RevokeFailed: { readonly error: string }
+  /**
+   * `abandoned`: the failure left the row at the attempt cap (a permanent CA
+   * refusal, or the last allowed attempt), so the sweeper will not retry it;
+   * only a person's Retry re-arms it. Otherwise the sweeper retries it.
+   */
+  RevokeFailed: { readonly error: string; readonly abandoned: boolean }
 }>
 
 const { Revoked, RevokeFailed } = Data.taggedEnum<RevokeOutcome>()
@@ -48,12 +53,18 @@ export const revokeSerialForUser = (serial: string, opts: RevokeSerialOptions) =
           error instanceof CertManagerError && error.permanent
             ? yield* certRepo.markRevokeAbandoned(serial, message)
             : yield* certRepo.markRevokeFailed(serial, message)
-        if (attempts >= MAX_REVOKE_ATTEMPTS) {
+        const abandoned = attempts >= MAX_REVOKE_ATTEMPTS
+        if (abandoned) {
           yield* Effect.logError("revocation abandoned", { serial, attempts, error: message })
         }
+        return abandoned
       }).pipe(
+        // The row's state is unknown when the mark fails: answer as a retry,
+        // which is what the row would be if the mark had landed.
         Effect.catchAll((markError) =>
-          Effect.logWarning("cert revocation: marking failed failed", { serial, error: String(markError) }),
+          Effect.logWarning("cert revocation: marking failed failed", { serial, error: String(markError) }).pipe(
+            Effect.as(false),
+          ),
         ),
       )
 
@@ -71,7 +82,9 @@ export const revokeSerialForUser = (serial: string, opts: RevokeSerialOptions) =
       Effect.flatMap(() => certRepo.markRevokeCompleted(serial)),
       Effect.flatMap((completedNow) => (completedNow ? emitAudit : Effect.void)),
       Effect.as<RevokeOutcome>(Revoked()),
-      Effect.catchAll((e) => recordFailure(e).pipe(Effect.as<RevokeOutcome>(RevokeFailed({ error: String(e) })))),
+      Effect.catchAll((e) =>
+        recordFailure(e).pipe(Effect.map((abandoned): RevokeOutcome => RevokeFailed({ error: String(e), abandoned }))),
+      ),
     )
   })
 

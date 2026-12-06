@@ -344,6 +344,39 @@ describe("handleSettingsMutation", () => {
     expect(state.events.map((e) => [e.eventType, e.actorId])).toEqual([["cert.revocation_rearmed", principal.id]])
   })
 
+  it("revokeCert the CA refuses permanently promises no retry: the row is abandoned", async () => {
+    await seedPrincipal()
+    await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store({
+          username: auth.user!,
+          email: auth.email!,
+          serialNumber: "SN-REFUSED",
+          issuedAt: new Date(),
+          expiresAt: new Date(Date.now() + 86_400_000),
+        })
+      }),
+    )
+    const vaultRefuses = CertManager.of({
+      revokeCert: () => Effect.fail(new CertManagerError({ message: "vault 400", permanent: true })),
+    } as unknown as Parameters<typeof CertManager.of>[0])
+
+    const refusal = await testRunEffect(
+      (
+        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-REFUSED", auth }) as unknown as Effect.Effect<
+          unknown,
+          unknown,
+          never
+        >
+      ).pipe(Effect.provideService(CertManager, vaultRefuses), Effect.provide(AuditServiceLive)),
+    )
+
+    // The sweeper skips an abandoned row, so "it will be retried" would be false.
+    expect(refusal).toMatchObject({ reason: "abandoned" })
+    expect(refusal).not.toHaveProperty("retrying")
+  })
+
   it("revokeCert on an expired abandoned revocation is refused with no re-arm and no CA call", async () => {
     await seedPrincipal()
     await testRunEffect(
