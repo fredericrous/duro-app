@@ -42,6 +42,7 @@ export type SettingsResult =
   | { certSent: true }
   | { certLinkReady: true; revealToken: string; expiresAt: string; claimUrl: string }
   | { certError: string }
+  | { certError: string; reason: "expired" }
   | { rateLimited: true; nextAvailable: string }
   | { certRevoked: true }
   | { certRenamed: true }
@@ -269,7 +270,7 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
     const now = new Date(yield* Clock.currentTimeMillis)
     if (existing?.revokeState === "failed" && !canRetryRevocation(existing, now)) {
       if (existing.username === auth.user) {
-        return { certError: "Certificate has expired", reason: "expired" as const } as SettingsResult
+        return { certError: "Certificate has expired", reason: "expired" as const }
       }
       return yield* Effect.fail(new Error("Certificate not found"))
     }

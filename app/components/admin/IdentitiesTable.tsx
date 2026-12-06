@@ -113,7 +113,7 @@ function FacetFilters({
           const count = typeCounts[chip.value] ?? 0
           if (chip.value !== "all" && count === 0) return null
           return (
-            <Toggle key={chip.value} value={chip.value} aria-label={chip.label}>
+            <Toggle key={chip.value} value={chip.value}>
               {chip.label} · {count}
             </Toggle>
           )

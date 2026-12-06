@@ -355,6 +355,8 @@ function RevokeCell({ cert, onRevoked }: { cert: UserCertificate; onRevoked: () 
   if (fetcher.data !== handled) {
     setHandled(fetcher.data)
     if (fetcher.data != null && "certRevoked" in fetcher.data) onRevoked()
+    // An expired refusal leaves nothing to confirm: close the confirm step.
+    if (fetcher.data != null && "reason" in fetcher.data && fetcher.data.reason === "expired") setConfirming(false)
   }
 
   if (confirming) {

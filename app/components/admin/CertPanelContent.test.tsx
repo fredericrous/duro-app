@@ -25,7 +25,7 @@ const STUCK = "AAAA1111BBBB2222CCCC"
 const STALE = "DDDD3333EEEE4444FFFF"
 const LIVE = "1111222233334444AAAA"
 
-const identitiesAction = vi.fn(async () => ({ certRevoked: true }))
+const identitiesAction = vi.fn(async (_args: unknown): Promise<Record<string, unknown>> => ({ certRevoked: true }))
 
 function Harness({ certs }: { certs: UserCertificate[] }) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -52,10 +52,26 @@ function Harness({ certs }: { certs: UserCertificate[] }) {
   )
 }
 
-const renderPanel = (certs: UserCertificate[]) => {
+const renderPanel = (initial: UserCertificate[]) => {
+  // The action marks every row pending, as the revalidated loader would.
+  let setRows: (rows: UserCertificate[]) => void = () => {}
   const Stub = createRoutesStub([
-    { path: "/admin", Component: () => <Harness certs={certs} /> },
-    { path: "/admin/identities", action: identitiesAction },
+    {
+      path: "/admin",
+      Component: () => {
+        const [rows, set] = useState(initial)
+        setRows = set
+        return <Harness certs={rows} />
+      },
+    },
+    {
+      path: "/admin/identities",
+      action: async (args) => {
+        const result = await identitiesAction(args)
+        if ("retrying" in result) setRows(initial.map((c) => ({ ...c, revokeState: "pending" }) as UserCertificate))
+        return result
+      },
+    },
   ])
   return render(
     <ToastProvider>
@@ -122,5 +138,18 @@ describe("CertPanelContent — retrying a failed revocation", () => {
 
     expect(await screen.findByText("Certificate not found or already revoked")).toBeTruthy()
     expect(screen.queryByText(t("admin.users.certs.revokeFailedRetrying"))).toBeNull()
+  })
+
+  it("a Revoke the CA refuses still says it will be retried after the row turns pending", async () => {
+    identitiesAction.mockResolvedValueOnce({
+      error: "Revocation failed (vault 503); it will be retried",
+      retrying: true,
+    })
+    renderPanel([cert(LIVE, null)])
+
+    await userEvent.click(screen.getByRole("button", { name: revokeRe }))
+
+    expect(await screen.findByText(t("admin.users.certs.revokeFailedRetrying"))).toBeTruthy()
+    expect(screen.getByText(t("admin.users.certs.pending"))).toBeTruthy()
   })
 })

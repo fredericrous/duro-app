@@ -19,6 +19,8 @@ export function BulkRevokeDialog({
   onClose: () => void
   t: Translate
 }) {
+  // Every ticked cert left the active set: nothing can be revoked, so no warning or confirm.
+  const noneLeft = kind === "certs" && certCount === 0
   return (
     <Dialog.Root open={kind !== null} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal size="sm">
@@ -39,9 +41,11 @@ export function BulkRevokeDialog({
                   ? t("admin.users.certs.noneLeftToRevoke")
                   : t("admin.users.certs.confirmRevokeCertsBody", { count: certCount })}
             </Text>
-            <Text as="p" color="muted" variant="bodySm">
-              {t("admin.users.certs.confirmRevokeWarning")}
-            </Text>
+            {!noneLeft && (
+              <Text as="p" color="muted" variant="bodySm">
+                {t("admin.users.certs.confirmRevokeWarning")}
+              </Text>
+            )}
           </Stack>
         </Dialog.Body>
         <Dialog.Footer>
@@ -49,15 +53,17 @@ export function BulkRevokeDialog({
             <Button variant="secondary" onClick={onClose}>
               {t("common.cancel")}
             </Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                onConfirm(kind)
-                onClose()
-              }}
-            >
-              {t("admin.users.actions.confirmRevoke")}
-            </Button>
+            {!noneLeft && (
+              <Button
+                variant="danger"
+                onClick={() => {
+                  onConfirm(kind)
+                  onClose()
+                }}
+              >
+                {t("admin.users.actions.confirmRevoke")}
+              </Button>
+            )}
           </Inline>
         </Dialog.Footer>
       </Dialog.Portal>
