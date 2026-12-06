@@ -20,4 +20,7 @@ Panel: not run (lockfile-only change, no UI, no code).
 
 - `pnpm audit --prod --audit-level high` exits 0 (observed); cross-spawn 7.1.2, ws 7.5.14.
 - `npm audit --audit-level high` in `scripts/mcp` exits 0 (observed).
-- `pnpm typecheck` and `pnpm test` pass (observed).
+
+## Implementation review
+
+- implementation-review: approve-with-changes; finding 1 fixed (vague line removed), finding 2 deliberate: one-bullet plan, no phases needed.
