@@ -24,4 +24,4 @@ duro-app: none — three-line Dockerfile change, covered by the implementation r
 - `hadolint Dockerfile` → exit 0 (observed). `grep -c duro-app Dockerfile` → 0 (observed).
 - `node:24-alpine` image layer 0 `/etc/alpine-release` → `3.25.0` (read through the registry API); tag `node:24-alpine3.25` exists (manifest HTTP 200).
 - `python3-3.14.10-r1`, `make-4.4.1-r4`, `g++-15.2.0-r9` .apk files under alpine/v3.25/main/x86_64 → HTTP 200 each.
-- Not run: `docker build` (the Docker daemon would not start here). The ticket's "image builds" is checked by the PR's CI image build, which gates the merge.
+- Not run: `docker build` (Docker daemon will not start, no podman machine). No PR-time CI job builds this Dockerfile (`pr-image` runs only on migration changes; release.yml on a tag), so nothing has built it yet. Ticket left open; HELD for a build on a host with a daemon.
