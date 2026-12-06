@@ -1,0 +1,20 @@
+greengate-provenance-v1
+commit a9a600a50c7270d302428d49c0b267475d60fd0a
+tree 413fcb840a0e59e8736dabb50eace1dc6d08bfed
+canon a5218ca431cbb22acc7c3a4745ec80a1010a6855
+patch ea154b3a0239e52ee2782fa5d8722c3b292e0467
+plan docs/plans/2026-12-04-rearm-abandoned-revocation.md 5447b166d85e4799257a7964a8fce03488a0c2b132419288a808785f0b533790
+review reviewed d2aeabcce8e4c2cf1648abd191c435f09fef876979b0d0a9c3627f4dfb3c6a18
+code-review backend reviewed d2aeabcce8e4c2cf1648abd191c435f09fef876979b0d0a9c3627f4dfb3c6a18
+code-review lang:typescript reviewed d2aeabcce8e4c2cf1648abd191c435f09fef876979b0d0a9c3627f4dfb3c6a18
+code-review react reviewed d2aeabcce8e4c2cf1648abd191c435f09fef876979b0d0a9c3627f4dfb3c6a18
+code-review ui-design reviewed d2aeabcce8e4c2cf1648abd191c435f09fef876979b0d0a9c3627f4dfb3c6a18
+preview approved
+producer greenbelay 6.23.2
+
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg7UOvJ8myo4dhW907VFty7T/bUV
+RFQerK+MWJ4bjChwcAAAAUZ3JlZW5nYXRlLXByb3ZlbmFuY2UAAAAAAAAABnNoYTUxMgAA
+AFMAAAALc3NoLWVkMjU1MTkAAABA32RyLum3nkQT3anVPwaOsH1jjwME9Md4DqaqeCzg1f
+d5cEbRwIcv+diuMEUdGliT3iHC6ZhD8lDBhC5i+JPcBQ==
+-----END SSH SIGNATURE-----
