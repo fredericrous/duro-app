@@ -66,6 +66,16 @@ function CertRevokeButton({
   )
 }
 
+/**
+ * The status a row shows. A failed row past its expiry has nothing left to
+ * revoke (the server refuses it), so it reads as expired. `now` is the panel's
+ * render time: a Retry offered before expiry is refused after it.
+ */
+function rowStatus(cert: UserCertificate, now: Date) {
+  const raw = certStatus(cert)
+  return raw === "failed" && !canRetryRevocation(cert, now) ? "expired" : raw
+}
+
 export function CertPanelContent({
   t,
   certPanelUser,
@@ -87,7 +97,6 @@ export function CertPanelContent({
    *  inside the identity's detail facet instead of a page-level ActionBar. */
   onRevokeSelected?: () => void
 }) {
-  // The panel's own render time: a Retry offered before expiry is refused after it.
   const now = new Date()
   return (
     <>
@@ -101,8 +110,7 @@ export function CertPanelContent({
         <List.Root selectionMode="multiple" aria-label={t("admin.users.actions.viewCerts")}>
           {certPanelCerts.map((cert) => {
             // A failed row past its expiry has nothing left to revoke: show it as expired.
-            const rawStatus = certStatus(cert)
-            const status = rawStatus === "failed" && !canRetryRevocation(cert, now) ? "expired" : rawStatus
+            const status = rowStatus(cert, now)
             const isActive = status === "active"
             const canRetry = canRetryRevocation(cert, now)
             return (
