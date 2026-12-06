@@ -385,6 +385,41 @@ describe("handleSettingsMutation", () => {
     expect(events).toEqual([])
   })
 
+  it("revokeCert on another user's expired abandoned revocation answers as an unknown serial", async () => {
+    await seedPrincipal()
+    await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store({
+          username: "someone-else",
+          email: "someone-else@example.com",
+          serialNumber: "SN-OTHERS",
+          issuedAt: new Date(Date.now() - 2 * 86_400_000),
+          expiresAt: new Date(Date.now() - 86_400_000),
+        })
+        yield* repo.markRevokeAbandoned("SN-OTHERS", "vault 503")
+      }),
+    )
+    const revokeCalls: string[] = []
+    const vault = CertManager.of({
+      revokeCert: (serial: string) => Effect.sync(() => void revokeCalls.push(serial)),
+    } as unknown as Parameters<typeof CertManager.of>[0])
+
+    const result = await testRunEffect(
+      (
+        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-OTHERS", auth }) as unknown as Effect.Effect<
+          unknown,
+          unknown,
+          never
+        >
+      ).pipe(Effect.provideService(CertManager, vault), Effect.provide(AuditServiceLive)),
+    )
+
+    expect(result).toMatchObject({ certError: "Certificate not found" })
+    expect(result).not.toHaveProperty("reason")
+    expect(revokeCalls).toEqual([])
+  })
+
   it("revokeCert returns 'Certificate not found' when the serial doesn't match a row", async () => {
     await seedPrincipal()
     const result = await testRunEffect(

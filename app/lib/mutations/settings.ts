@@ -264,8 +264,8 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
     // Read before the mark: a row that was `failed` is a re-arm. The mark's
     // ownership guard decides whether it is this user's at all.
     const existing = yield* certRepo.findBySerial(serialNumber)
-    // An expired failed row is not re-armed (nothing retries it): it answers
-    // like an unknown serial (the admin path says "expired" instead).
+    // An expired failed row is not re-armed (nothing retries it). The owner is
+    // told why; anyone else gets the answer for an unknown serial.
     const now = new Date(yield* Clock.currentTimeMillis)
     if (existing?.revokeState === "failed" && !canRetryRevocation(existing, now)) {
       // The owner gets the real reason; a serial that is not theirs does not reveal itself.

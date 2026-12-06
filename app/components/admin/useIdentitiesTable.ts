@@ -31,6 +31,8 @@ export function useIdentitiesTable(identities: Identity[], t: Translate) {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>(() =>
     facet === "all" ? [] : [{ id: "type", value: facet }],
   )
+  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 })
+  const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({})
   // The URL is the source of the type facet: when it changes (also by Back or
   // Forward), the table's type filter follows it and the selection is cleared.
   useEffect(() => {
@@ -40,8 +42,6 @@ export function useIdentitiesTable(identities: Identity[], t: Translate) {
       ...(facet === "all" ? [] : [{ id: "type", value: facet }]),
     ])
   }, [facet])
-  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 })
-  const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({})
 
   const table = useReactTable({
     data: identities,
