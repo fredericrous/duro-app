@@ -28,3 +28,7 @@ evidence: the 404 page now follows the theme cookie and the app-owned dark varia
 ## Outcome
 
 Dark `--color-text-muted`/`--color-accent`/`--color-accent-hover` now match the DS dark values (`#b0b0b0`, `#6aaffc`, `#93c5fd`). The root `Layout` adopts the pre-paint `data-theme` when the root loader did not run (404). verify-duro-app hashes refreshed.
+
+## Implementation review
+
+- implementation-review: approve. One low finding (no test for the 404 theme) kept as `deliberate: browser-measured before and after; a Layout render test is a new ticket's work`. First-paint flash and `system` not following the OS live on a 404 noted, accepted. 51k tokens, 76 s.
