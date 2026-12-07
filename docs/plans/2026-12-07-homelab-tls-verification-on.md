@@ -12,7 +12,7 @@ plan-id: p-01M98GK7J6CGHEF67Q5ABZK99E
 ## Review panel
 
 👉 **Decide:** none; the one thing for the person is merging homelab pull request B (trust root).
-📍 duro-app, homelab · 5 phases · 1 step for you · next: Phase 2. Panel: backend, platform (sonnet-5-5), codex (gpt-6-astra).
+📍 duro-app, homelab · 5 phases · 1 step for you · next: Phase 3, the person merges homelab #1479. Panel: backend, platform (sonnet-5-5), codex (gpt-6-astra).
 **Changed by review:** reverse-order rollback; handshake from both pods before pull request C; rotation staleness stated.
 **Verdicts:** 5 approve-with-changes; 6 carried; words 645 → 818 (×1.27, fixes of unsafe or wrong statements); remove 0, merge 0.
 📄 Full reviews: [reviews](2026-12-07-homelab-tls-verification-on.reviews.md)
@@ -88,6 +88,6 @@ The NAS Vault CA reaches the `duro` namespace as a Reflector copy of `nas-integr
 ## Implementation review
 
 - homelab #1478: approve (implementation, platform).
-- homelab #1479: approve on the final tree; round 1's approve-with-changes (results not recorded) fixed.
+- homelab #1479: approve on the final tree; round 1 asked for the pre-push results to be recorded (see Observed).
 
 <!-- panel: repos=duro-app,homelab reviewers=backend,platform,codex body-sha=eb516e3472c5 -->
