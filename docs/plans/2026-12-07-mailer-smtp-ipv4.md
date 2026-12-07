@@ -55,7 +55,7 @@ No homelab change to Stalwart's listeners or its Service (filed as a follow-up).
 
 - [x] Phase 1: add the option with a comment giving the reason in `app/lib/services/EmailService.server.ts`, and a test in `app/lib/services/EmailService.server.test.ts` that builds `EmailServiceLive` with the real nodemailer, configured through `ConfigProvider.fromMap` (not `process.env`). It stubs `os.networkInterfaces` (one external IPv4 and one external IPv6), `dns.Resolver.prototype.resolve4`/`resolve6` (one address each) and `net.connect` (captures its options, then throws, so no network is used), calls `sendNotificationEmail`, expects `EmailError`, and asserts the dial went to the IPv4 address with `localAddress: "0.0.0.0"`.
 - [x] Phase 2: release duro-app `v1.72.0` with `amont land --tag v1.72.0`, once main CI (including typecheck) is `success` on the commit to be tagged; if a gate refuses, stop and fix it, never push the tag by hand (tag only; the release run bumps `chart/duro-app/Chart.yaml`). It also carries the other fixes merged since `v1.71.0`.
-- [ ] Phase 3, homelab pull request (merge bot): chart `1.71.0` to `1.72.0` in `kubernetes/homelab/apps/duro/helm-release.yaml`.
+- [x] Phase 3, homelab pull request (merge bot): chart `1.71.0` to `1.72.0` in `kubernetes/homelab/apps/duro/helm-release.yaml`.
 
 ### 🧑 Your steps
 
@@ -79,6 +79,8 @@ No homelab change to Stalwart's listeners or its Service (filed as a follow-up).
 - The relais run for Phase 1 stayed queued without starting; it was cancelled and the change was written by hand.
 - Phase 2, 2026-12-07: tag `v1.72.0` on `454655c` (PR #247), landed by `amont land --tag v1.72.0` (gates and audit-js passed). Release run 47925109060 `success` (Build & Test, Build & push image, Security Scan, Release). `Update Helm Chart` run `success`; it committed `87c8997` (Chart.yaml `1.72.0`) to main. ghcr serves image `duro-app:1.72.0` and OCI chart `charts/duro-app` `1.72.0` (the HelmRepository is `oci://ghcr.io/fredericrous/charts`, so there is no `index.yaml`).
 - Rollback check, before Phase 3: `git diff --stat v1.71.0 v1.72.0 -- app/lib/db/migrations` is empty, so reverting the homelab bump leaves no schema newer than the code. `git diff v1.71.0 v1.72.0 -- chart/` changes only `Chart.yaml`'s version lines: no values key or template the HelmRelease relies on moved.
+- Phase 3, 2026-12-07: homelab #1490 (chart `1.72.0`, with a plan pointer) approved by the review bot after an implementation and a platform review, merged by the merge bot at `88216fb`. HelmRelease `duro` Ready: "Helm upgrade succeeded for release duro/duro.v159 with chart duro-app@1.72.0". Pods `duro` and `duro-worker` Ready on image `ghcr.io/fredericrous/duro-app:1.72.0`, 0 restarts.
+- Phase 3, in each pod: nodemailer `verify()` with the app's options (`SMTP_HOST`, port 465, `/certs/ca.crt`, `localAddress: "0.0.0.0"`) passes by hostname. `build/server/index.js` contains `localAddress: "0.0.0.0"`. `build/worker/worker.js` does not, and it holds no `SMTP_HOST` or `createTransport` at all: the worker sends no mail, so the Verification line that expects it there was wrong, and only the web pod's mailer carries the fix.
 
 ## Implementation review
 
