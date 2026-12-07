@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 +++
 
@@ -33,3 +33,10 @@ A merged PR after which `pnpm audit` at the root and `npm audit` in
 with no waiver; node-forge's cert code (`app/lib/**cert**`) tests green.
 
 Filed 2026-12-07 from t37's second HELD report.
+
+## Resolution
+
+gist: node-forge ^1.4.4, the minimatch override raised to ^11.0.10 and a new `terser@5` override ^5.51.3; `pnpm audit` at the root and `npm audit` in `scripts/mcp` report no vulnerabilities.
+
+The minimatch override was edited in place rather than adding a major-scoped
+one: it already lifts every older major onto 11. `scripts/mcp` needed no change.
