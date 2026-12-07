@@ -86,10 +86,12 @@ The NAS Vault CA reaches the `duro` namespace as a Reflector copy of `nas-integr
 - Phase 3, before the push of homelab #1479: `kubectl kustomize kubernetes/homelab/apps/duro` gives `duro/nas-vault-ca` with `reflects: nas-integration/nas-vault-ca` (as expected); `kubectl kustomize` of `security/configs/nas-integration` shows both `reflection-allowed` annotations on the source (as expected). The reflected certificate and the handshakes are checked after the merge and gate pull request C.
 - Phase 3, after the merge of homelab #1479: `duro/nas-vault-ca` has a `ca.crt` with subject `CN=nas-vault-internal-ca` (as expected). With `rejectUnauthorized: true`, from the web pod and from the worker pod, NAS Vault 15443, the OIDC issuer, Stalwart 465 and the three `https` plugin hosts (`forgejoUrl`, `immichUrl`, `plexUrl`) each report `authorized: true` (as expected).
 - Phase 4, before the push of homelab #1483: a server-side dry-run keeps `worker.env.NODE_TLS_REJECT_UNAUTHORIZED: null`; `helm template` of chart 1.71.0 with these values drops the flag on the worker, keeps `"0"` on web and bundles both CAs (as expected).
+- Phase 4, live after homelab #1483 (16:39Z): both pods Ready, `ca-bundle` exit 0, `/certs/ca.crt` holds two certificates; the worker env has no flag and has `NODE_EXTRA_CA_CERTS`; the worker logged `crl: published revoked=18` at 16:39:56Z, `duro_crl_missing_serials 0`; in the worker a `fetch` of `${NAS_VAULT_ADDR}/v1/sys/health` answers 200 and, with `NODE_EXTRA_CA_CERTS` unset, fails `UNABLE_TO_VERIFY_LEAF_SIGNATURE`; in the web pod with the flag unset the six handshakes report `authorized: true` (all as expected).
 
 ## Implementation review
 
 - homelab #1478: approve (implementation, platform).
 - homelab #1479: approve on the final tree; round 1 asked for the pre-push results to be recorded (see Observed).
+- homelab #1483: implementation approve after one delta (plan record only), platform approve.
 
 <!-- panel: repos=duro-app,homelab reviewers=backend,platform,codex body-sha=eb516e3472c5 -->
