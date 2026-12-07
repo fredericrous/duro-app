@@ -1,6 +1,6 @@
 import { Data, Effect } from "effect"
 import { CertManager, CertManagerError } from "~/lib/services/CertManager.server"
-import { CertificateRepo, MAX_REVOKE_ATTEMPTS } from "~/lib/services/CertificateRepo.server"
+import { CertificateRepo, MAX_REVOKE_ATTEMPTS, type RevokeState } from "~/lib/services/CertificateRepo.server"
 import { AuditService } from "~/lib/governance/AuditService.server"
 
 /** Which route led to a revocation; recorded in the `cert.revoked` audit metadata. */
@@ -105,7 +105,7 @@ export const revokeSerialForUser = (serial: string, opts: RevokeSerialOptions) =
  * own action is the request, and the reveal link has no principal id.
  */
 export const auditRevocationRearm = (
-  prior: { readonly serialNumber: string; readonly username: string; readonly revokeState: string | null } | null,
+  prior: { readonly serialNumber: string; readonly username: string; readonly revokeState: RevokeState | null } | null,
   opts: { readonly actorId: string; readonly path: RevokePath },
 ) =>
   prior?.revokeState !== "failed"

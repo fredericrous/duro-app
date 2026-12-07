@@ -31,3 +31,9 @@ No change to the wire shape the pages read (`retrying`, `reason`), and no change
 - `pnpm typecheck`: exit 0.
 - `pnpm lint`: exit 0.
 - `pnpm test`: 1821 of 1822 pass; the one failure, cert.$revealToken "walks Safari on iPhone", is a known load flake and passes alone (48 tests, exit 0).
+
+After merging `origin/main` (t29, t30, t31, t35, t39), 2026-12-07:
+
+- Conflict in `CertPanelContent.tsx`: kept main's keyed fetcher and `RevokeCertToasts` and this branch's `TranslateFn`.
+- `RevokeCertToasts`, `certBatchRevokeToast` and `auditRevocationRearm` now use `TranslateFn` and `RevokeState`.
+- `pnpm typecheck`, `pnpm lint`, `pnpm test`: each exit 0.

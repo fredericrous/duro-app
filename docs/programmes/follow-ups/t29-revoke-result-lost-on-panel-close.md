@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -29,3 +29,11 @@ with a component test that closes the panel before the fetcher settles. Or
 the reason a lost toast is acceptable (the row's state is refetched anyway).
 
 Filed 2026-12-06 from the t24 reviews (deferred medium).
+
+## Resolution
+
+gist: a Revoke or Retry started in the cert panel still toasts its answer after the panel closes or another user opens.
+
+- The result outlives the row: it surfaces as the same toast, shown from the identities page. `CertRow`'s fetcher is keyed `revoke-cert:<serial>`; `RevokeCertToasts` (mounted in `admin.identities.tsx`) watches in-flight requests under those keys and toasts the settled answer (`app/components/admin/RevokeCertToasts.tsx`).
+- Test in `CertPanelContent.test.tsx` closes the panel before the action settles and asserts the toast.
+- Plan: [docs/plans/2026-12-06-revoke-result-survives-panel-close.md](../../plans/2026-12-06-revoke-result-survives-panel-close.md).
