@@ -35,6 +35,7 @@ export function useCertPanel({
   const [certPanelUserId, setCertPanelUserId] = useState<string | null>(null)
   // Set once this page has put content in the layout's panel.
   const panelOpened = useRef(false)
+  const headingRef = useRef<HTMLSpanElement>(null)
   // Depend on the stable setters, never the outlet-context object (rebuilt each
   // /admin render), to avoid the setContent→re-render feedback loop (React #185).
   const { onOpenChange, setContent, onCloseRef } = sidePanel
@@ -111,6 +112,7 @@ export function useCertPanel({
           toggleCert={toggleCert}
           onClose={closeCertPanel}
           onRevokeSelected={() => setConfirmBulk("certs")}
+          headingRef={headingRef}
         />,
       )
     }
@@ -128,7 +130,7 @@ export function useCertPanel({
 
   useClosePanelOnLeave(panelOpened, sidePanel)
 
-  return { certPanelUserId, toggleCertPanel, activeSelectedCerts, clearSelectedCerts }
+  return { certPanelUserId, toggleCertPanel, activeSelectedCerts, clearSelectedCerts, headingRef }
 }
 
 /**
