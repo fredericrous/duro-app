@@ -15,9 +15,11 @@ Declared code review for duro-app: none — fixes of one dialog, one cell and on
 
 ## Verification
 
-- `vitest` on DevicesSection, admin components, cert-revocation: pass; the
-  focus and recordFailure regression tests fail under mutation of the code
-  they guard.
+- `vitest` on DevicesSection, admin components, cert-revocation after the
+  rebase: 7 files, 60 tests pass. Mutations seen to fail: reverting the focus
+  move to the pending text ("moves focus to the pending text…"), and making
+  `recordFailure`'s mark-failure branch answer `true` ("answers a retry,
+  never abandoned…").
 - Input: the bulk dialog with certCount 2, then 0; expected: one status
   region, its text set on the change, one control named Close; actual: as
   expected (`RevokeDialogs.test.tsx`).
@@ -29,8 +31,17 @@ Declared code review for duro-app: none — fixes of one dialog, one cell and on
   sentence in a status region; actual: as expected, focus on Done, no console
   error (`attestations/c79895f8e8c5`).
 - Seen there, not fixed: after Done, focus is on the body because the
-  "Revoke selected" trigger is gone. Filed as a follow-up.
+  "Revoke selected" trigger is gone. Filed in the repository inbox and
+  reported to the driver.
 
 ## Implementation review
 
-- implementation-review: round 1 approve-with-changes (6 findings, all fixed or declared); delta approve. Kept: toast nesting has no independent-text test (low, `deliberate: copy-only`).
+- Earlier tree: round 1 approve-with-changes (6 findings, all fixed or declared); delta approve.
+- Tree c79895f8, after rebase and browser check: approve-with-changes, plan-text edits only, made; 46k tokens, 74 s.
+- Kept: toast nesting has no independent-text test (`deliberate: copy-only`).
+
+## Interface review
+
+- Medium, expired row's focus target is hidden text: `deliberate: keeps the row's design (it showed nothing before); the person judges at the preview`.
+- Low, toast quotes the two-sentence button label: `deliberate: t24's button label is not this ticket's to rename`.
+- Low, dialog's empty-state sentence is both visible and in the live region: `deliberate: the always-mounted region is what announces the change`.
