@@ -216,6 +216,39 @@ describe("DevicesSection", () => {
     })
   })
 
+  it("moves focus to the expired text when a refused retry turns the row expired", async () => {
+    let expired = false
+    renderRoute({
+      route: {
+        path: "/devices",
+        Component: () => {
+          const certificates = useLoaderData() as UserCertificate[]
+          return <DevicesSection budget={FREE_BUDGET} certificates={certificates} />
+        },
+        loader: () => [
+          {
+            ...certExpiringIn(expired ? -1 : 5, "EXPR0001", { revokeState: "failed" }),
+          },
+        ],
+        action: async () => {
+          expired = true
+          return { certError: "expired", reason: "expired" }
+        },
+      },
+      url: "/devices",
+    })
+    fireEvent.click(await screen.findByRole("button", { name: t("devices.list.revokeFailed") }))
+    const yes = await screen.findByRole("button", { name: t("devices.list.revokeYes") })
+    yes.focus()
+    fireEvent.click(yes)
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: t("devices.list.revokeFailed") })).toBeNull()
+      expect(document.activeElement).not.toBe(document.body)
+      expect(document.activeElement).toHaveTextContent(t("devices.list.revokeExpired"))
+    })
+  })
+
   it("a permanent CA refusal promises no retry", async () => {
     renderSection({ certificates: [certExpiringIn(60)] }, { certError: "vault 400", reason: "abandoned" })
     fireEvent.click(await screen.findByRole("button", { name: t("devices.list.revoke") }))

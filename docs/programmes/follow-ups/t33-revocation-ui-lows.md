@@ -48,12 +48,16 @@ Fixed, each with its test:
   "Fermer" in French (`RevokeDialogs.test.tsx`). The single-user dialog's
   close label is localized too.
 - Abandoned toast (`devices.list.revokeAbandoned`, en and fr) now quotes the
-  button's actual text, "Revocation failed. Retry?".
+  button's text by nesting `$t(devices.list.revokeFailed)`, so the two cannot
+  drift.
+  The new wording has no test of its own beyond the existing toast tests.
 - Expired refusal: an expired failed row used to render nothing, dropping
   focus to the page. It now renders a focusable hidden "expired" text, the
   same target the pending text is, so the existing restore effect lands on
-  it.
-- `useCertPanel` assigns `onCloseRef.current` in an effect, not during render.
+  it ("moves focus to the expired text…" test).
+- `useCertPanel` assigns `onCloseRef.current` in an effect (cleared on
+  unmount), not during render. No test: it is a ref hand-off with no visible
+  behaviour.
 - Test: reverting the focus move to the pending text fails
   "moves focus to the pending text when the revalidation turns the row
   pending" (checked by mutation).

@@ -9,8 +9,20 @@ ticket: duro-app:follow-ups/t33-revocation-ui-lows
 
 Small fixes left by t24; see the ticket's Resolution for each item's outcome.
 
+## Code review
+
+Declared code review for duro-app: none — fixes of one dialog, one cell and one hook; no new screen or layout.
+
 ## Verification
 
 - `vitest` on DevicesSection, admin components, cert-revocation: pass; the
   focus and recordFailure regression tests fail under mutation of the code
   they guard.
+- Input: the bulk dialog with certCount 2, then 0; expected: one status
+  region, its text set on the change, one control named Close; actual: as
+  expected (`RevokeDialogs.test.tsx`).
+- Input: a revoke whose revalidation turns the row pending or expired;
+  expected: focus on the cell's text, not the body; actual: as expected.
+- Not checked in a real browser: the changes are copy, one live region and
+  focus targets, all asserted in jsdom. The hidden span takes focus
+  programmatically (`tabIndex=-1`), the same as the pending text before it.

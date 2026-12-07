@@ -50,6 +50,9 @@ export function useCertPanel({
   // not leave the layout calling this page's close.
   useEffect(() => {
     onCloseRef.current = closeCertPanel
+    return () => {
+      if (onCloseRef.current === closeCertPanel) onCloseRef.current = null
+    }
   }, [onCloseRef, closeCertPanel])
 
   // The next id is computed here, not in a setCertPanelUserId updater: React
