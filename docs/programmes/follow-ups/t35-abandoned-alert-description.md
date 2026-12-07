@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["homelab"]
 +++
@@ -28,3 +28,10 @@ A homelab PR whose rule description points to Retry on the identities cert
 panel. Or the reason it already does.
 
 Filed 2026-12-06 from the t24 plan's Outcome.
+
+## Resolution
+
+gist: the `ClientCertRevocationAbandoned` description now names Retry revocation on the identities cert panel (and Retry on /devices) instead of SQL, and says a permanent CA refusal fails again and an expired cert is refused (homelab PR #1469).
+
+- Rule and promtool test changed together; `tests/prometheus/run.sh` -> client-crl-alerts.test.yaml SUCCESS with the new description at eval 10m (see the plan).
+- Plan: [docs/plans/2026-12-07-abandoned-alert-description.md](../../plans/2026-12-07-abandoned-alert-description.md).
