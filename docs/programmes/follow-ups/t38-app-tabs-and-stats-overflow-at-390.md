@@ -31,21 +31,10 @@ Filed 2026-12-06 from the t14 Outcome (sibling residual).
 
 ## Resolution
 
-decided-by: agent (scrolling tab row, wrapping stat grid; plan docs/plans/2026-12-07-app-tabs-stats-390.md)
+decided-by: agent (scrolling tab row, wrapping stat grid, wrapping heading row; plan docs/plans/2026-12-07-app-tabs-stats-390.md)
 
-gist: the app detail tab row scrolls horizontally inside its own box and `StatGrid` wraps by `minColumnWidth` (2 columns at 390, 4 at 1280); `documentElement.scrollWidth` is 390 on `/admin/applications/<id>` and `/admin`, every tab reachable, measured in a browser.
+gist: the app detail tab row scrolls horizontally inside its own box and `StatGrid` wraps by `minColumnWidth` (2 columns at 390, 4 at 1280) and the Overview heading row wraps so "Grant access" stays inside the content box; `documentElement.scrollWidth` is 390 on `/admin/applications/<id>` and `/admin`, every tab reachable, measured in a browser.
 
 Follow-ups, filed in the inbox: ArrowRight focus can leave a tab partly clipped in the scroller; `10rem` is a raw length that wants a token (or an upstream smaller min-column token); the 1600 px tab scroller is not measured (320, 768, 1600 and 1920 px stat cards were).
 
-## Handoff
-
-2026-12-07, from the driver after the person's preview review of 21a1372:
-the person chose to fix one more overflow on this branch. At 390 px on
-`/admin/applications/<id>`, the "Grant access" button in the Overview heading
-row is cut off at the right edge (an ancestor clips it, so `scrollWidth`
-still reads 390). Make that row's actions fit at 390 (wrap or stack, as t14
-did for the action row) with 1280 unchanged. Then verify (tests, lint,
-typecheck, browser-check at 390 and 1280 with the new TREE line), run
-implementation-review on the new tree, commit, and stop before the push:
-report `HELD preview needed for <head sha>`, so the driver can serve the new
-preview. Remove this section in that commit.
+Heading row (asked after the preview review): a right-edge sweep found no element past the content edge at 320, 390, 768, 1280, 1600 and 1920 px, since `scrollWidth` cannot see what an ancestor clips. Not covered: an app name with no spaces wider than the box still passes it ("ProductionObservabilityIncidentDashboard" at 390: heading right edge 477.6 against 366; badges and button stay inside).

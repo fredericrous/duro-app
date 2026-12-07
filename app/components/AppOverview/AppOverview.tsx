@@ -1,18 +1,7 @@
 import { useFetcher } from "react-router"
 import { useTranslation } from "react-i18next"
 import { css, html } from "react-strict-dom"
-import {
-  Badge,
-  Button,
-  Callout,
-  Cluster,
-  Heading,
-  Inline,
-  LinkButton,
-  Panel,
-  Stack,
-  Text,
-} from "@greenharness/greenrack-ui"
+import { Badge, Button, Callout, Cluster, Heading, LinkButton, Panel, Stack, Text } from "@greenharness/greenrack-ui"
 import { spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
 import { hasStarterTemplate } from "~/lib/governance/defaultRbac"
 import type { Application, Entitlement, Grant, Role } from "~/lib/governance/types"
@@ -86,8 +75,8 @@ export function AppOverview({
   return (
     <Stack gap="md">
       <html.div style={styles.headerRow}>
-        <Inline justify="between" align="center">
-          <Inline gap="sm" align="center">
+        <Cluster gap="sm" justify="between" align="center">
+          <Cluster gap="sm" align="center">
             <Heading level={3}>{application.displayName}</Heading>
             <Badge
               variant={
@@ -111,11 +100,11 @@ export function AppOverview({
                 hasGrant: grants.length > 0,
               }}
             />
-          </Inline>
+          </Cluster>
           <Button variant="primary" onClick={onOpenQuickGrant}>
             Grant access
           </Button>
-        </Inline>
+        </Cluster>
       </html.div>
 
       <StatGrid stats={stats} />
