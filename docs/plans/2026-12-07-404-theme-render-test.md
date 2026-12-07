@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t39-404-theme-render-test
 repos: [duro-app]
 adrs: []
@@ -22,3 +22,7 @@ duro-app: none — test-only change, covered by the implementation review.
 ### 🧑 Your steps
 
 None.
+
+## Implementation review
+
+- approve-with-changes (round 1, ~42k tokens, 74 s): root now unmounted in `afterEach` (fixed); Resolution's mutation wording matches the plan (fixed); dark case renamed as a control (fixed); no-phases note: deliberate, test-only.

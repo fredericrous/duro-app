@@ -31,4 +31,4 @@ Filed 2026-12-06 from the t17 implementation review (deliberate low).
 
 gist: yes, feasible: `app/root.layout.test.tsx` hydrates `Layout` with no loader data over a pre-set `data-theme` and fails if it is forced back to dark.
 
-React treats `<html>` as a singleton, so a plain `render` stamps its own `data-theme` over the pre-paint one and hides the bug. The test server-renders `Layout`, loads that markup into the document and uses `hydrateRoot(document, …)`, as the browser does. Checked by mutation: restoring the unconditional `data-theme` write fails the light case.
+React treats `<html>` as a singleton, so a plain `render` stamps its own `data-theme` over the pre-paint one and hides the bug. The test server-renders `Layout`, loads that markup into the document and uses `hydrateRoot(document, …)`, as the browser does. Checked by mutation: main's pre-t17 `Layout` (theme always the SSR default) fails the light case, expected light, received dark.

@@ -22,7 +22,11 @@ vi.mock("~/lib/runtime.server", () => ({ runEffect: vi.fn(async () => null) }))
 
 import { Layout } from "./root"
 
-afterEach(() => {
+let root: ReturnType<typeof hydrateRoot> | null = null
+
+afterEach(async () => {
+  await act(async () => root?.unmount())
+  root = null
   delete document.documentElement.dataset.theme
   loaderDataMock.mockReset()
   loaderDataMock.mockReturnValue(undefined)
@@ -36,7 +40,7 @@ const hydrateDocument = async (ui: ReactElement, prePaintTheme: string) => {
   document.documentElement.innerHTML = markup.slice(markup.indexOf(">") + 1, markup.lastIndexOf("</html>"))
   document.documentElement.dataset.theme = prePaintTheme
   await act(async () => {
-    hydrateRoot(document, ui)
+    root = hydrateRoot(document, ui)
   })
 }
 
@@ -49,7 +53,7 @@ describe("root Layout without loader data (an unmatched URL)", () => {
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("light"))
   })
 
-  it("keeps dark when the pre-paint script chose dark", async () => {
+  it("does not force light over a dark pre-paint theme (control)", async () => {
     await hydrateDocument(<Layout>404</Layout>, "dark")
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"))
   })
