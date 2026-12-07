@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = ["t33-revocation-ui-lows"]
 +++
 
@@ -33,3 +33,18 @@ A merged PR with the two tests and the focus return, and a browser check of
 the two-tab "Nothing to revoke" flow showing where focus lands after Done.
 
 Filed 2026-12-07 from t33's review findings.
+
+## Resolution
+
+gist: closing the bulk cert dialog whose opener is gone now focuses the cert panel's title; tests pin "Done" and both header Close labels.
+
+- Focus: `BulkRevokeDialog` focuses the panel title from `onExitComplete`,
+  only for the certs dialog and only when nothing else holds focus. Seen in a
+  browser at 1280 and 390 px in the two-tab "Nothing to revoke" flow.
+- Tests: the "Done" label, the header Close of both dialogs, the focus
+  return, and the route wiring after "Confirm revoke".
+- `admin.users.certs.revokeAbandoned` still names its button: "Retry
+  revocation" in en, « Relancer la révocation » in fr. No change.
+- Seen, not fixed (greenrack): at 1280 px, Escape in the dialog closes the
+  cert panel behind it and leaves the dialog open.
+- Plan: `docs/plans/2026-12-07-revoke-dialog-done-focus.md`.

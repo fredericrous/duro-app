@@ -56,14 +56,16 @@ evidence: the only visible change is where focus lands after the dialog closes, 
 
 ## Phases
 
-- [ ] Phase 1: focus return and tests: `app/components/admin/RevokeDialogs.tsx`, `app/components/admin/RevokeDialogs.test.tsx`, `app/components/admin/CertPanelContent.tsx`, `app/components/admin/CertPanelContent.test.tsx`, `app/components/admin/AdminDetailSurface.test.tsx`, `app/components/admin/useCertPanel.tsx`, `app/routes/admin.identities.tsx`, `app/routes/admin.identities.test.tsx`, `changes/revoke-dialog-focus.md`
-- [ ] Phase 2: close the ticket: `docs/programmes/follow-ups/t43-revoke-dialog-tests-and-done-focus.md`
+- [x] Phase 1: focus return and tests: `app/components/admin/RevokeDialogs.tsx`, `app/components/admin/RevokeDialogs.test.tsx`, `app/components/admin/CertPanelContent.tsx`, `app/components/admin/CertPanelContent.test.tsx`, `app/components/admin/AdminDetailSurface.test.tsx`, `app/components/admin/useCertPanel.tsx`, `app/routes/admin.identities.tsx`, `app/routes/admin.identities.test.tsx`, `changes/revoke-dialog-focus.md`
+- [x] Phase 2: close the ticket: `docs/programmes/follow-ups/t43-revoke-dialog-tests-and-done-focus.md`
 
 ## Decision log
 
 - 2026-12-07: the heading over the cert list as target, because after "nothing to revoke" there may be no checkbox left to focus.
 - 2026-12-07: the target is a span because `DetailPanel.Title` and `Drawer.Title` take children only; it announces the text, not a heading. A focusable title is a greenrack gap, reported.
 - 2026-12-07: t34 edits `CertPanelContent.tsx`, `useCertPanel.tsx` and `RevokeDialogs.tsx` on its own branch. Rebase before pushing; if t34 landed, rerun every Verification entry.
+- 2026-12-07: no `changes/` fragment: the repository has neither `changes/` nor `CHANGELOG.md`.
+- 2026-12-07: implemented by hand; the relais run (run-6620cdbd023c2-170b7) lost its driver when the headless session ended its turn, and left no change.
 
 ## Verification
 
