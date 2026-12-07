@@ -23,9 +23,13 @@ Declared code review for duro-app: none — fixes of one dialog, one cell and on
   expected (`RevokeDialogs.test.tsx`).
 - Input: a revoke whose revalidation turns the row pending or expired;
   expected: focus on the cell's text, not the body; actual: as expected.
-- Not checked in a real browser: the changes are copy, one live region and
-  focus targets, all asserted in jsdom. The hidden span takes focus
-  programmatically (`tabIndex=-1`), the same as the pending text before it.
+- Real browser (browser-check, dev server, 1280x800). Input: in tab A tick
+  two of Alice's certs and open "Revoke selected"; in tab B revoke the same
+  two; return to tab A. Expected: "Nothing to revoke", one "Done", the
+  sentence in a status region; actual: as expected, focus on Done, no console
+  error (`attestations/c79895f8e8c5`).
+- Seen there, not fixed: after Done, focus is on the body because the
+  "Revoke selected" trigger is gone. Filed as a follow-up.
 
 ## Implementation review
 
