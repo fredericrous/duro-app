@@ -2,7 +2,7 @@
 type = "task"
 mode = "afk"
 status = "open"
-blocked_by = ["t40-release-audit-advisories"]
+blocked_by = ["t40-release-audit-advisories", "t41-release-audit-every-severity"]
 repos = ["homelab", "duro-app"]
 +++
 
