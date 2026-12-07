@@ -1,6 +1,6 @@
 ---
 ticket: duro-app:follow-ups/t34-revocation-result-types
-status: landed
+status: approved
 ---
 
 # Revocation result types
@@ -15,4 +15,19 @@ Ruled out: `RevokeFailed.abandoned` on a concurrent completion. The marks
 return 0 attempts when no row changed, and `0 >= MAX_REVOKE_ATTEMPTS` is
 false, so that case already answers as a retry, not `abandoned`.
 
-Verification: `pnpm typecheck`, `pnpm lint`, `pnpm test`.
+## Phases
+
+- [x] `RevokeState` on `UserCertificate`, mapped by `toRevokeState`.
+- [x] `TranslateFn` shared type (files whose lint warnings pre-exist keep their inline type, so a touch does not trip the zero-warning gate).
+- [x] `SettingsResult` single `certError` member with optional `reason`.
+- [x] Exhaustive self-revoke `switch` with a `never` arm.
+
+## Non-goals
+
+No change to the wire shape the pages read (`retrying`, `reason`), and no change to `RevokeFailed`.
+
+## Verification
+
+- `pnpm typecheck`: exit 0.
+- `pnpm lint`: exit 0.
+- `pnpm test`: 1821 of 1822 pass; the one failure, cert.$revealToken "walks Safari on iPhone", is a known load flake and passes alone (48 tests, exit 0).
