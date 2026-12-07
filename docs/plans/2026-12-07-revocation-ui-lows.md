@@ -16,7 +16,7 @@ Declared code review for duro-app: none — fixes of one dialog, one cell and on
 ## Verification
 
 - `vitest` on DevicesSection, admin components, cert-revocation after the
-  rebase: 7 files, 60 tests pass. Mutations seen to fail: reverting the focus
+  rebase: 7 files, 61 tests pass. Mutations seen to fail: reverting the focus
   move to the pending text ("moves focus to the pending text…"), and making
   `recordFailure`'s mark-failure branch answer `true` ("answers a retry,
   never abandoned…").
@@ -29,7 +29,11 @@ Declared code review for duro-app: none — fixes of one dialog, one cell and on
   two of Alice's certs and open "Revoke selected"; in tab B revoke the same
   two; return to tab A. Expected: "Nothing to revoke", one "Done", the
   sentence in a status region; actual: as expected, focus on Done, no console
-  error (`attestations/c79895f8e8c5`).
+  error (`attestations/c79895f8e8c5`). Run again on tree 6f553f81: the
+  sentence occurs once, in a visible status region
+  (`attestations/6f553f8180bb`).
+- Not seen in a browser: the /devices expired failed row. The dev seed holds
+  only unexpired certificates; "moves focus to the expired text…" covers it.
 - Seen there, not fixed: after Done, focus is on the body because the
   "Revoke selected" trigger is gone. Filed in the repository inbox and
   reported to the driver.
@@ -37,11 +41,12 @@ Declared code review for duro-app: none — fixes of one dialog, one cell and on
 ## Implementation review
 
 - Earlier tree: round 1 approve-with-changes (6 findings, all fixed or declared); delta approve.
-- Tree c79895f8, after rebase and browser check: approve-with-changes, plan-text edits only, made; 46k tokens, 74 s.
+- Tree c79895f8, after rebase and browser check: approve-with-changes, plan-text edits only, made.
+- Tree 6f553f81, delta: approve-with-changes, plan-text edits only, made; 44k tokens, 35 s.
 - Kept: toast nesting has no independent-text test (`deliberate: copy-only`).
 
 ## Interface review
 
-- Medium, expired row's focus target is hidden text: `deliberate: keeps the row's design (it showed nothing before); the person judges at the preview`.
+- Medium, expired row's focus target was hidden text: fixed, visible "Nothing to revoke" ("moves focus to the expired text…").
+- Low, dialog's empty-state sentence was said twice: fixed, the body is the live region (`RevokeDialogs.test.tsx`).
 - Low, toast quotes the two-sentence button label: `deliberate: t24's button label is not this ticket's to rename`.
-- Low, dialog's empty-state sentence is both visible and in the live region: `deliberate: the always-mounted region is what announces the change`.
