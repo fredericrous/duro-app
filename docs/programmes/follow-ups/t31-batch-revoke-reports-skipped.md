@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -25,3 +25,11 @@ The batch answer names revoked, expired and skipped counts, with a mutation
 test for a mixed batch and en/fr copy. Or the reason the count is enough.
 
 Filed 2026-12-06 from the t24 backend review (deferred low).
+
+## Resolution
+
+gist: the `revokeCertsBatch` answer carries `expired` and `skipped` counts beside `count` and `failed`, and the identities toast says them (en/fr) as a warning (PR #233).
+
+- Counts, not serials. The revoke-all answers are unchanged: nobody ticked their rows one by one.
+- Tests: a mixed batch, an all-skipped batch and a duplicate serial in `app/lib/mutations/admin-users.test.ts`; the toast variants in `app/lib/identities.test.ts`.
+- Plan: [docs/plans/2026-12-06-batch-revoke-reports-skipped.md](../../plans/2026-12-06-batch-revoke-reports-skipped.md).

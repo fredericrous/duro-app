@@ -418,6 +418,41 @@ describe("handleAdminUsersMutation", () => {
       )
       expect(rearms.map((e) => e.targetId)).toEqual(["sn-stuck"])
     })
+
+    const ok = () => Effect.void
+    const expiredFailed = (sn: string) => ({
+      ...cert(sn, "failed"),
+      expiresAt: new Date(Date.now() - 86400000).toISOString(),
+    })
+
+    it("revokeCertsBatch counts the expired and skipped serials it did not revoke", async () => {
+      const { result } = await run(
+        { intent: "revokeCertsBatch", serialNumbers: ["sn-live", "sn-old", "sn-unknown"] },
+        new Map([
+          ["sn-live", cert("sn-live", null)],
+          ["sn-old", expiredFailed("sn-old")],
+        ]),
+        ok,
+      )
+      expect(result).toEqual({ certsRevoked: true, count: 1, failed: 0, expired: 1, skipped: 1 })
+    })
+
+    it("revokeCertsBatch of only skipped serials revokes none and counts them all", async () => {
+      const { result } = await run({ intent: "revokeCertsBatch", serialNumbers: ["a", "b"] }, new Map(), ok)
+      expect(result).toEqual({ certsRevoked: true, count: 0, failed: 0, expired: 0, skipped: 2 })
+    })
+
+    it("revokeCertsBatch naming a serial twice adds up each copy's outcome", async () => {
+      // The mock claims a serial once, so one copy revokes and the other is skipped;
+      // real SQL can revoke both (exclusive claiming is a follow-up). Pin the outcome
+      // the mock gives, so a copy dropped from the tally fails here.
+      const { result } = await run(
+        { intent: "revokeCertsBatch", serialNumbers: ["sn-live", "sn-live"] },
+        new Map([["sn-live", cert("sn-live", null)]]),
+        ok,
+      )
+      expect(result).toEqual({ certsRevoked: true, count: 1, failed: 0, expired: 0, skipped: 1 })
+    })
   })
 
   it("revokeCert returns error for non-existent serial", async () => {
@@ -509,7 +544,7 @@ describe("handleAdminUsersMutation", () => {
     const mutationResponse = await Effect.runPromise(
       handleAdminUsersMutation(mutation, "admin").pipe(Effect.provide(layer)),
     )
-    expect(mutationResponse).toEqual({ certsRevoked: true, count: 2, failed: 0 })
+    expect(mutationResponse).toEqual({ certsRevoked: true, count: 2, failed: 0, expired: 0, skipped: 0 })
   })
 
   it("revokeCertsBatch skips already-revoked certs", async () => {
@@ -563,7 +598,7 @@ describe("handleAdminUsersMutation", () => {
     const mutationResponse = await Effect.runPromise(
       handleAdminUsersMutation(mutation, "admin").pipe(Effect.provide(layer)),
     )
-    expect(mutationResponse).toEqual({ certsRevoked: true, count: 1, failed: 0 })
+    expect(mutationResponse).toEqual({ certsRevoked: true, count: 1, failed: 0, expired: 0, skipped: 1 })
   })
 
   it("revokeAllCertsBatch revokes certs for multiple users", async () => {

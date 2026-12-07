@@ -134,6 +134,20 @@ describe("certBatchRevokeToast", () => {
     })
   })
 
+  it("warns when serials were expired or skipped and none failed", () => {
+    expect(certBatchRevokeToast({ certsRevoked: true, count: 0, failed: 0, expired: 1, skipped: 2 }, t)).toEqual({
+      variant: "warning",
+      message: "admin.users.certs.certsRevoked:0. admin.users.certs.certsNotRevoked:",
+    })
+  })
+
+  it("is an error with the not-revoked sentence after the failed one", () => {
+    expect(certBatchRevokeToast({ certsRevoked: true, count: 2, failed: 1, expired: 1, skipped: 0 }, t)).toEqual({
+      variant: "error",
+      message: "admin.users.certs.certsRevokedWithFailures:2. admin.users.certs.certsNotRevoked:",
+    })
+  })
+
   it("returns null when there is nothing to announce", () => {
     expect(certBatchRevokeToast({}, t)).toBeNull()
   })
@@ -150,5 +164,31 @@ describe("buildBatchForm", () => {
     const fd = buildBatchForm("revokeAllCertsBatch", "usernames", [])
     expect(fd.get("intent")).toBe("revokeAllCertsBatch")
     expect(fd.getAll("usernames")).toEqual([])
+  })
+})
+
+describe("certBatchRevokeToast counts", () => {
+  const t = (key: string, opts?: Record<string, unknown>) => `${key.split(".").pop()}${JSON.stringify(opts)}`
+
+  it("passes every count to the sentences, and warns on an all-skipped batch", () => {
+    expect(certBatchRevokeToast({ certsRevoked: true, count: 0, failed: 0, expired: 0, skipped: 2 }, t)).toEqual({
+      variant: "warning",
+      message: 'certsRevoked{"count":0}. certsNotRevoked{"expired":0,"skipped":2}',
+    })
+    expect(certBatchRevokeToast({ certsRevoked: true, count: 2, failed: 1, expired: 3, skipped: 4 }, t)).toEqual({
+      variant: "error",
+      message: 'certsRevokedWithFailures{"count":2,"failed":1}. certsNotRevoked{"expired":3,"skipped":4}',
+    })
+  })
+})
+
+describe("certsNotRevoked copy", () => {
+  it.each(["en", "fr"])("names both counts in %s", async (lng) => {
+    const catalog = (await import(`../locales/${lng}/translation.json`)).default as {
+      admin: { users: { certs: { certsNotRevoked: string } } }
+    }
+    const text = catalog.admin.users.certs.certsNotRevoked
+    expect(text).toContain("{{expired}}")
+    expect(text).toContain("{{skipped}}")
   })
 })
