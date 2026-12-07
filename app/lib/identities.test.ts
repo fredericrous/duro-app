@@ -167,6 +167,21 @@ describe("buildBatchForm", () => {
   })
 })
 
+describe("certBatchRevokeToast counts", () => {
+  const t = (key: string, opts?: Record<string, unknown>) => `${key.split(".").pop()}${JSON.stringify(opts)}`
+
+  it("passes every count to the sentences, and warns on an all-skipped batch", () => {
+    expect(certBatchRevokeToast({ certsRevoked: true, count: 0, failed: 0, expired: 0, skipped: 2 }, t)).toEqual({
+      variant: "warning",
+      message: 'certsRevoked{"count":0}. certsNotRevoked{"expired":0,"skipped":2}',
+    })
+    expect(certBatchRevokeToast({ certsRevoked: true, count: 2, failed: 1, expired: 3, skipped: 4 }, t)).toEqual({
+      variant: "error",
+      message: 'certsRevokedWithFailures{"count":2,"failed":1}. certsNotRevoked{"expired":3,"skipped":4}',
+    })
+  })
+})
+
 describe("certsNotRevoked copy", () => {
   it.each(["en", "fr"])("names both counts in %s", async (lng) => {
     const catalog = (await import(`../locales/${lng}/translation.json`)).default as {

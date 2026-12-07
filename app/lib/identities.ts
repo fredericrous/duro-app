@@ -101,26 +101,26 @@ export function buildBatchForm(intent: string, field: string, values: Iterable<s
 
 /** One IdP user's row, joined onto its governance principal when it has one. */
 function userIdentity(
-  u: IdpUser,
+  idpUser: IdpUser,
   principal: Principal | null,
   certs: UserCertificate[],
   systemSet: Set<string>,
 ): Identity {
   const activeCertCount = certs.filter((c) => certStatus(c) === "active").length
   return {
-    key: principal ? principal.id : `user:${u.id}`,
+    key: principal ? principal.id : `user:${idpUser.id}`,
     type: "user",
-    displayName: u.displayName || principal?.displayName || u.id,
-    email: u.email || principal?.email || null,
+    displayName: idpUser.displayName || principal?.displayName || idpUser.id,
+    email: idpUser.email || principal?.email || null,
     enabled: principal ? principal.enabled : true,
-    uid: u.id,
+    uid: idpUser.id,
     principalId: principal?.id ?? null,
     certs,
     activeCertCount,
     hasActiveCerts: activeCertCount > 0,
-    isSystem: systemSet.has(u.id),
+    isSystem: systemSet.has(idpUser.id),
     provisioned: principal !== null,
-    creationDate: u.creationDate ?? null,
+    creationDate: idpUser.creationDate ?? null,
   }
 }
 

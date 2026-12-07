@@ -127,18 +127,18 @@ note phase: the change ships with its PR.
   (none), and the unchanged `{certsRevoked: true, count: 3}` answer from
   `revokeAllCerts*` → observed in `pnpm test`.
 - Phase 1: mutation test for a batch of all skipped serials → `count: 0`,
-  `skipped: N`, and the toast variant is `warning`, not `success` → observed
-  in `pnpm test`.
-- Phase 1: mutation test for a batch naming one serial twice, on a
-  deterministic mock where both marks succeed → the answer aggregates each
-  copy's actual outcome (`count: 2`), with no assumption about which copy
-  wins; the `markAndRevokeAdminSerial` doc comment ("neither is revoked or
-  counted") is updated to say expired and skipped are counted → observed in
-  `pnpm test`.
+  `skipped: N`; a toast unit test shows that answer is `warning`, not `success`
+  → observed in `pnpm test`.
+- Phase 1: mutation test for a batch naming one serial twice, on the mock that
+  claims a serial once → `count: 1, skipped: 1`: every copy lands in the tally
+  (real SQL can revoke both; exclusive claiming is the follow-up); the
+  `markAndRevokeAdminSerial` doc comment is updated to say expired and skipped
+  are counted → observed in `pnpm test`.
 - Phase 1: the expired fixture is an expired `failed` row, which is `expired`
   under today's rule and under t30's widened rule → observed in `pnpm test`.
-- Phase 1: `{count:2, failed:1, expired:1, skipped:0}` → error toast whose en
-  and fr text holds all three counts; the revoke-all answer with no
+- Phase 1: `{count:2, failed:1, expired:1, skipped:0}` → error toast whose toast passes
+  all three counts to the sentences (the catalog test checks both locales name
+  `{{expired}}` and `{{skipped}}`); the revoke-all answer with no
   `expired` or `skipped` keeps its text → observed in `pnpm test`.
 
 ## Outcome
