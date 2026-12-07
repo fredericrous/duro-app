@@ -15,7 +15,7 @@ import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
 import { AccessRequestRepo, type AccessRequestEnriched } from "~/lib/governance/AccessRequestRepo.server"
 import { ConnectedSystemRepo } from "~/lib/governance/ConnectedSystemRepo.server"
 import { ApprovalPolicyRepo } from "~/lib/governance/ApprovalPolicyRepo.server"
-import type { Role, Entitlement, Resource, Grant, Principal, ApprovalPolicy } from "~/lib/governance/types"
+import type { Role, Entitlement, Resource, Grant, Principal, ApprovalPolicy, AccessMode } from "~/lib/governance/types"
 import { useReactTable, getCoreRowModel, createColumnHelper } from "@tanstack/react-table"
 import { css, html } from "react-strict-dom"
 import { spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
@@ -238,7 +238,7 @@ function OverviewCallouts({
   onReview,
 }: {
   pendingCount: number
-  accessMode: string
+  accessMode: AccessMode
   onReview: () => void
 }) {
   const { t } = useTranslation()
@@ -254,18 +254,24 @@ function OverviewCallouts({
       </Callout>
     )
   }
-  if (accessMode === "request" || accessMode === "invite_only") {
-    return <Callout variant="success">{t("admin.applications.caughtUp")}</Callout>
+  switch (accessMode) {
+    case "request":
+    case "invite_only":
+      return <Callout variant="success">{t("admin.applications.caughtUp")}</Callout>
+    case "open":
+      return null
+    default: {
+      const unhandled: never = accessMode
+      return unhandled
+    }
   }
-  return null
 }
 
-type ActionResult = { success?: boolean; message?: string; error?: string }
-
-function actionToast(actionResult: ActionResult) {
-  if (actionResult.success && actionResult.message) return { variant: "success" as const, key: actionResult.message }
-  if (actionResult.error) return { variant: "error" as const, key: actionResult.error }
-  return null
+function actionToast(
+  result: { error: string } | { success: boolean; message: string },
+): { variant: "success" | "error"; key: string } | null {
+  if ("error" in result) return { variant: "error", key: result.error }
+  return result.success ? { variant: "success", key: result.message } : null
 }
 
 // ---------------------------------------------------------------------------
@@ -286,7 +292,7 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
     ldapProvisioned,
     pluginInfo,
   } = loaderData
-  const fetcher = useFetcher()
+  const fetcher = useFetcher<typeof action>()
   const [searchParams, setSearchParams] = useSearchParams()
   const initialTab = searchParams.get("tab") ?? "overview"
   const [activeTab, setActiveTab] = useState(initialTab)
@@ -314,7 +320,7 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
   // guard fires each result exactly once (incl. React StrictMode remounts).
   const lastCreateResult = useRef<unknown>(null)
   useEffect(() => {
-    const createResult = fetcher.data as ActionResult | undefined
+    const createResult = fetcher.data
     if (fetcher.state !== "idle" || !createResult || lastCreateResult.current === createResult) return
     lastCreateResult.current = createResult
     const outcome = actionToast(createResult)
@@ -392,28 +398,30 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
 
       <Tabs.Root value={activeTab} onValueChange={setActiveTab}>
         <html.div style={styles.tabScroller}>
-          <Tabs.List>
-            <Tabs.Tab value="overview">{t("admin.applications.tabs.overview")}</Tabs.Tab>
-            <Tabs.Tab value="roles">
-              {t("admin.applications.tabs.roles")} (<AnimatedNumber value={roles.length} />)
-            </Tabs.Tab>
-            <Tabs.Tab value="entitlements">
-              {t("admin.applications.tabs.entitlements")} (<AnimatedNumber value={entitlements.length} />)
-            </Tabs.Tab>
-            <Tabs.Tab value="resources">
-              {t("admin.applications.tabs.resources")} (<AnimatedNumber value={resources.length} />)
-            </Tabs.Tab>
-            <Tabs.Tab value="grants">
-              {t("admin.applications.tabs.grants")} (<AnimatedNumber value={grants.length} />)
-            </Tabs.Tab>
-            <Tabs.Tab value="requests">
-              {t("admin.applications.tabs.requests")} (<AnimatedNumber value={pendingRequests.length} />)
-            </Tabs.Tab>
-            <Tabs.Tab value="approvals">
-              {t("admin.applications.tabs.approvals")} (<AnimatedNumber value={approvalPolicies.length} />)
-            </Tabs.Tab>
-            <Tabs.Tab value="settings">{t("admin.applications.tabs.settings")}</Tabs.Tab>
-          </Tabs.List>
+          <html.div style={styles.tabTrack}>
+            <Tabs.List>
+              <Tabs.Tab value="overview">{t("admin.applications.tabs.overview")}</Tabs.Tab>
+              <Tabs.Tab value="roles">
+                {t("admin.applications.tabs.roles")} (<AnimatedNumber value={roles.length} />)
+              </Tabs.Tab>
+              <Tabs.Tab value="entitlements">
+                {t("admin.applications.tabs.entitlements")} (<AnimatedNumber value={entitlements.length} />)
+              </Tabs.Tab>
+              <Tabs.Tab value="resources">
+                {t("admin.applications.tabs.resources")} (<AnimatedNumber value={resources.length} />)
+              </Tabs.Tab>
+              <Tabs.Tab value="grants">
+                {t("admin.applications.tabs.grants")} (<AnimatedNumber value={grants.length} />)
+              </Tabs.Tab>
+              <Tabs.Tab value="requests">
+                {t("admin.applications.tabs.requests")} (<AnimatedNumber value={pendingRequests.length} />)
+              </Tabs.Tab>
+              <Tabs.Tab value="approvals">
+                {t("admin.applications.tabs.approvals")} (<AnimatedNumber value={approvalPolicies.length} />)
+              </Tabs.Tab>
+              <Tabs.Tab value="settings">{t("admin.applications.tabs.settings")}</Tabs.Tab>
+            </Tabs.List>
+          </html.div>
         </html.div>
 
         <html.div style={styles.tabContent}>
@@ -807,6 +815,10 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
 }
 
 const styles = css.create({
+  // Keeps the tab list's bottom rule as wide as the tabs it scrolls.
+  tabTrack: {
+    minWidth: "max-content",
+  },
   tabScroller: {
     overflowX: "auto",
     maxWidth: "100%",
