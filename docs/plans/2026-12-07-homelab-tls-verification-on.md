@@ -63,7 +63,7 @@ The NAS Vault CA reaches the `duro` namespace as a Reflector copy of `nas-integr
 ### 🧑 Your steps
 
 - Sign out of `https://home.daddyshome.fr` and back in — because the OIDC login check needs your session.
-- On `/admin/invites`, invite `zougi.fr+t37@gmail.com` with the least privileged group, then revoke that invite — because cert issue, invite mail and admin revoke need a signed-in admin.
+- On `/admin/invites`, invite your own address, tagged `+t37`, with the least privileged group, then revoke that invite — because cert issue, invite mail and admin revoke need a signed-in admin.
 
 ## Decision log
 
@@ -91,7 +91,7 @@ The NAS Vault CA reaches the `duro` namespace as a Reflector copy of `nas-integr
 - Phase 5, before the push of homelab #1485: a server-side dry-run keeps `web.env.NODE_TLS_REJECT_UNAUTHORIZED: null`; `helm template` renders no flag and `NODE_EXTRA_CA_CERTS` on both workloads (as expected).
 - Phase 5, live after #1485 (16:52Z): HelmRelease `Ready` (`duro.v158`); web env has no flag; both pods Ready, 0 certificate errors in either log. In the web pod, a `fetch` of NAS Vault health answers 200 with the bundle and fails `UNABLE_TO_VERIFY_LEAF_SIGNATURE` without it; OIDC discovery and JWKS 200; NAS Vault `token/lookup-self` 200 (all as expected).
 - Phase 5, not run: cert issue, admin revoke, OIDC login and invite mail. They need a signed-in admin, and the person's Chrome had remote debugging off.
-- Mail, unexpected: nodemailer `verify()` with the mailer's own options succeeds against the IPv4 address of `stalwart-mail-external`, and failed `ESOCKET` on every attempt with the configured hostname (it picks `fd00:10:96::3:a4db` too, which resets before any certificate). Same failure with the flag `0` and with `vault-internal-ca` alone, so this plan did not cause it; the invite mail is likely to fail until it is fixed.
+- Mail, unexpected: nodemailer `verify()` with the mailer's own `ca` fails `ESOCKET` when `SMTP_HOST` is the configured hostname (trailing dot), whether it resolved to the IPv4 or the IPv6 address of `stalwart-mail-external`. It succeeds against the IPv4 literal with a dotless `servername`. Raw TLS to the IPv6 address resets before any certificate; raw TLS by hostname and to IPv4 succeeds. The cause is not known. It fails the same with the flag `0` and with `vault-internal-ca` alone, so this plan did not cause it; the invite mail is likely to fail until it is fixed.
 
 ## Implementation review
 

@@ -40,14 +40,14 @@ Filed 2026-12-06 from the t19 Resolution.
 
 - Done: homelab #1479, #1483 and #1485 are merged and live. Web and worker
   run without `NODE_TLS_REJECT_UNAUTHORIZED` and verify against NAS Vault's CA.
-- Waiting on the person: sign out of duro and back in; invite
-  `zougi.fr+t37@gmail.com` on `/admin/invites` (least privileged group); check
+- Waiting on the person: sign out of duro and back in; invite your own
+  address, tagged `+t37`, on `/admin/invites` (least privileged group); check
   the certificate was issued and whether the mail arrived; revoke that invite.
   Or turn on `chrome://inspect/#remote-debugging` and resume the drive.
-- Expect the invite mail to fail: connecting to `SMTP_HOST` by name fails from
-  both before and after this change (IPv6 address of `stalwart-mail-external`
-  resets). A failed mail with a socket error is that fault, not TLS
-  verification.
+- Expect the invite mail to fail: the mailer's connection to `SMTP_HOST` by
+  name fails with or without this change (see the plan's Observed; cause not
+  known, IPv6 alone does not explain it). A socket error is that fault, not
+  TLS verification.
 - Next, once checked: record the results, tick Phase 5, set the plan `done`,
   write the Resolution and close.
 - Rollback if a check fails on a certificate error: revert homelab #1485.
