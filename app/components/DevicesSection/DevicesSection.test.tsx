@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest"
+import { useLoaderData } from "react-router"
 import { screen, waitFor, fireEvent } from "@testing-library/react"
 import { DevicesSection } from "./DevicesSection"
 import { renderRoute } from "~/test/render-route"
@@ -184,6 +185,35 @@ describe("DevicesSection", () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("button", { name: t("devices.list.revoke") })),
     )
+  })
+
+  it("moves focus to the pending text when the revalidation turns the row pending", async () => {
+    let state: string | null = null
+    renderRoute({
+      route: {
+        path: "/devices",
+        Component: () => {
+          const certificates = useLoaderData() as UserCertificate[]
+          return <DevicesSection budget={FREE_BUDGET} certificates={certificates} />
+        },
+        loader: () => [certExpiringIn(60, "PEND0001", { revokeState: state })],
+        action: async () => {
+          state = "pending"
+          return { retrying: true }
+        },
+      },
+      url: "/devices",
+    })
+    fireEvent.click(await screen.findByRole("button", { name: t("devices.list.revoke") }))
+    const yes = await screen.findByRole("button", { name: t("devices.list.revokeYes") })
+    yes.focus()
+    fireEvent.click(yes)
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: t("devices.list.revoking") })).toBeNull()
+      expect(document.activeElement).not.toBe(document.body)
+      expect(document.activeElement).toHaveTextContent(t("devices.list.revoking"))
+    })
   })
 
   it("a permanent CA refusal promises no retry", async () => {

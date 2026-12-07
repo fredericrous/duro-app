@@ -186,4 +186,24 @@ describe("revokeSerialForUser", () => {
     expect(row?.revokeState).toBe("failed")
     expect(row?.revokedAt).toBeNull()
   })
+
+  it("answers a retry, never abandoned, when marking the failure itself fails", async () => {
+    await testRunEffect(seedCert("SN-MARK", "alice"))
+
+    const outcome = await testRunEffect(
+      Effect.gen(function* () {
+        const real = yield* CertificateRepo
+        return yield* withVault(revokeSerialForUser("SN-MARK", REVOKE_OPTIONS), [], () =>
+          Effect.fail(new CertManagerError({ message: "vault 503" })),
+        ).pipe(
+          Effect.provideService(CertificateRepo, {
+            ...real,
+            markRevokeFailed: () => Effect.fail(new Error("db down")),
+          } as never),
+        )
+      }),
+    )
+
+    expect(outcome).toMatchObject({ _tag: "RevokeFailed", abandoned: false })
+  })
 })

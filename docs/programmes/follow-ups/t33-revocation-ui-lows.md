@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -34,3 +34,37 @@ The t24 reviews left small UI and accessibility items. Which are worth fixing?
 Each item fixed with its test, or ruled out with a reason, in the Resolution.
 
 Filed 2026-12-06 from the t24 review lows.
+
+## Resolution
+
+gist: fixed the bulk dialog's announcement and close labels, the toast wording, expired-row focus, a render-time ref and two test gaps; ruled out the restoreFocus flag.
+
+Fixed, each with its test:
+
+- Bulk dialog: a `LiveRegion` (always mounted, visually hidden) announces
+  "No active certificate is left to revoke" when the last ticked cert leaves
+  the active set; the footer button reads "Done" instead of a second "Close";
+  the header close takes its label from `common.close`, so it reads
+  "Fermer" in French (`RevokeDialogs.test.tsx`). The single-user dialog's
+  close label is localized too.
+- Abandoned toast (`devices.list.revokeAbandoned`, en and fr) now quotes the
+  button's actual text, "Revocation failed. Retry?".
+- Expired refusal: an expired failed row used to render nothing, dropping
+  focus to the page. It now renders a focusable hidden "expired" text, the
+  same target the pending text is, so the existing restore effect lands on
+  it.
+- `useCertPanel` assigns `onCloseRef.current` in an effect, not during render.
+- Test: reverting the focus move to the pending text fails
+  "moves focus to the pending text when the revalidation turns the row
+  pending" (checked by mutation).
+- Test: making `recordFailure`'s mark-failure branch answer `true` fails
+  "answers a retry, never abandoned, when marking the failure itself fails"
+  (checked by mutation).
+
+Ruled out:
+
+- `restoreFocus` staying true: the flag is deliberate. It carries focus from
+  the trigger on to the pending or expired text when the revalidation removes
+  the trigger a moment later; clearing it at the trigger would lose that hop.
+  The effect runs only when `confirming` or `revokeState` changes and moves
+  focus only when the page has lost it, so a stale true moves nothing.
