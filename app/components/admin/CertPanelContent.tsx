@@ -5,7 +5,7 @@ import { Badge, Button, Checkbox, List } from "@greenharness/greenrack-ui"
 import { DetailSurface } from "~/components/admin/AdminDetailSurface"
 import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
 import { canRetryRevocation, certStatus, statusVariant } from "~/lib/cert-status"
-import { useFetcherToast } from "~/lib/useFetcherToast"
+import { revokeFetcherKey } from "~/components/admin/RevokeCertToasts"
 
 /** The serial as the row shows it, so the spoken name matches the visible text. */
 const shortSerial = (serialNumber: string | undefined) => (serialNumber ?? "").slice(0, 16)
@@ -63,10 +63,9 @@ function rowStatus(cert: UserCertificate, now: Date) {
 }
 
 /**
- * One certificate row. It owns the row's fetcher and its toast and stays
- * mounted (keyed by cert.id) whatever the status, so a Revoke result that
- * arrives after the revalidation turned the row pending or failed still
- * toasts, even though the button that posted it is gone.
+ * One certificate row. It owns the row's (keyed) fetcher and stays mounted
+ * (keyed by cert.id) whatever the status. The toast is not the row's: the page
+ * shows it (RevokeCertToasts), so it survives the row unmounting.
  */
 function CertRow({
   cert,
@@ -81,27 +80,9 @@ function CertRow({
   toggleCert: (serialNumber: string) => void
   t: (key: string, opts?: Record<string, unknown>) => string
 }) {
-  const fetcher = useFetcher()
-  // A Retry whose CA call fails again is the expected outcome while the CA
-  // is down: the row goes back to the sweeper, so say so. Any other error
-  // (not found, already revoked, forbidden) is shown as the action words it.
-  useFetcherToast(fetcher, {
-    render: (data) => {
-      if (data == null || typeof data !== "object" || !("error" in data)) return null
-      if ("retrying" in data && data.retrying === true) {
-        return { variant: "error", message: t("admin.users.certs.revokeFailedRetrying") }
-      }
-      // A stale panel can still offer Retry on a row that has since expired.
-      if ("reason" in data && data.reason === "expired") {
-        return { variant: "error", message: t("admin.users.certs.revokeExpired") }
-      }
-      // A permanent CA refusal: the sweeper will not retry it, so no promise.
-      if ("reason" in data && data.reason === "abandoned") {
-        return { variant: "error", message: t("admin.users.certs.revokeAbandoned") }
-      }
-      return { variant: "error", message: String(data.error) }
-    },
-  })
+  // Keyed, so the page's RevokeCertToasts still sees the request after this
+  // row unmounts (the panel closed, or another user opened) and toasts it.
+  const fetcher = useFetcher({ key: revokeFetcherKey(cert.serialNumber) })
   // A failed row past its expiry has nothing left to revoke: show it as expired.
   const status = rowStatus(cert, now)
   const isActive = status === "active"

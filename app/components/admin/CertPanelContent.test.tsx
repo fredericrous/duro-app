@@ -6,6 +6,7 @@ import { createRoutesStub } from "react-router"
 import { ToastProvider } from "@greenharness/greenrack-ui"
 import { AdminDetailSurface } from "./AdminDetailSurface"
 import { CertPanelContent } from "./CertPanelContent"
+import { RevokeCertToasts } from "./RevokeCertToasts"
 import { t as tt } from "~/test/test-utils"
 import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
 
@@ -36,19 +37,27 @@ function Harness({ certs }: { certs: UserCertificate[] }) {
       else next.add(serial)
       return next
     })
+  // The page's toasts and the panel's open state, as the identities route owns them.
+  const [open, setOpen] = useState(true)
   return (
-    <AdminDetailSurface isWide open onOpenChange={() => {}} label="Details">
-      <CertPanelContent
-        t={t}
-        certPanelUser={{ displayName: "Alice" }}
-        certPanelUserId="alice"
-        certPanelCerts={certs}
-        selectedCerts={selected}
-        toggleCert={toggleCert}
-        onClose={() => {}}
-        onRevokeSelected={() => {}}
-      />
-    </AdminDetailSurface>
+    <>
+      <RevokeCertToasts t={t} />
+      <button onClick={() => setOpen(false)}>close panel</button>
+      {open && (
+        <AdminDetailSurface isWide open onOpenChange={() => {}} label="Details">
+          <CertPanelContent
+            t={t}
+            certPanelUser={{ displayName: "Alice" }}
+            certPanelUserId="alice"
+            certPanelCerts={certs}
+            selectedCerts={selected}
+            toggleCert={toggleCert}
+            onClose={() => {}}
+            onRevokeSelected={() => {}}
+          />
+        </AdminDetailSurface>
+      )}
+    </>
   )
 }
 
@@ -152,5 +161,23 @@ describe("CertPanelContent — retrying a failed revocation", () => {
 
     expect(await screen.findByText(t("admin.users.certs.revokeFailedRetrying"))).toBeTruthy()
     expect(screen.getByText(t("admin.users.certs.pending"))).toBeTruthy()
+  })
+
+  it("a Revoke answered after the panel closed still toasts its answer", async () => {
+    let release: () => void = () => {}
+    identitiesAction.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ error: "Revocation failed (vault 503); it will be retried", retrying: true })
+        }),
+    )
+    renderPanel([cert(LIVE, null)])
+
+    await userEvent.click(screen.getByRole("button", { name: revokeRe }))
+    await userEvent.click(screen.getByRole("button", { name: "close panel" }))
+    expect(screen.queryByRole("button", { name: revokeRe })).toBeNull()
+    release()
+
+    expect(await screen.findByText(t("admin.users.certs.revokeFailedRetrying"))).toBeTruthy()
   })
 })

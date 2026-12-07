@@ -18,6 +18,7 @@ import { useAdminSidePanel } from "./admin"
 import { IdentitiesTable } from "~/components/admin/IdentitiesTable"
 import { BulkRevokeDialog, RevokeUserDialog } from "~/components/admin/RevokeDialogs"
 import { RevokedUsersSection } from "~/components/admin/RevokedUsersSection"
+import { RevokeCertToasts } from "~/components/admin/RevokeCertToasts"
 import { useCertPanel, type BulkRevokeKind } from "~/components/admin/useCertPanel"
 import { useIdentitiesTable } from "~/components/admin/useIdentitiesTable"
 import { useIdentityRevocation } from "~/components/admin/useIdentityRevocation"
@@ -112,6 +113,7 @@ export default function AdminIdentitiesPage({ loaderData }: Route.ComponentProps
 
   return (
     <Stack gap="md">
+      <RevokeCertToasts t={t} />
       <IdentitiesTable
         identities={identities}
         tableState={tableState}
