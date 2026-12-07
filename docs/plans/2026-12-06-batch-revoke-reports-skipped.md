@@ -136,10 +136,20 @@ note phase: the change ships with its PR.
   are counted → observed in `pnpm test`.
 - Phase 1: the expired fixture is an expired `failed` row, which is `expired`
   under today's rule and under t30's widened rule → observed in `pnpm test`.
-- Phase 1: `{count:2, failed:1, expired:1, skipped:0}` → error toast whose toast passes
-  all three counts to the sentences (the catalog test checks both locales name
+- Phase 1: `{count:2, failed:1, expired:3, skipped:4}` → error toast whose toast passes
+  all four counts to the sentences (the catalog test checks both locales name
   `{{expired}}` and `{{skipped}}`); the revoke-all answer with no
   `expired` or `skipped` keeps its text → observed in `pnpm test`.
+
+- 2026-12-07 — `userIdentity` was extracted from `buildIdentities` only to
+  pass the lint cognitive-complexity gate on a touched file, already over it on
+  main; no behaviour change.
+
+## Implementation review
+
+- implementation-review (opus): round 1 rework, delta approve-with-changes; findings fixed, extraction and plan rows recorded here.
+- backend (sonnet): round 1 approve-with-changes (run-on toast, tests); delta approve-with-changes, two low notes deliberate: placeholder-only catalog test.
+- lang:typescript (sonnet): round 1 and delta approve-with-changes/approve; cast and four-filter tally deliberate: closed tag set.
 
 ## Outcome
 
