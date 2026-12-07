@@ -74,7 +74,7 @@ function batchToast(
   const notRevoked = expired + skipped > 0
   return {
     variant: failed > 0 ? "error" : notRevoked ? "warning" : "success",
-    message: notRevoked ? `${base} ${t("admin.users.certs.certsNotRevoked", { expired, skipped })}` : base,
+    message: notRevoked ? `${base}. ${t("admin.users.certs.certsNotRevoked", { expired, skipped })}` : base,
   }
 }
 

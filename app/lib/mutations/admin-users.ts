@@ -160,6 +160,7 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
         const actorId = yield* resolveActorId()
         if (actorId === null) return forbidden()
         // A failed serial does not abort the batch: each yields its own outcome.
+        // holds-until: a serial named twice in one batch is claimed exclusively (it can be revoked twice today).
         const attempted = yield* Effect.forEach(
           mutation.serialNumbers,
           (serial) =>

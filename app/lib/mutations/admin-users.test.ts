@@ -443,15 +443,15 @@ describe("handleAdminUsersMutation", () => {
     })
 
     it("revokeCertsBatch naming a serial twice adds up each copy's outcome", async () => {
-      // Documented double-revoke: the mark claims on revoked_at IS NULL only, and
-      // this mock never sets it. Exclusive claiming is a follow-up; assert totals.
+      // The mock claims a serial once, so one copy revokes and the other is skipped;
+      // real SQL can revoke both (exclusive claiming is a follow-up). Pin the outcome
+      // the mock gives, so a copy dropped from the tally fails here.
       const { result } = await run(
         { intent: "revokeCertsBatch", serialNumbers: ["sn-live", "sn-live"] },
         new Map([["sn-live", cert("sn-live", null)]]),
         ok,
       )
-      const r = result as { count: number; failed: number; expired: number; skipped: number }
-      expect(r.count + r.failed + r.expired + r.skipped).toBe(2)
+      expect(result).toEqual({ certsRevoked: true, count: 1, failed: 0, expired: 0, skipped: 1 })
     })
   })
 
