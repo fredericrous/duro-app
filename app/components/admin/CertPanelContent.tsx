@@ -1,3 +1,4 @@
+import type { RefObject } from "react"
 import type { FetcherWithComponents } from "react-router"
 import { useFetcher } from "react-router"
 import { html } from "react-strict-dom"
@@ -140,6 +141,7 @@ export function CertPanelContent({
   selectedCerts,
   toggleCert,
   onRevokeSelected,
+  headingRef,
 }: {
   t: (key: string, opts?: Record<string, unknown>) => string
   certPanelUser: { displayName: string } | undefined
@@ -152,13 +154,17 @@ export function CertPanelContent({
    *  appears once one or more certs are selected — this keeps cert management
    *  inside the identity's detail facet instead of a page-level ActionBar. */
   onRevokeSelected?: () => void
+  /** The title text, focusable so the page can return focus to the panel. */
+  headingRef: RefObject<HTMLSpanElement | null>
 }) {
   const now = new Date()
   return (
     <>
       <DetailSurface.Header>
         <DetailSurface.Title>
-          {t("admin.users.actions.viewCerts")} — {certPanelUser?.displayName || certPanelUserId}
+          <html.span ref={headingRef} tabIndex={-1}>
+            {t("admin.users.actions.viewCerts")} — {certPanelUser?.displayName || certPanelUserId}
+          </html.span>
         </DetailSurface.Title>
         <DetailSurface.Close aria-label={t("admin.detailPanel.close")} />
       </DetailSurface.Header>

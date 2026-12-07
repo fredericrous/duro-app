@@ -150,6 +150,7 @@ export default function AdminIdentitiesPage({ loaderData }: Route.ComponentProps
         certCount={panel.activeSelectedCerts.size}
         onConfirm={confirmBulkRevoke}
         onClose={() => setConfirmBulk(null)}
+        returnFocusRef={panel.headingRef}
         t={t}
       />
       <RevokeUserDialog

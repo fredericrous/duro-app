@@ -57,6 +57,7 @@ function Harness({ initialWide }: { initialWide: boolean }) {
         toggleCert={toggleCert}
         onClose={() => {}}
         onRevokeSelected={() => {}}
+        headingRef={{ current: null }}
       />
     </AdminDetailSurface>
   )
