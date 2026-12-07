@@ -134,6 +134,20 @@ describe("certBatchRevokeToast", () => {
     })
   })
 
+  it("warns when serials were expired or skipped and none failed", () => {
+    expect(certBatchRevokeToast({ certsRevoked: true, count: 0, failed: 0, expired: 1, skipped: 2 }, t)).toEqual({
+      variant: "warning",
+      message: "admin.users.certs.certsRevoked:0 admin.users.certs.certsNotRevoked:",
+    })
+  })
+
+  it("is an error with the not-revoked sentence after the failed one", () => {
+    expect(certBatchRevokeToast({ certsRevoked: true, count: 2, failed: 1, expired: 1, skipped: 0 }, t)).toEqual({
+      variant: "error",
+      message: "admin.users.certs.certsRevokedWithFailures:2 admin.users.certs.certsNotRevoked:",
+    })
+  })
+
   it("returns null when there is nothing to announce", () => {
     expect(certBatchRevokeToast({}, t)).toBeNull()
   })

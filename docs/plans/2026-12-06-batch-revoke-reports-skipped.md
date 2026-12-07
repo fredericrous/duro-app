@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t31-batch-revoke-reports-skipped
 repos: [duro-app]
 adrs: []
@@ -91,7 +91,7 @@ one extra sentence in the toast when a serial was skipped.
 
 ## Phases
 
-- [ ] Phase 1 — the batch answer and the toast carry the expired and skipped
+- [x] Phase 1 — the batch answer and the toast carry the expired and skipped
       counts, with copy and tests: `app/lib/mutations/admin-users.ts`,
       `app/lib/mutations/admin-users.test.ts`, `app/lib/identities.ts`,
       `app/lib/identities.test.ts`, `app/locales/en/translation.json`,
@@ -143,7 +143,7 @@ note phase: the change ships with its PR.
 
 ## Outcome
 
-Filled when the plan closes.
+Phase 1 shipped: the batch answer carries `expired` and `skipped`; the toast says them with a `warning` variant. Observed in `pnpm test` (identities and admin-users suites green), typecheck and lint clean. The toast is not rendered in a browser: it is copy and variant only.
 
 ## Full reviews (reference)
 

@@ -27,7 +27,8 @@ export type AdminUsersResult =
   /** The row is expired: nothing retries it, so there is nothing to revoke. */
   | { error: string; reason: "expired" | "abandoned" }
   | { certRevoked: true; serialNumber: string }
-  | { certsRevoked: true; count: number; failed: number }
+  /** `expired` and `skipped` are the batch's: the revoke-all answers carry neither. */
+  | { certsRevoked: true; count: number; failed: number; expired?: number; skipped?: number }
   | Response
 
 // ---------------------------------------------------------------------------
@@ -57,7 +58,7 @@ const revokeUserAs = (mutation: RevokeUserMutation, principalId: string, actorSu
  * row was `failed`, then revoke it in the CA. The pending mark gates the
  * revoke: a serial it does not claim (unknown, already revoked) is
  * `"skipped"`. An expired row is refused before the mark runs, and
- * answers `"expired"`: neither is revoked or counted.
+ * answers `"expired"`. Neither is revoked; a batch counts both.
  */
 const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
   Effect.gen(function* () {
@@ -169,7 +170,9 @@ export function handleAdminUsersMutation(mutation: AdminUsersMutation, actorSub:
         )
         const count = attempted.filter((tag) => tag === "Revoked").length
         const failed = attempted.filter((tag) => tag === "RevokeFailed").length
-        return { certsRevoked: true as const, count, failed }
+        const expired = attempted.filter((tag) => tag === "expired").length
+        const skipped = attempted.filter((tag) => tag === "skipped").length
+        return { certsRevoked: true as const, count, failed, expired, skipped }
       }
 
       case "revokeAllCertsBatch": {

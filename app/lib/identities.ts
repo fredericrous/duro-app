@@ -51,24 +51,44 @@ function coerceType(principalType: string): IdentityType {
   return (IDENTITY_TYPES as readonly string[]).includes(principalType) ? (principalType as IdentityType) : "user"
 }
 
+type Translate = (key: string, opts?: Record<string, unknown>) => string
+
+interface BatchAnswer {
+  certsRevoked?: true
+  count?: number
+  failed?: number
+  /** Absent on the revoke-all answers, which have no ticked serials to account for. */
+  expired?: number
+  skipped?: number
+  error?: string
+}
+
+function batchToast(
+  { count = 0, failed = 0, expired = 0, skipped = 0 }: BatchAnswer,
+  t: Translate,
+): { variant: "success" | "warning" | "error"; message: string } {
+  const base =
+    failed > 0
+      ? t("admin.users.certs.certsRevokedWithFailures", { count, failed })
+      : t("admin.users.certs.certsRevoked", { count })
+  const notRevoked = expired + skipped > 0
+  return {
+    variant: failed > 0 ? "error" : notRevoked ? "warning" : "success",
+    message: notRevoked ? `${base} ${t("admin.users.certs.certsNotRevoked", { expired, skipped })}` : base,
+  }
+}
+
 /**
  * Map a batch cert-revoke action result to a toast payload (or null when there's
  * nothing to announce). Pure so it's unit-testable without a fetcher round-trip.
  */
 export function certBatchRevokeToast(
   data: unknown,
-  t: (key: string, opts?: Record<string, unknown>) => string,
-): { variant: "success" | "error"; message: string } | null {
-  const response = data as { certsRevoked?: true; count?: number; failed?: number; error?: string }
+  t: Translate,
+): { variant: "success" | "warning" | "error"; message: string } | null {
+  const response = data as BatchAnswer
   if (response.error) return { variant: "error", message: response.error }
-  if (response.certsRevoked) {
-    const count = response.count ?? 0
-    const failed = response.failed ?? 0
-    if (failed > 0)
-      return { variant: "error", message: t("admin.users.certs.certsRevokedWithFailures", { count, failed }) }
-    return { variant: "success", message: t("admin.users.certs.certsRevoked", { count }) }
-  }
-  return null
+  return response.certsRevoked ? batchToast(response, t) : null
 }
 
 /** Build a POST FormData with one intent + a repeated field (batch mutations). */
@@ -77,6 +97,26 @@ export function buildBatchForm(intent: string, field: string, values: Iterable<s
   fd.set("intent", intent)
   for (const v of values) fd.append(field, v)
   return fd
+}
+
+/** One IdP user's row, joined onto its governance principal when it has one. */
+function userIdentity(u: IdpUser, principal: Principal | null, certs: UserCertificate[], isSystem: boolean): Identity {
+  const activeCertCount = certs.filter((c) => certStatus(c) === "active").length
+  return {
+    key: principal ? principal.id : `user:${u.id}`,
+    type: "user",
+    displayName: u.displayName || principal?.displayName || u.id,
+    email: u.email || principal?.email || null,
+    enabled: principal ? principal.enabled : true,
+    uid: u.id,
+    principalId: principal?.id ?? null,
+    certs,
+    activeCertCount,
+    hasActiveCerts: activeCertCount > 0,
+    isSystem,
+    provisioned: principal !== null,
+    creationDate: u.creationDate ?? null,
+  }
 }
 
 /**
@@ -106,23 +146,7 @@ export function buildIdentities(
   for (const u of users) {
     const principal = principalByUid.get(u.id) ?? null
     if (principal) claimedPrincipalIds.add(principal.id)
-    const certs = certsByUser[u.id] ?? []
-    const activeCertCount = certs.filter((c) => certStatus(c) === "active").length
-    identities.push({
-      key: principal ? principal.id : `user:${u.id}`,
-      type: "user",
-      displayName: u.displayName || principal?.displayName || u.id,
-      email: u.email || principal?.email || null,
-      enabled: principal ? principal.enabled : true,
-      uid: u.id,
-      principalId: principal?.id ?? null,
-      certs,
-      activeCertCount,
-      hasActiveCerts: activeCertCount > 0,
-      isSystem: systemSet.has(u.id),
-      provisioned: principal !== null,
-      creationDate: u.creationDate ?? null,
-    })
+    identities.push(userIdentity(u, principal, certsByUser[u.id] ?? [], systemSet.has(u.id)))
   }
 
   // 2. Principals with no live IdP user: non-user types always, plus any
