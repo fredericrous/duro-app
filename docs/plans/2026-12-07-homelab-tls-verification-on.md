@@ -55,7 +55,7 @@ The NAS Vault CA reaches the `duro` namespace as a Reflector copy of `nas-integr
 ## Phases
 
 - [x] Phase 1: release duro-app `v1.71.0`, which carries t19's chart change. Tag only; the release run bumps `chart/duro-app/Chart.yaml`.
-- [ ] Phase 2, homelab pull request A (merge bot): chart `1.70.0` to `1.71.0` in `kubernetes/homelab/apps/duro/helm-release.yaml`. Both flags stay `"0"` (chart default), so only the release itself changes.
+- [x] Phase 2, homelab pull request A (merge bot): chart `1.70.0` to `1.71.0` in `kubernetes/homelab/apps/duro/helm-release.yaml`. Both flags stay `"0"` (chart default), so only the release itself changes.
 - [ ] Phase 3, homelab pull request B (trust root, the person merges): allow reflection to `duro` on the source in `kubernetes/homelab/security/configs/nas-integration/nas-vault-ca-secret.yaml`, and add the empty reflected `duro/nas-vault-ca` Secret to `kubernetes/homelab/apps/duro/internal-ca-reflector.yaml`. No pod changes.
 - [ ] Phase 4, homelab pull request C (merge bot), only after `duro/nas-vault-ca` has a non-empty `ca.crt`: set `internalCA.extra: [{secretName: nas-vault-ca}]` and `worker.env.NODE_TLS_REJECT_UNAUTHORIZED: null` in `kubernetes/homelab/apps/duro/helm-release.yaml`.
 - [ ] Phase 5, homelab pull request D (merge bot), only after Phase 4's checks pass: set `web.env.NODE_TLS_REJECT_UNAUTHORIZED: null` in `kubernetes/homelab/apps/duro/helm-release.yaml`.
@@ -82,6 +82,12 @@ The NAS Vault CA reaches the `duro` namespace as a Reflector copy of `nas-integr
 ## Observed
 
 - Phase 1: `amont land --tag v1.71.0` landed `2f6b73c`; release run `success`; charts #546 merged; the index serves `duro-app-1.71.0`.
+- Phase 2: homelab #1478 merged; HelmRelease `Ready` on `duro-app@1.71.0`; new web and worker pods Ready on image `1.71.0`; worker logged `crl: published revoked=18` at 15:33:33Z, `duro_crl_missing_serials 0`, no certificate error; both flags still `0`.
 - Phase 3, before the push of homelab #1479: `kubectl kustomize kubernetes/homelab/apps/duro` gives `duro/nas-vault-ca` with `reflects: nas-integration/nas-vault-ca` (as expected); `kubectl kustomize` of `security/configs/nas-integration` shows both `reflection-allowed` annotations on the source (as expected). The reflected certificate and the handshakes are checked after the merge and gate pull request C.
+
+## Implementation review
+
+- homelab #1478: approve (implementation, platform).
+- homelab #1479: approve on the final tree; round 1's approve-with-changes (results not recorded) fixed.
 
 <!-- panel: repos=duro-app,homelab reviewers=backend,platform,codex body-sha=eb516e3472c5 -->
