@@ -47,6 +47,9 @@ Fixed, each with its test:
   the header close takes its label from `common.close`, so it reads
   "Fermer" in French (`RevokeDialogs.test.tsx`). The single-user dialog's
   close label is localized too.
+  The state shows only when the page reloads its data while the dialog is
+  already open (the return to the tab, or the 45 s poll). Confirming on
+  stale data closes the dialog as any confirm does.
 - Abandoned toast (`devices.list.revokeAbandoned`, en and fr) now quotes the
   button's text by nesting `$t(devices.list.revokeFailed)`, so the two cannot
   drift.
@@ -72,17 +75,3 @@ Ruled out:
   the trigger a moment later; clearing it at the trigger would lose that hop.
   The effect runs only when `confirming` or `revokeState` changes and moves
   focus only when the page has lost it, so a stale true moves nothing.
-
-## Handoff
-
-2026-12-07, from the driver after the person's preview review of 8282598:
-the person sent it back to verify. In a real browser (browser-check on the
-verify-duro-app dev server), the bulk revoke dialog's "nothing to revoke"
-state with its "Done" button and the live-region sentence was never seen:
-in 3 of 3 two-tab runs (tab A ticks certs in Alice's Certificates panel, tab
-B revokes them, tab A confirms), the dialog showed Cancel / Confirm Revoke
-and closed about 185 ms later. Find the real path to that state and show it
-live, or, if the dialog closes before it can show, fix that and show it.
-Then verify, run implementation-review on the new tree, commit, and stop
-before the push: report `HELD preview needed for <head sha>` with the exact
-steps that reach the state. Remove this section in that commit.
