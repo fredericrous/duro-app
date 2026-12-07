@@ -58,6 +58,7 @@ function Harness({ certs }: { certs: UserCertificate[] }) {
             toggleCert={toggleCert}
             onClose={() => {}}
             onRevokeSelected={() => {}}
+            headingRef={{ current: null }}
           />
         </AdminDetailSurface>
       )}

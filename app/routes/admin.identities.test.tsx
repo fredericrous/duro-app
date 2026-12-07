@@ -412,4 +412,39 @@ describe("AdminIdentitiesPage cert panel toggle", () => {
     ).toBeNull()
     expect(posted).toEqual(["revokeCert"])
   })
+  it("returns focus to the panel heading once the confirmed batch removes its button", async () => {
+    const cert = {
+      id: "c4",
+      inviteId: null,
+      userId: null,
+      username: "alice",
+      email: "alice@corp.com",
+      label: "laptop",
+      serialNumber: "EEEE5555FFFF6666",
+      issuedAt: "2024-01-01T00:00:00Z",
+      expiresAt: "2999-01-01T00:00:00Z",
+      revokedAt: null,
+      revokeState: null,
+      revokeError: null,
+    }
+    renderRoute({
+      route: {
+        path: "/admin/identities",
+        Component: PageWithProviders as never,
+        loader: () => ({ ...fixture, certsByUser: { alice: [cert] } }),
+        action: async () => ({ certsRevoked: true }),
+      },
+      parentComponent: StatefulLayout,
+    })
+    fireEvent.click(await screen.findByRole("button", { name: t("admin.users.actions.viewCerts") }))
+    fireEvent.click(await screen.findByRole("checkbox", { name: "EEEE5555FFFF6666" }))
+    const opener = await screen.findByRole("button", {
+      name: t("admin.users.certs.revokeSelected", undefined, { count: 1 }),
+    })
+    opener.focus()
+    fireEvent.click(opener)
+    fireEvent.click(await screen.findByRole("button", { name: t("admin.users.actions.confirmRevoke") }))
+    const title = `${t("admin.users.actions.viewCerts")} — Alice Admin`
+    await waitFor(() => expect(screen.getByText(title)).toHaveFocus())
+  })
 })

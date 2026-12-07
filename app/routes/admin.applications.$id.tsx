@@ -4,6 +4,12 @@ import { useTranslation } from "react-i18next"
 import type { TFunction } from "i18next"
 import { Effect } from "effect"
 import type { Route } from "./+types/admin.applications.$id"
+import { useFetcherToast } from "~/lib/useFetcherToast"
+import {
+  isTranslatedActionCode,
+  translatedActionCodes,
+  type TranslatedActionCode,
+} from "~/lib/application-action-codes"
 import { runEffect } from "~/lib/runtime.server"
 import { requireAdmin, requireAdminAction } from "~/lib/admin-guard.server"
 import { requirePrincipal } from "~/lib/governance/current-principal.server"
@@ -24,19 +30,19 @@ import {
   Button,
   Callout,
   Checkbox,
+  Cluster,
   Dialog,
   EmptyState,
   Field,
   Heading,
   Icon,
-  Inline,
   Input,
   Select,
   Stack,
   Tabs,
   Text,
   Tooltip,
-  useToast,
+  type ToastOptions,
 } from "@greenharness/greenrack-ui"
 import { Table } from "@greenharness/greenrack-ui/table"
 import { CardSection } from "~/components/CardSection/CardSection"
@@ -245,12 +251,12 @@ function OverviewCallouts({
   if (pendingCount > 0) {
     return (
       <Callout variant="info">
-        <Inline gap="sm" align="center" justify="between">
+        <Cluster gap="sm" align="center" justify="between">
           <Text>{t("admin.applications.pendingReview", { count: pendingCount })}</Text>
           <Button variant="secondary" size="small" onClick={onReview}>
             {t("admin.applications.review")}
           </Button>
-        </Inline>
+        </Cluster>
       </Callout>
     )
   }
@@ -267,11 +273,33 @@ function OverviewCallouts({
   }
 }
 
+type ActionReply = NonNullable<ReturnType<typeof useFetcher<typeof action>>["data"]>
+
+type ActionCode =
+  | Extract<ActionReply, { error: unknown }>["error"]
+  | Extract<ActionReply, { message: unknown }>["message"]
+
+// A new server code, or one widened to `string`, fails typecheck here.
+translatedActionCodes satisfies string extends ActionCode ? never : Record<ActionCode, boolean>
+
+// What `isActionReply` has really checked: the codes are looked up before use.
+type CheckedReply = { error: string } | { success: boolean; message?: unknown }
+
+function isActionReply(data: unknown): data is CheckedReply {
+  if (typeof data !== "object" || data === null) return false
+  return ("error" in data && typeof data.error === "string") || ("success" in data && typeof data.success === "boolean")
+}
+
 function actionToast(
-  actionReply: { error: string } | { success: boolean; message: string },
-): { variant: "success" | "error"; key: string } | null {
-  if ("error" in actionReply) return { variant: "error", key: actionReply.error }
-  return actionReply.success ? { variant: "success", key: actionReply.message } : null
+  reply: CheckedReply,
+): { variant: "success" | "error"; code: TranslatedActionCode | "failed" } | null {
+  if ("error" in reply) {
+    return { variant: "error", code: isTranslatedActionCode(reply.error) ? reply.error : "failed" }
+  }
+  if (reply.success && isTranslatedActionCode(reply.message)) {
+    return { variant: "success", code: reply.message }
+  }
+  return null
 }
 
 // ---------------------------------------------------------------------------
@@ -297,7 +325,6 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
   const initialTab = searchParams.get("tab") ?? "overview"
   const [activeTab, setActiveTab] = useState(initialTab)
   const settingsFetcher = useFetcher<typeof action>()
-  const { toast } = useToast()
   const [roleDialogOpen, setRoleDialogOpen] = useState(false)
   const [entitlementDialogOpen, setEntitlementDialogOpen] = useState(false)
   const [resourceDialogOpen, setResourceDialogOpen] = useState(false)
@@ -316,24 +343,32 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
   }, [])
 
   // Surface action results (create role/entitlement/resource, settings save) as
-  // transient toasts instead of layout-shifting inline alerts. The identity
-  // guard fires each result exactly once (incl. React StrictMode remounts).
-  const lastCreateResult = useRef<unknown>(null)
-  useEffect(() => {
-    const createResult = fetcher.data
-    if (fetcher.state !== "idle" || !createResult || lastCreateResult.current === createResult) return
-    lastCreateResult.current = createResult
-    const outcome = actionToast(createResult)
-    if (outcome) toast({ variant: outcome.variant, message: t(`admin.applications.action.${outcome.key}`) })
-  }, [fetcher.state, fetcher.data, toast, t])
+  // transient toasts instead of layout-shifting inline alerts.
+  const renderActionToast = (data: unknown): ToastOptions | null => {
+    // Anything but a reply object is the action's 404 body arriving as text.
+    const outcome: ReturnType<typeof actionToast> = isActionReply(data)
+      ? actionToast(data)
+      : { variant: "error", code: "failed" }
+    return outcome && { variant: outcome.variant, message: t(`admin.applications.action.${outcome.code}`) }
+  }
+  // holds-until: a text reply can follow an identical one on the same fetcher in
+  // normal use. The hook dedupes by value, so the repeat is silent; having the
+  // action answer its 404 with an object ends that.
+  useFetcherToast(fetcher, { render: renderActionToast })
+  useFetcherToast(settingsFetcher, { render: renderActionToast })
 
-  const lastSettingsResult = useRef<unknown>(null)
+  // The tab row scrolls sideways on narrow screens: keep the selected tab
+  // whole. Only the scroller moves, so this never moves the page.
+  const tabScrollerRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const d = settingsFetcher.data
-    if (settingsFetcher.state !== "idle" || !d || lastSettingsResult.current === d) return
-    lastSettingsResult.current = d
-    if ("message" in d && d.message) toast({ variant: "success", message: t(`admin.applications.action.${d.message}`) })
-  }, [settingsFetcher.state, settingsFetcher.data, toast, t])
+    const scroller = tabScrollerRef.current
+    const tab = scroller?.querySelector('[role="tab"][aria-selected="true"]')
+    if (!scroller || !tab) return
+    const visible = scroller.getBoundingClientRect()
+    const selected = tab.getBoundingClientRect()
+    if (selected.left < visible.left) scroller.scrollLeft -= visible.left - selected.left
+    else if (selected.right > visible.right) scroller.scrollLeft += selected.right - visible.right
+  }, [activeTab])
 
   const isSubmitting = fetcher.state !== "idle"
 
@@ -397,7 +432,7 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
       </html.div>
 
       <Tabs.Root value={activeTab} onValueChange={setActiveTab}>
-        <html.div style={styles.tabScroller}>
+        <html.div ref={tabScrollerRef} style={styles.tabScroller}>
           <html.div style={styles.tabTrack}>
             <Tabs.List>
               <Tabs.Tab value="overview">{t("admin.applications.tabs.overview")}</Tabs.Tab>

@@ -275,9 +275,11 @@ describe("/admin/applications/:id action — createResource (real DB)", () => {
 // Component-render tests
 // =============================================================================
 
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import { t } from "~/test/test-utils"
 import AdminApplicationDetailPage from "./admin.applications.$id"
+import { translatedActionCodes } from "~/lib/application-action-codes"
+import i18next from "i18next"
 import { renderRoute } from "~/test/render-route"
 
 const stubSidePanel = {
@@ -562,7 +564,7 @@ const setValue = (el: HTMLElement, value: string) => {
  * idempotent open makes repeated clicks harmless, and a fresh query always
  * targets the live node.
  */
-const openCreateDialog = async (triggerName: RegExp, headingName: RegExp) => {
+const openCreateDialog = async (triggerName: string | RegExp, headingName: string | RegExp) => {
   await screen.findByRole("button", { name: triggerName }, { timeout: 5_000 })
   await waitFor(
     () => {
@@ -785,5 +787,126 @@ describe("/admin/applications/:id action — approval gates (real DB)", () => {
       await callLoader(loader, { params: { id: "app-1" } }),
     )
     expect(after.approvalPolicies.map((p) => p.scopeType)).toEqual(["application"])
+  })
+})
+
+describe("AdminApplicationDetailPage action toasts", () => {
+  beforeEach(() => {
+    document.body.innerHTML = ""
+  })
+
+  const toastText = (code: string) => t(`admin.applications.action.${code}`)
+  const saveButton = () => screen.getByRole("button", { name: t("admin.applications.settings.save") })
+
+  const renderWithReplies = (tab: string, replies: unknown[]) => {
+    const pending: Array<() => void> = []
+    const loader = vi.fn(() => baseLoaderData())
+    renderRoute({
+      parentLoaderId: "routes/dashboard",
+      parentLoader: () => ({ user: "admin", isAdmin: true }),
+      parentContext: stubSidePanel,
+      route: {
+        path: "/admin/applications/app-1",
+        Component: AdminApplicationDetailPage as never,
+        loader,
+        // Each reply is held until the test releases it, so the busy state is observable.
+        action: () => {
+          const reply = replies.shift()
+          return new Promise((resolve) => pending.push(() => resolve(reply)))
+        },
+      },
+      url: `/admin/applications/app-1?tab=${tab}`,
+    })
+    return {
+      loader,
+      release: async () => {
+        await waitFor(() => expect(pending).toHaveLength(1))
+        pending.shift()!()
+      },
+    }
+  }
+
+  /** Submit the settings form and wait until its reply has settled. */
+  const saveSettings = async (release: () => Promise<void>) => {
+    fireEvent.submit((await waitFor(saveButton)).closest("form")!)
+    await screen.findByRole("button", { name: t("admin.applications.settings.saving") })
+    await release()
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+  }
+
+  it("toasts the translated message of a successful reply", async () => {
+    const { release } = renderWithReplies("settings", [{ success: true, message: "settings_updated" }])
+    await saveSettings(release)
+    expect(await screen.findByRole("status")).toHaveTextContent(toastText("settings_updated"))
+  })
+
+  it.each([
+    ["success: false", { success: false, message: "settings_updated" }],
+    ["an empty message", { success: true, message: "" }],
+  ])("stays silent for %s", async (_case, silentReply) => {
+    // The follow-up has its own text, so waiting for it cannot match a toast the silent reply raised.
+    const { release } = renderWithReplies("settings", [silentReply, { success: true, message: "gate_saved" }])
+    await saveSettings(release)
+    await saveSettings(release)
+
+    await screen.findByText(toastText("gate_saved"))
+    expect(screen.getAllByRole("status")).toHaveLength(1)
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.queryByText(/admin\.applications\.action\./)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ["invalid_settings", { error: "invalid_settings" }, "invalid_settings"],
+    ["an untranslated code", { error: "Unknown intent" }, "failed"],
+    ["a string reply", "Not Found", "failed"],
+  ])("toasts an error for %s", async (_case, reply, code) => {
+    const { release } = renderWithReplies("settings", [reply])
+    await saveSettings(release)
+    expect(await screen.findByRole("alert")).toHaveTextContent(toastText(code))
+  })
+
+  it("toasts each of two consecutive creates once", async () => {
+    const reply = () => ({ success: true, message: "role_created" })
+    const { release, loader } = renderWithReplies("roles", [reply(), reply()])
+    const heading = () => screen.queryByRole("heading", { name: t("admin.applications.dialog.createRole") })
+    const createRole = async () => {
+      await openCreateDialog(t("admin.applications.addRole"), t("admin.applications.dialog.createRole"))
+      const submit = screen.getByRole("button", { name: t("admin.applications.dialog.createRole") })
+      fireEvent.submit(submit.closest("form")!)
+      // The URL cleanup on mount loads too, so count from here.
+      const loads = loader.mock.calls.length
+      await release()
+      await waitFor(() => expect(loader.mock.calls.length).toBeGreaterThan(loads))
+      await waitFor(() => expect(heading()).not.toBeInTheDocument())
+    }
+
+    const createdToasts = () => screen.getAllByText(toastText("role_created"))
+
+    /** The create has settled: its revalidation ran, and added no second toast. */
+    const toastedOnce = async () => {
+      await waitFor(() => expect(createdToasts()).toHaveLength(1))
+      expect(createdToasts()).toHaveLength(1)
+    }
+
+    await createRole()
+    await toastedOnce()
+    // Dismissed by hand, so the second check does not race the auto-dismiss timer.
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button"))
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument())
+    await createRole()
+    await toastedOnce()
+  })
+
+  it("has a text in every locale for each code it can toast", () => {
+    const codes = Object.entries(translatedActionCodes)
+      .filter(([, translated]) => translated)
+      .map(([code]) => code)
+    for (const lng of ["en", "fr"]) {
+      // getResource reads that locale alone; t() would fall back to English.
+      const missing = [...codes, "failed"].filter(
+        (code) => !i18next.getResource(lng, "translation", `admin.applications.action.${code}`),
+      )
+      expect(missing).toEqual([])
+    }
   })
 })

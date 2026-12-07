@@ -3,7 +3,7 @@
 // memoization leaves stale. Keep this module opted out with it.
 "use no memo"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, type RefObject } from "react"
 import { Button, Dialog, Inline, Input, LiveRegion, Stack, Text } from "@greenharness/greenrack-ui"
 import type { BulkRevokeKind } from "./useCertPanel"
 import type { RevokeTarget } from "./UserColumns"
@@ -15,6 +15,7 @@ export function BulkRevokeDialog({
   certCount,
   onConfirm,
   onClose,
+  returnFocusRef,
   t,
 }: {
   kind: BulkRevokeKind | null
@@ -22,6 +23,8 @@ export function BulkRevokeDialog({
   certCount: number
   onConfirm: (kind: BulkRevokeKind | null) => void
   onClose: () => void
+  /** Focused once the "certs" dialog is gone and its opener went with the selection. */
+  returnFocusRef: RefObject<HTMLElement | null>
   t: TranslateFn
 }) {
   // Every ticked cert left the active set: nothing can be revoked, so no warning or confirm.
@@ -33,8 +36,21 @@ export function BulkRevokeDialog({
   useEffect(() => {
     if (noneLeft) cancelRef.current?.focus()
   }, [noneLeft])
+  // `kind` is already null when the exit finishes, so remember which dialog it was.
+  const lastKindRef = useRef<BulkRevokeKind | null>(kind)
+  useEffect(() => {
+    if (kind !== null) lastKindRef.current = kind
+  }, [kind])
+  // Runs after the Dialog handed focus back to its opener. "Revoke selected"
+  // unmounts once nothing is selected, which would leave focus on the body.
+  const focusIfDropped = () => {
+    const active = document.activeElement
+    if (lastKindRef.current === "certs" && (active === null || active === document.body)) {
+      returnFocusRef.current?.focus()
+    }
+  }
   return (
-    <Dialog.Root open={kind !== null} onOpenChange={(o) => !o && onClose()}>
+    <Dialog.Root open={kind !== null} onOpenChange={(o) => !o && onClose()} onExitComplete={focusIfDropped}>
       <Dialog.Portal size="sm">
         <Dialog.Header>
           <Dialog.Title>

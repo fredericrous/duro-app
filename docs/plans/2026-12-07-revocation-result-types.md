@@ -46,6 +46,12 @@ After a second merge of `origin/main` (87aa476: t33, t37 and the fold PRs), 2026
 - 7ce824a types it `RevokeState | null` and imports the type (`DevicesSection.test.tsx:7`, `:191`). No other bare-string `revokeState` in `app/` reaches a `UserCertificate`; the raw `sql<…>` row shapes in tests read the column directly.
 - On 7ce824a: `pnpm typecheck` exit 0; `DevicesSection.test.tsx` passes.
 
+After a third merge of `origin/main` (t42 #245, t43 #244), 2026-12-07:
+
+- Conflict in `RevokeDialogs.tsx`: kept t43's `returnFocusRef` prop and this branch's `TranslateFn` (main still said `Translate`).
+- `IdentitiesTable.tsx` keeps its local `Translate`: this branch never touches that file.
+- `pnpm typecheck` exit 0; `app/components/admin` and `DevicesSection` tests pass.
+
 ## Implementation review
 
 - Round 1 (after the merge): approve-with-changes; verification gap, name `v` and five aliases all fixed. 49k, 57 s.

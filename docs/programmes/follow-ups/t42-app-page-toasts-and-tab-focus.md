@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = ["t38-app-tabs-and-stats-overflow-at-390"]
 +++
 
@@ -43,3 +43,18 @@ a browser check at 390 showing a focused Approvals tab fully in view; 1280
 unchanged.
 
 Filed 2026-12-07 from t38's review findings.
+
+## Resolution
+
+gist: app page toasts are typed and guarded, and the selected tab is scrolled whole at 390.
+
+- Both fetchers use `useFetcherToast`. An empty message or `success: false`
+  is silent, an untranslated code or a text reply shows a generic error, and
+  `invalid_settings` has en and fr text. A new server code fails typecheck
+  until it is listed.
+- The tab row writes its own `scrollLeft` when the selected tab changes. At
+  390 touch every tab focused by arrow keys is whole in English (Approvals
+  98 of 98 px, was about 31); in French the worst is 0.4 px short, sub-pixel
+  rounding. 1280 is unchanged (840 of 840, no scroll).
+- `OverviewCallouts` uses `Cluster`.
+- Plan: `docs/plans/2026-12-07-app-toasts-tab-focus.md`.
