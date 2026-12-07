@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t38-app-tabs-and-stats-overflow-at-390
 repos: [duro-app]
 adrs: []
@@ -12,7 +12,7 @@ plan-id: p-01M97MFYC435XRZ9Y9KQ0WFFWN
 ## Review panel
 
 👉 **Decide:** none — approve if the right-edge sweep at 390 passes and 1280 keeps its boxes.
-📍 duro-app · 2 phases · next: Phase 2. Panel: backend, typescript, react, ui-design (sonnet).
+📍 duro-app · 2 phases · next: the person's preview, then push. Panel: backend, typescript, react, ui-design (sonnet).
 **Changed by review:** right-edge sweep replaces `scrollWidth`; unused `Inline` import dropped; long unbroken names not a pass condition.
 **Verdicts:** Phase 2 delta: all approve-with-changes; 6 carried; Phase 1 verdicts in the full reviews; remove 0, merge 0.
 📄 Full reviews: `docs/plans/2026-12-07-app-tabs-stats-390.reviews.md`
@@ -61,13 +61,15 @@ Mockup: none — layout fix to an existing screen; the PR carries before/after s
 ## Phases
 
 - [x] Phase 1 — `app/routes/admin.applications.$id.tsx` and `app/components/AppOverview/StatGrid.tsx`; ticket Resolution in `docs/programmes/follow-ups/t38-app-tabs-and-stats-overflow-at-390.md`
-- [ ] Phase 2 — `app/components/AppOverview/AppOverview.tsx`: the heading row wraps; ticket Resolution in `docs/programmes/follow-ups/t38-app-tabs-and-stats-overflow-at-390.md`
+- [x] Phase 2 — `app/components/AppOverview/AppOverview.tsx`: the heading row wraps; ticket Resolution in `docs/programmes/follow-ups/t38-app-tabs-and-stats-overflow-at-390.md`
 
 ## Decision log
 
 - 2026-12-07 — `ScrollArea` (custom scrollbar for tall content) not used: it adds a viewport and thumb the tab row does not need; a plain `overflowX: auto` div keeps `Tabs` semantics, and the page's `overflowX: clip` ancestor is not relied on. `10rem` is a Grid prop length (lint passes), chosen so 4 cards fit at the 840 px desktop content width.
 - 2026-12-07 — scrolling tabs, not stacked or a select: keeps the greenrack `Tabs` semantics; cards use the Grid's own `minColumnWidth` rather than a media query. `gridColXs` (200 px) gave one column per row at 390, so a 10rem relative length gives pairs.
 - 2026-12-07 — the person's preview review of the first build found "Grant access" cut off at 390 and chose to fix it on this branch. Wrap, as t14 did for the action row; no menu or icon-only button.
+- 2026-12-07 — `buildGrantRows`, `actionToast` and `OverviewCallouts` were split out of the route, behaviour unchanged, to clear a complexity-lint suppression.
+- 2026-12-07 — a `tabTrack` div with `minWidth: min-content` keeps the tab rule as wide as the tabs; `max-content` was tried and rejected, it stopped labels wrapping and made 1280 scroll (896 px of tabs).
 
 ## Verification
 
@@ -81,12 +83,22 @@ Mockup: none — layout fix to an existing screen; the PR carries before/after s
 - Heading row before (390 touch, tree db1ae47e4f45): button 339 to 459 against the 366 content edge, row scrollWidth 435 on 342, while `documentElement.scrollWidth` read 390.
 - Heading row before (1280): one line, name and badges 376 to 748, button 1095 to 1216 at top 341, 39 high.
 - Heading row after, to pass: a right-edge sweep, not `scrollWidth`. At 320, 390, 768, 1280, 1600 and 1920, no Overview element (setup rows and a pending-request callout included) passes the content edge, also at 390 with a long multi-word app name (a long unbroken name is measured and recorded, not a pass condition); at 1280 the boxes match the line above.
+- Heading row after, actual, final tree ab6aaa55372d: at 320, 390, 768, 1280, 1600, 1920 no element outside the tab scroller passes the content edge (max right 296, 366, 744, 1216, 1376, 1536); at 1280 "Grant access" 1095 to 1216 at top 341, 39 high, as before; at 390 it sits at 24 to 145 on its own line and opens its dialog.
+- Tabs, same tree: 761 px of tabs in 272, 342 and 720 px at 320, 390, 768 (as in Phase 1); 840 in 840 at 1280, 1600, 1920; `Settings` selects at 390.
+- Long names at 390 (heading code of 5f920e6, unchanged since): "Production Observability And Incident Response Dashboard" wraps, 0 elements past 366; "ProductionObservabilityIncidentDashboard" reaches 477.6, recorded in the ticket.
+- Pending-request callout (tree c4ef6e99883c): "Review" right edge 279 of 296 at 320 and 349 of 366 at 390; it opens the Requests tab.
+- Lint, typecheck and 40 tests of the app route and overview pass; commit gate 27 checks pass, one size warning (the route component was already over the limit).
+
+## Interface review
+
+- Advisory (opus). deliberate: no scrollbar on the tab row; a tab cut at the edge is the cue, `ScrollArea` stays rejected (Decision log).
+- deliberate: auto-fill may give 3+1 cards between the measured widths; filed as a follow-up. `10rem` token and tablist naming filed too.
 
 ## Implementation review
 
-- implementation-review (opus): approve-with-changes. Fixed: the complexity suppression is gone (the route's overview callouts moved to a small component, warning cleared); `10rem` carries a `holds-until` naming its ceiling; plan and Resolution agree. Deliberate: none.
-- code-review react (sonnet): approve-with-changes. `10rem` marked as deferral. Deliberate: focus-into-view on tab focus left to a follow-up (no rsd focus event hook verified); scroller is not a tab stop (tabindex -1, measured).
-- code-review typescript (sonnet): approve-with-changes. Suppression removed as above.
-- Delta: implementation-review resolved all four, one naming finding (`d` in `actionToast`) fixed; react approve; typescript approve-with-changes (`accessMode: string` left loose, deliberate: low); browser recheck on the final tree: scrollWidth 390, 2-column cards, Overview, Grants and Requests render.
+- implementation-review (opus): first build approve-with-changes, fixed. Phase 2 round: `accessMode` union and parameter name fixed; final approve-with-changes, this commit answers both.
+- code-review react (sonnet): approve; tab rule fixed, pre-existing tablist ARIA filed. Its final pass read c4ef6e99883c.
+- code-review typescript (sonnet): approve. deliberate: server success values not typed against `AdminApplicationResult`, no server change in this plan.
+- Not recorded for this round: token counts per seat beyond the transcript.
 
 <!-- panel: repos=duro-app adds= reviewers=backend,lang:typescript,react,ui-design body-sha=a500aba26d08 -->
