@@ -277,7 +277,8 @@ describe("/admin/applications/:id action — createResource (real DB)", () => {
 
 import { screen, waitFor, within } from "@testing-library/react"
 import { t } from "~/test/test-utils"
-import AdminApplicationDetailPage, { translatedActionCodes } from "./admin.applications.$id"
+import AdminApplicationDetailPage from "./admin.applications.$id"
+import { translatedActionCodes } from "~/lib/application-action-codes"
 import i18next from "i18next"
 import { renderRoute } from "~/test/render-route"
 
@@ -799,6 +800,7 @@ describe("AdminApplicationDetailPage action toasts", () => {
 
   const renderWithReplies = (tab: string, replies: unknown[]) => {
     const pending: Array<() => void> = []
+    const loader = vi.fn(() => baseLoaderData())
     renderRoute({
       parentLoaderId: "routes/dashboard",
       parentLoader: () => ({ user: "admin", isAdmin: true }),
@@ -806,7 +808,7 @@ describe("AdminApplicationDetailPage action toasts", () => {
       route: {
         path: "/admin/applications/app-1",
         Component: AdminApplicationDetailPage as never,
-        loader: () => baseLoaderData(),
+        loader,
         // Each reply is held until the test releases it, so the busy state is observable.
         action: () => {
           const reply = replies.shift()
@@ -816,6 +818,7 @@ describe("AdminApplicationDetailPage action toasts", () => {
       url: `/admin/applications/app-1?tab=${tab}`,
     })
     return {
+      loader,
       release: async () => {
         await waitFor(() => expect(pending).toHaveLength(1))
         pending.shift()!()
@@ -864,25 +867,34 @@ describe("AdminApplicationDetailPage action toasts", () => {
 
   it("toasts each of two consecutive creates once", async () => {
     const reply = () => ({ success: true, message: "role_created" })
-    const { release } = renderWithReplies("roles", [reply(), reply()])
+    const { release, loader } = renderWithReplies("roles", [reply(), reply()])
     const heading = () => screen.queryByRole("heading", { name: t("admin.applications.dialog.createRole") })
     const createRole = async () => {
       await openCreateDialog(t("admin.applications.addRole"), t("admin.applications.dialog.createRole"))
       const submit = screen.getByRole("button", { name: t("admin.applications.dialog.createRole") })
       fireEvent.submit(submit.closest("form")!)
+      // The URL cleanup on mount loads too, so count from here.
+      const loads = loader.mock.calls.length
       await release()
+      await waitFor(() => expect(loader.mock.calls.length).toBeGreaterThan(loads))
       await waitFor(() => expect(heading()).not.toBeInTheDocument())
     }
 
     const createdToasts = () => screen.getAllByText(toastText("role_created"))
 
+    /** The create has settled: its revalidation ran, and added no second toast. */
+    const toastedOnce = async () => {
+      await waitFor(() => expect(createdToasts()).toHaveLength(1))
+      expect(createdToasts()).toHaveLength(1)
+    }
+
     await createRole()
-    await waitFor(() => expect(createdToasts()).toHaveLength(1))
+    await toastedOnce()
     // Dismissed by hand, so the second check does not race the auto-dismiss timer.
     fireEvent.click(within(screen.getByRole("status")).getByRole("button"))
     await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument())
     await createRole()
-    await waitFor(() => expect(createdToasts()).toHaveLength(1))
+    await toastedOnce()
   })
 
   it("has a text in every locale for each code it can toast", () => {

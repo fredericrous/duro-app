@@ -1023,7 +1023,7 @@
         "gate_no_owner": "This app has no owner yet — assign one in Settings first",
         "gate_scope_unknown": "That role or entitlement no longer exists",
         "invalid_gate": "The gate could not be read",
-        "invalid_settings": "Settings not saved. Check the fields and save again.",
+        "invalid_settings": "Settings not saved. Reload the page and save again.",
         "failed": "The action failed. Reload the page and try again."
       },
       "setup": {

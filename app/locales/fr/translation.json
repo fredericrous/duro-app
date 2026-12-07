@@ -1023,7 +1023,7 @@
         "gate_no_owner": "Cette application n'a pas encore de responsable — attribuez-en un dans les Paramètres",
         "gate_scope_unknown": "Ce rôle ou ce droit n'existe plus",
         "invalid_gate": "La porte n'a pas pu être lue",
-        "invalid_settings": "Paramètres non enregistrés. Vérifiez les champs puis enregistrez à nouveau.",
+        "invalid_settings": "Paramètres non enregistrés. Rechargez la page puis enregistrez à nouveau.",
         "failed": "L’action a échoué. Rechargez la page puis réessayez."
       },
       "setup": {

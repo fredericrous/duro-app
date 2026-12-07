@@ -5,6 +5,11 @@ import type { TFunction } from "i18next"
 import { Effect } from "effect"
 import type { Route } from "./+types/admin.applications.$id"
 import { useFetcherToast } from "~/lib/useFetcherToast"
+import {
+  isTranslatedActionCode,
+  translatedActionCodes,
+  type TranslatedActionCode,
+} from "~/lib/application-action-codes"
 import { runEffect } from "~/lib/runtime.server"
 import { requireAdmin, requireAdminAction } from "~/lib/admin-guard.server"
 import { requirePrincipal } from "~/lib/governance/current-principal.server"
@@ -274,48 +279,24 @@ type ActionCode =
   | Extract<ActionReply, { error: unknown }>["error"]
   | Extract<ActionReply, { message: unknown }>["message"]
 
-/**
- * Every code the action can reply with: `true` has a toast text under
- * `admin.applications.action`, `false` is excluded. A server code widened to
- * `string` turns the check into `never`, so it fails typecheck too.
- */
-export const translatedActionCodes = {
-  slug_and_name_required: true,
-  invalid_settings: true,
-  resource_type_and_name_required: true,
-  principal_and_role_required: true,
-  invalid_gate: true,
-  "Unknown intent": false,
-  role_created: true,
-  entitlement_created: true,
-  settings_updated: true,
-  resource_created: true,
-  // Its text interpolates the sync counts, which a toast code does not carry.
-  synced: false,
-  sync_failed: true,
-  grant_created: true,
-  grant_failed: true,
-  gate_scope_unknown: true,
-  gate_needs_approver: true,
-  gate_no_owner: true,
-  gate_saved: true,
-  gate_cleared: true,
-} as const satisfies string extends ActionCode ? never : Record<ActionCode, boolean>
+// A new server code, or one widened to `string`, fails typecheck here.
+translatedActionCodes satisfies string extends ActionCode ? never : Record<ActionCode, boolean>
 
-function isActionReply(data: unknown): data is ActionReply {
+// What `isActionReply` has really checked: the codes are looked up before use.
+type CheckedReply = { error: string } | { success: boolean; message?: unknown }
+
+function isActionReply(data: unknown): data is CheckedReply {
   if (typeof data !== "object" || data === null) return false
   return ("error" in data && typeof data.error === "string") || ("success" in data && typeof data.success === "boolean")
 }
 
-function isTranslated(code: ActionCode): boolean {
-  return Object.hasOwn(translatedActionCodes, code) && translatedActionCodes[code]
-}
-
-function actionToast(reply: ActionReply): { variant: "success" | "error"; code: ActionCode | "failed" } | null {
-  if ("error" in reply && reply.error !== undefined) {
-    return { variant: "error", code: isTranslated(reply.error) ? reply.error : "failed" }
+function actionToast(
+  reply: CheckedReply,
+): { variant: "success" | "error"; code: TranslatedActionCode | "failed" } | null {
+  if ("error" in reply) {
+    return { variant: "error", code: isTranslatedActionCode(reply.error) ? reply.error : "failed" }
   }
-  if ("message" in reply && reply.success && isTranslated(reply.message)) {
+  if (reply.success && isTranslatedActionCode(reply.message)) {
     return { variant: "success", code: reply.message }
   }
   return null
