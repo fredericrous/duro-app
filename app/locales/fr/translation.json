@@ -827,6 +827,8 @@
       "dashboard": "Tableau de bord"
     },
     "cols": {
+      "sortedAsc": "tri croissant",
+      "sortedDesc": "tri décroissant",
       "name": "Nom",
       "displayName": "Nom d'affichage",
       "type": "Type",

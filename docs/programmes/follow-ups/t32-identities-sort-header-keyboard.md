@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -26,3 +26,12 @@ Space, with a component test, checked in a browser. Or the greenrack ticket
 that owns it.
 
 Filed 2026-12-06 from the t24 interface review (deferred).
+
+## Resolution
+
+gist: the identities sort header is a real button (Tab, Enter, Space) whose name carries a hidden "sorted ascending/descending"; greenrack's HeaderCell takes no `aria-sort`, so the cell cannot carry it.
+
+`SortHeaderButton` in `IdentitiesTable.tsx`, with a component test and the
+`admin.cols.sortedAsc` / `sortedDesc` keys. Gap: `Table.HeaderCell` has no
+`aria-sort` prop (greenrack 7.11); when it gains one, swap the hidden text
+for it. Checked in a browser: see the PR.
