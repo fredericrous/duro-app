@@ -36,3 +36,16 @@ decided-by: agent (scrolling tab row, wrapping stat grid; plan docs/plans/2026-1
 gist: the app detail tab row scrolls horizontally inside its own box and `StatGrid` wraps by `minColumnWidth` (2 columns at 390, 4 at 1280); `documentElement.scrollWidth` is 390 on `/admin/applications/<id>` and `/admin`, every tab reachable, measured in a browser.
 
 Follow-ups, filed in the inbox: ArrowRight focus can leave a tab partly clipped in the scroller; `10rem` is a raw length that wants a token (or an upstream smaller min-column token); the 1600 px tab scroller is not measured (320, 768, 1600 and 1920 px stat cards were).
+
+## Handoff
+
+2026-12-07, from the driver after the person's preview review of 21a1372:
+the person chose to fix one more overflow on this branch. At 390 px on
+`/admin/applications/<id>`, the "Grant access" button in the Overview heading
+row is cut off at the right edge (an ancestor clips it, so `scrollWidth`
+still reads 390). Make that row's actions fit at 390 (wrap or stack, as t14
+did for the action row) with 1280 unchanged. Then verify (tests, lint,
+typecheck, browser-check at 390 and 1280 with the new TREE line), run
+implementation-review on the new tree, commit, and stop before the push:
+report `HELD preview needed for <head sha>`, so the driver can serve the new
+preview. Remove this section in that commit.
