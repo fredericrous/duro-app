@@ -26,3 +26,7 @@ Declared code review for duro-app: none — fixes of one dialog, one cell and on
 - Not checked in a real browser: the changes are copy, one live region and
   focus targets, all asserted in jsdom. The hidden span takes focus
   programmatically (`tabIndex=-1`), the same as the pending text before it.
+
+## Implementation review
+
+- implementation-review: round 1 approve-with-changes (6 findings, all fixed or declared); delta approve. Kept: toast nesting has no independent-text test (low, `deliberate: copy-only`).
