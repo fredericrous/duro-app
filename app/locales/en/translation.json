@@ -1022,7 +1022,9 @@
         "gate_needs_approver": "Slot at least one person, or open the door",
         "gate_no_owner": "This app has no owner yet — assign one in Settings first",
         "gate_scope_unknown": "That role or entitlement no longer exists",
-        "invalid_gate": "The gate could not be read"
+        "invalid_gate": "The gate could not be read",
+        "invalid_settings": "Settings not saved. Check the fields and save again.",
+        "failed": "The action failed. Reload the page and try again."
       },
       "setup": {
         "title": "Setup completeness",
