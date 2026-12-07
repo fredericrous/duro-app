@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t41-release-audit-every-severity
 repos: [duro-app]
 adrs: []
@@ -42,7 +42,7 @@ as before: all three are patch releases.
 
 ## Phases
 
-- [ ] Phase 1 — patch the three packages, refresh the lockfile and write the ticket's Resolution: `package.json`, `pnpm-lock.yaml`, `docs/programmes/follow-ups/t41-release-audit-every-severity.md`
+- [x] Phase 1 — patch the three packages, refresh the lockfile and write the ticket's Resolution: `package.json`, `pnpm-lock.yaml`, `docs/programmes/follow-ups/t41-release-audit-every-severity.md`
 
 ## Changes
 
@@ -80,5 +80,25 @@ The only version changes in the lockfile diff are these three packages, plus the
 | `pnpm why terser`, `pnpm why minimatch`                                                                                                 | only the patched version of each                                                                |
 | `pnpm vitest run` on the cert tests and `app/lib/services/VaultPki.server.test.ts` under `app/lib` (the latter is the node-forge guard) | all pass                                                                                        |
 | `pnpm typecheck`, `pnpm lint`, `pnpm build`                                                                                             | exit 0 (lint loads minimatch; build does not run terser, since Vite minifies with esbuild here) |
+
+## Verification results
+
+- `pnpm install --frozen-lockfile`: exit 0.
+- `pnpm audit` at the root and `npm audit` in `scripts/mcp`: no vulnerabilities.
+- `greengate run --raw audit-js` on the committed tree: `no known vulnerabilities`. It prints no line per lockfile; both are tracked, and the two direct audits are the per-lockfile evidence.
+- `pnpm why`: terser 5.51.4, minimatch 11.0.10 only.
+- `git diff --text` on the lockfile: only these three versions, terser peer suffixes and override and specifier lines.
+- 12 cert and VaultPki test files under `app/lib`: 196 tests passed.
+- `pnpm typecheck`, `pnpm lint` (0 errors, 20 warnings), `pnpm build`: exit 0.
+
+## Decision log
+
+- The branch also carries `chore(adr): refresh the fleet pack` (`.adr/packs/decisions.pack`): the worktree-task start step puts a behind pack on the task branch.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes; phase ticked and results recorded; 39k tokens, 24 s.
+- deliberate: the pack refresh stays on this branch, by the worktree-task start step.
+- code-review backend (sonnet): approve, no findings; 60k tokens, 53 s.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript,codex body-sha=1bd0818db0e6 -->
