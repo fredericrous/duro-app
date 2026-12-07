@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t43-revoke-dialog-tests-and-done-focus
 repos: [duro-app]
 ticket: duro-app:follow-ups/t43-revoke-dialog-tests-and-done-focus
@@ -56,7 +56,7 @@ evidence: the only visible change is where focus lands after the dialog closes, 
 
 ## Phases
 
-- [x] Phase 1: focus return and tests: `app/components/admin/RevokeDialogs.tsx`, `app/components/admin/RevokeDialogs.test.tsx`, `app/components/admin/CertPanelContent.tsx`, `app/components/admin/CertPanelContent.test.tsx`, `app/components/admin/AdminDetailSurface.test.tsx`, `app/components/admin/useCertPanel.tsx`, `app/routes/admin.identities.tsx`, `app/routes/admin.identities.test.tsx`, `changes/revoke-dialog-focus.md`
+- [x] Phase 1: focus return and tests: `app/components/admin/RevokeDialogs.tsx`, `app/components/admin/RevokeDialogs.test.tsx`, `app/components/admin/CertPanelContent.tsx`, `app/components/admin/CertPanelContent.test.tsx`, `app/components/admin/AdminDetailSurface.test.tsx`, `app/components/admin/useCertPanel.tsx`, `app/routes/admin.identities.tsx`, `app/routes/admin.identities.test.tsx`
 - [x] Phase 2: close the ticket: `docs/programmes/follow-ups/t43-revoke-dialog-tests-and-done-focus.md`
 
 ## Decision log
@@ -75,5 +75,21 @@ evidence: the only visible change is where focus lands after the dialog closes, 
 - Route test with a stub `action`: open the panel, tick a cert, `.focus()` then click "Revoke selected", confirm, then wait for focus on the span inside the panel heading (pins the wiring).
 - `pnpm typecheck`, `pnpm lint`, `pnpm test`.
 - Real browser, 1280x800 and 390x844: two tabs, open the dialog in tab A, revoke the ticked certs in tab B, return to tab A, wait for "Done" (revalidates on `visibilitychange`, else within 45 s), press Enter on it. Expected: `document.activeElement` is the heading span, with a visible, unclipped focus ring; no console errors. Repeat with Escape and report the focused element and whether the panel stayed open.
+
+### Observed
+
+- Tests: `pnpm typecheck` and `pnpm lint` exit 0 (warnings only); `pnpm test` 185 files, 1846 tests pass, before the rebase over t37's docs-only commits.
+- Mutations, each red on its named test: Done back to Cancel; no `onExitComplete` (dialog and route tests); no kind check; each header Close without `aria-label`; no `headingRef` in `useCertPanel` (TS2741).
+- Browser, tree 1808b4c2, two tabs, Enter on Done at 1280 and 390: base has focus on BODY, branch on the title span with `:focus-visible`; no console or network error (`attestations/1808b4c213cc`). The title stays a level 2 heading that names the panel.
+- Escape at 1280 (earlier tree, same app code): the panel closes and the dialog stays open, focus on the row's "Certificates" button. greenrack's, filed. Escape at 390 and a screen reader: not checked.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes; one low, the unused fragment path in Phase 1, removed. 50k, 49 s.
+- code-review-react (sonnet): approve; closing-dialog relabel is older and filed. 65k, 108 s.
+
+## Interface review
+
+- Medium, users dialog still drops focus: `deliberate: plan Non-goal, filed as follow-up`. Low, span not heading, and null ref after panel close: `deliberate: greenrack gaps, filed`.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript,react,ui-design body-sha=4fef440caf8a -->
