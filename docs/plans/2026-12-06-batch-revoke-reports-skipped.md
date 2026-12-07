@@ -115,6 +115,11 @@ note phase: the change ships with its PR.
   not touch that function; it counts whatever tag the batch receives, so it
   holds under either rule. The two land in either order, with a textual
   rebase at most.
+- 2026-12-07 — `userIdentity` was extracted from `buildIdentities` only to
+  pass the lint cognitive-complexity gate on a touched file, already over it on
+  main; no behaviour change.
+- 2026-12-07 — rebased onto main with t30: one doc-comment conflict in
+  `admin-users.ts`, resolved to t30's rule (any expired row is refused).
 
 ## Verification
 
@@ -141,19 +146,18 @@ note phase: the change ships with its PR.
   `{{expired}}` and `{{skipped}}`); the revoke-all answer with no
   `expired` or `skipped` keeps its text → observed in `pnpm test`.
 
-- 2026-12-07 — `userIdentity` was extracted from `buildIdentities` only to
-  pass the lint cognitive-complexity gate on a touched file, already over it on
-  main; no behaviour change.
-
 ## Implementation review
 
 - implementation-review (opus): round 1 rework, delta approve-with-changes; findings fixed, extraction and plan rows recorded here.
 - backend (sonnet): round 1 approve-with-changes (run-on toast, tests); delta approve-with-changes, two low notes deliberate: placeholder-only catalog test.
 - lang:typescript (sonnet): round 1 and delta approve-with-changes/approve; cast and four-filter tally deliberate: closed tag set.
+- after rebase (delta): implementation-review (opus) approve-with-changes, plan row moved; backend and lang:typescript approve.
 
 ## Outcome
 
 Phase 1 shipped: the batch answer carries `expired` and `skipped`; the toast says them with a `warning` variant. Observed in `pnpm test` (identities and admin-users suites green), typecheck and lint clean. The toast is not rendered in a browser: it is copy and variant only.
+
+After the rebase: typecheck, lint and the identities, admin-users and admin component tests green on the rebased tree.
 
 ## Full reviews (reference)
 
