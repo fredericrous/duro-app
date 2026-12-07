@@ -100,7 +100,12 @@ export function buildBatchForm(intent: string, field: string, values: Iterable<s
 }
 
 /** One IdP user's row, joined onto its governance principal when it has one. */
-function userIdentity(u: IdpUser, principal: Principal | null, certs: UserCertificate[], isSystem: boolean): Identity {
+function userIdentity(
+  u: IdpUser,
+  principal: Principal | null,
+  certs: UserCertificate[],
+  systemSet: Set<string>,
+): Identity {
   const activeCertCount = certs.filter((c) => certStatus(c) === "active").length
   return {
     key: principal ? principal.id : `user:${u.id}`,
@@ -113,7 +118,7 @@ function userIdentity(u: IdpUser, principal: Principal | null, certs: UserCertif
     certs,
     activeCertCount,
     hasActiveCerts: activeCertCount > 0,
-    isSystem,
+    isSystem: systemSet.has(u.id),
     provisioned: principal !== null,
     creationDate: u.creationDate ?? null,
   }
@@ -146,7 +151,7 @@ export function buildIdentities(
   for (const u of users) {
     const principal = principalByUid.get(u.id) ?? null
     if (principal) claimedPrincipalIds.add(principal.id)
-    identities.push(userIdentity(u, principal, certsByUser[u.id] ?? [], systemSet.has(u.id)))
+    identities.push(userIdentity(u, principal, certsByUser[u.id] ?? [], systemSet))
   }
 
   // 2. Principals with no live IdP user: non-user types always, plus any
