@@ -1,0 +1,18 @@
+greengate-provenance-v1
+commit 64d046108f69117ef9bf8d7f768acc8e60c79452
+tree 451c29a77cd595c3a4be91ec4fe5a39f085196fe
+canon 5c9997a59b96754651efd0dfc41d18c761f28f9a
+patch c5a44d4bc6a5da3d3b07f488ca98ecae23f6e301
+plan docs/plans/2026-12-07-app-toasts-tab-focus.md 7aae943c8b8642a5b02ba24ebc66b6cd6939a248f63066f51e69d681b51aa1fd
+review reviewed 10946f4896aa66010baefbc0b2540ce174fc8558a37a52b4da46eb46da3d5b01
+code-review react reviewed 10946f4896aa66010baefbc0b2540ce174fc8558a37a52b4da46eb46da3d5b01
+code-review lang:typescript reviewed 10946f4896aa66010baefbc0b2540ce174fc8558a37a52b4da46eb46da3d5b01
+preview approved
+producer greenbelay 6.25.0
+
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg7UOvJ8myo4dhW907VFty7T/bUV
+RFQerK+MWJ4bjChwcAAAAUZ3JlZW5nYXRlLXByb3ZlbmFuY2UAAAAAAAAABnNoYTUxMgAA
+AFMAAAALc3NoLWVkMjU1MTkAAABA8aNenFX+N8WOmaW/rkcbAOp+SCUN05zWr7Wop7NTto
+A7RWmvSlO8HKCuPpettZtU3ZaTeNWVp3NvYLijxZPUBQ==
+-----END SSH SIGNATURE-----
