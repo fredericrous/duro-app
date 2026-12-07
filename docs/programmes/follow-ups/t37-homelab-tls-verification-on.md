@@ -35,15 +35,19 @@ Filed 2026-12-06 from the t19 Resolution.
 
 ## Handoff
 
-2026-12-07, held on the person. Plan:
-`docs/plans/2026-12-07-homelab-tls-verification-on.md` (its `.reviews.md`
-holds the findings carried into implementation: read them before Phase 4).
+2026-12-07, held on the person: only the signed-in checks are left. Plan:
+`docs/plans/2026-12-07-homelab-tls-verification-on.md` (Observed).
 
-- Done: `v1.71.0` released; homelab #1478 (chart 1.71.0) merged and live
-  (`crl: published` from the new worker, both flags still `"0"`).
-- Waiting on the person: merge homelab #1479, which touches the trust root
-  (CI and the review-bot approval are on it):
-  <https://git.daddyshome.fr/fredericrous/homelab/pulls/1479>
-- Next, once #1479 is merged: check `duro/nas-vault-ca` has a `ca.crt` with
-  subject `nas-vault-internal-ca`, run the pre-C handshakes, then Phases 4
-  and 5.
+- Done: homelab #1479, #1483 and #1485 are merged and live. Web and worker
+  run without `NODE_TLS_REJECT_UNAUTHORIZED` and verify against NAS Vault's CA.
+- Waiting on the person: sign out of duro and back in; invite
+  `zougi.fr+t37@gmail.com` on `/admin/invites` (least privileged group); check
+  the certificate was issued and whether the mail arrived; revoke that invite.
+  Or turn on `chrome://inspect/#remote-debugging` and resume the drive.
+- Expect the invite mail to fail: connecting to `SMTP_HOST` by name fails from
+  both before and after this change (IPv6 address of `stalwart-mail-external`
+  resets). A failed mail with a socket error is that fault, not TLS
+  verification.
+- Next, once checked: record the results, tick Phase 5, set the plan `done`,
+  write the Resolution and close.
+- Rollback if a check fails on a certificate error: revert homelab #1485.

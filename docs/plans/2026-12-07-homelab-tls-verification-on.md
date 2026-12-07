@@ -62,7 +62,8 @@ The NAS Vault CA reaches the `duro` namespace as a Reflector copy of `nas-integr
 
 ### 🧑 Your steps
 
-- Merge homelab pull request B after reading its diff — because it touches the trust root, which the merge bot never merges.
+- Sign out of `https://home.daddyshome.fr` and back in — because the OIDC login check needs your session.
+- On `/admin/invites`, invite `zougi.fr+t37@gmail.com` with the least privileged group, then revoke that invite — because cert issue, invite mail and admin revoke need a signed-in admin.
 
 ## Decision log
 
@@ -87,11 +88,16 @@ The NAS Vault CA reaches the `duro` namespace as a Reflector copy of `nas-integr
 - Phase 3, after the merge of homelab #1479: `duro/nas-vault-ca` has a `ca.crt` with subject `CN=nas-vault-internal-ca` (as expected). With `rejectUnauthorized: true`, from the web pod and from the worker pod, NAS Vault 15443, the OIDC issuer, Stalwart 465 and the three `https` plugin hosts (`forgejoUrl`, `immichUrl`, `plexUrl`) each report `authorized: true` (as expected).
 - Phase 4, before the push of homelab #1483: a server-side dry-run keeps `worker.env.NODE_TLS_REJECT_UNAUTHORIZED: null`; `helm template` of chart 1.71.0 with these values drops the flag on the worker, keeps `"0"` on web and bundles both CAs (as expected).
 - Phase 4, live after homelab #1483 (16:39Z): both pods Ready, `ca-bundle` exit 0, `/certs/ca.crt` holds two certificates; the worker env has no flag and has `NODE_EXTRA_CA_CERTS`; the worker logged `crl: published revoked=18` at 16:39:56Z, `duro_crl_missing_serials 0`; in the worker a `fetch` of `${NAS_VAULT_ADDR}/v1/sys/health` answers 200 and, with `NODE_EXTRA_CA_CERTS` unset, fails `UNABLE_TO_VERIFY_LEAF_SIGNATURE`; in the web pod with the flag unset the six handshakes report `authorized: true` (all as expected).
+- Phase 5, before the push of homelab #1485: a server-side dry-run keeps `web.env.NODE_TLS_REJECT_UNAUTHORIZED: null`; `helm template` renders no flag and `NODE_EXTRA_CA_CERTS` on both workloads (as expected).
+- Phase 5, live after #1485 (16:52Z): HelmRelease `Ready` (`duro.v158`); web env has no flag; both pods Ready, 0 certificate errors in either log. In the web pod, a `fetch` of NAS Vault health answers 200 with the bundle and fails `UNABLE_TO_VERIFY_LEAF_SIGNATURE` without it; OIDC discovery and JWKS 200; NAS Vault `token/lookup-self` 200 (all as expected).
+- Phase 5, not run: cert issue, admin revoke, OIDC login and invite mail. They need a signed-in admin, and the person's Chrome had remote debugging off.
+- Mail, unexpected: nodemailer `verify()` with the mailer's own options succeeds against the IPv4 address of `stalwart-mail-external`, and failed `ESOCKET` on every attempt with the configured hostname (it picks `fd00:10:96::3:a4db` too, which resets before any certificate). Same failure with the flag `0` and with `vault-internal-ca` alone, so this plan did not cause it; the invite mail is likely to fail until it is fixed.
 
 ## Implementation review
 
 - homelab #1478: approve (implementation, platform).
 - homelab #1479: approve on the final tree; round 1 asked for the pre-push results to be recorded (see Observed).
 - homelab #1483: implementation approve after one delta (plan record only), platform approve.
+- homelab #1485: approve (implementation, platform).
 
 <!-- panel: repos=duro-app,homelab reviewers=backend,platform,codex body-sha=eb516e3472c5 -->
