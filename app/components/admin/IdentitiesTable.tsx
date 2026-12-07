@@ -8,7 +8,7 @@ import { useMemo, type ReactNode } from "react"
 import { flexRender } from "@tanstack/react-table"
 import { css, html } from "react-strict-dom"
 import { spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
-import { Combobox, LinkButton, Toggle, ToggleGroup } from "@greenharness/greenrack-ui"
+import { Combobox, LinkButton, Toggle, ToggleGroup, VisuallyHidden } from "@greenharness/greenrack-ui"
 import { Table } from "@greenharness/greenrack-ui/table"
 import { CardSection } from "~/components/CardSection/CardSection"
 import { enumLabel } from "~/lib/enum-labels"
@@ -33,6 +33,12 @@ const styles = css.create({
     gap: spacing.xs,
     cursor: "pointer",
     userSelect: "none",
+    // A real button: reset its chrome so it reads as the header text.
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    padding: 0,
+    color: "inherit",
+    font: "inherit",
   },
 })
 
@@ -141,8 +147,26 @@ function FacetFilters({
 
 type IdentityTable = ReturnType<typeof useIdentitiesTable>["table"]
 
+type IdentityHeader = ReturnType<IdentityTable["getHeaderGroups"]>[number]["headers"][number]
+
+// holds-until: Table.HeaderCell takes aria-sort (greenrack 7.11 lacks it).
+// A button, so Tab reaches it and Enter/Space sort. HeaderCell takes no
+// aria-sort, so the sort state is hidden text in the button's name.
+function SortHeaderButton({ header, t }: { header: IdentityHeader; t: TFunction }) {
+  const sorted = header.column.getIsSorted()
+  return (
+    <html.button type="button" style={styles.sortHeader} onClick={header.column.getToggleSortingHandler()}>
+      {flexRender(header.column.columnDef.header, header.getContext())}
+      <Table.SortIndicator column={header.column} />
+      {sorted ? (
+        <VisuallyHidden>{sorted === "asc" ? t("admin.cols.sortedAsc") : t("admin.cols.sortedDesc")}</VisuallyHidden>
+      ) : null}
+    </html.button>
+  )
+}
+
 /** The table's header rows: one row per header group, a cell per column. */
-function IdentityHeaderRows({ table, t }: { table: IdentityTable; t: TFunction }) {
+export function IdentityHeaderRows({ table, t }: { table: IdentityTable; t: TFunction }) {
   return (
     <>
       {table.getHeaderGroups().map((headerGroup) => (
@@ -164,10 +188,7 @@ function IdentityHeaderRows({ table, t }: { table: IdentityTable; t: TFunction }
                 width={isActions ? "max-content" : header.column.id === "select" ? "controlLg" : undefined}
               >
                 {header.isPlaceholder ? null : header.column.getCanSort() ? (
-                  <html.span style={styles.sortHeader} onClick={header.column.getToggleSortingHandler()}>
-                    {flexRender(header.column.columnDef.header, header.getContext())}
-                    <Table.SortIndicator column={header.column} />
-                  </html.span>
+                  <SortHeaderButton header={header} t={t} />
                 ) : (
                   flexRender(header.column.columnDef.header, header.getContext())
                 )}

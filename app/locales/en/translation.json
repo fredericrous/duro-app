@@ -827,6 +827,8 @@
       "dashboard": "Dashboard"
     },
     "cols": {
+      "sortedAsc": "sorted ascending",
+      "sortedDesc": "sorted descending",
       "name": "Name",
       "displayName": "Display Name",
       "type": "Type",
