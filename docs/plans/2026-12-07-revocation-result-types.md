@@ -17,7 +17,7 @@ false, so that case already answers as a retry, not `abandoned`.
 
 ## Phases
 
-- [x] `RevokeState` on `UserCertificate`, mapped by `toRevokeState`.
+- [x] `RevokeState` on `UserCertificate`, mapped by `toRevokeState`, with a test that an unknown stored value is a defect.
 - [x] `TranslateFn` shared type (files whose lint warnings pre-exist keep their inline type, so a touch does not trip the zero-warning gate).
 - [x] `SettingsResult` single `certError` member with optional `reason`.
 - [x] Exhaustive self-revoke `switch` with a `never` arm.
@@ -37,3 +37,5 @@ After merging `origin/main` (t29, t30, t31, t35, t39), 2026-12-07:
 - Conflict in `CertPanelContent.tsx`: kept main's keyed fetcher and `RevokeCertToasts` and this branch's `TranslateFn`.
 - `RevokeCertToasts`, `certBatchRevokeToast` and `auditRevocationRearm` now use `TranslateFn` and `RevokeState`.
 - `pnpm typecheck`, `pnpm lint`, `pnpm test`: each exit 0.
+- Production (`duro`, read-only query): `revoke_state` holds only NULL (10 rows) and `completed` (25), so the new defect does not fire on stored rows.
+- A row set to `revoke_state = 'bogus'`: `findBySerial` dies with `unknown revoke_state: bogus` (`CertificateRepo.server.test.ts`).

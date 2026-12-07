@@ -1,6 +1,4 @@
 import type { TranslateFn } from "~/lib/translate"
-type TFunc = TranslateFn
-
 /** Turn a raw enum token into a readable fallback: `invite_only` → "Invite only",
  *  `grant.created` → "Grant created". Used when no explicit i18n key exists. */
 export function humanizeEnum(value: string): string {
@@ -14,7 +12,7 @@ export function humanizeEnum(value: string): string {
  * open-ended enums (audit event types, plugin actions) still read cleanly and
  * nothing renders as a raw `snake_case`/`dotted.token`.
  */
-export function enumLabel(t: TFunc, category: string, value: string | null | undefined): string {
+export function enumLabel(t: TranslateFn, category: string, value: string | null | undefined): string {
   if (!value) return "—"
   return t(`common.enums.${category}.${value}`, { defaultValue: humanizeEnum(value) })
 }

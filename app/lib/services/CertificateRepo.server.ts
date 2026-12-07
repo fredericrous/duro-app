@@ -165,11 +165,11 @@ const withErr = <A>(effect: Effect.Effect<A, SqlError.SqlError>, message: string
 // defect: `issued_at` and `expires_at` are NOT NULL, and a bad row is a bug.
 const toIso = (v: Date | string): string => new Date(v).toISOString()
 
-const toRevokeState = (v: unknown): RevokeState | null => {
-  if (v == null) return null
-  if (v === "pending" || v === "failed" || v === "completed") return v
+const toRevokeState = (stored: unknown): RevokeState | null => {
+  if (stored == null) return null
+  if (stored === "pending" || stored === "failed" || stored === "completed") return stored
   // revoke_state is only ever written as pending, failed or completed: anything else is a bug.
-  throw new Error(`unknown revoke_state: ${String(v)}`)
+  throw new Error(`unknown revoke_state: ${String(stored)}`)
 }
 
 const toRow = (r: any): UserCertificate => ({

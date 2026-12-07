@@ -11,14 +11,12 @@ import { useFetcherToast } from "~/lib/useFetcherToast"
 import type { RevokeTarget } from "./UserColumns"
 import type { TranslateFn } from "~/lib/translate"
 
-type Translate = TranslateFn
-
 export function useIdentityRevocation({
   t,
   activeSelectedCerts,
   clearSelectedCerts,
 }: {
-  t: Translate
+  t: TranslateFn
   activeSelectedCerts: Set<string>
   clearSelectedCerts: () => void
 }) {

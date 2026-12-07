@@ -9,8 +9,6 @@ import type { BulkRevokeKind } from "./useCertPanel"
 import type { RevokeTarget } from "./UserColumns"
 import type { TranslateFn } from "~/lib/translate"
 
-type Translate = TranslateFn
-
 export function BulkRevokeDialog({
   kind,
   userCount,
@@ -24,7 +22,7 @@ export function BulkRevokeDialog({
   certCount: number
   onConfirm: (kind: BulkRevokeKind | null) => void
   onClose: () => void
-  t: Translate
+  t: TranslateFn
 }) {
   // Every ticked cert left the active set: nothing can be revoked, so no warning or confirm.
   const noneLeft = kind === "certs" && certCount === 0
@@ -104,7 +102,7 @@ export function RevokeUserDialog({
   isRevoking: boolean
   onConfirm: () => void
   onClose: () => void
-  t: Translate
+  t: TranslateFn
 }) {
   return (
     <Dialog.Root open={target !== null} onOpenChange={(o) => !o && onClose()}>

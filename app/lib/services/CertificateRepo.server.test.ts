@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect } from "vitest"
 import { it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { Cause, Effect, Exit, Layer } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import { makeTestDbLayer } from "~/lib/db/client.server"
 import {
@@ -565,6 +565,23 @@ describe("CertificateRepo — dates leave the repo as ISO strings", () => {
         expect(listed?.issuedAt).toBe(issuedAt.toISOString())
         expect(listed?.expiresAt).toBe(expiresAt.toISOString())
         expect(listed?.revokedAt).toBe(revokedAt)
+      }),
+    )
+  })
+})
+
+describe("CertificateRepo — revoke_state mapping", () => {
+  it.layer(TestLayer)("an unknown stored revoke_state is a defect", (it) => {
+    it.effect("findBySerial dies and names the value", () =>
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        const sql = yield* SqlClient.SqlClient
+
+        yield* repo.store(sample({ serialNumber: "SN-BOGUS" }))
+        yield* sql`UPDATE user_certificates SET revoke_state = 'bogus' WHERE serial_number = 'SN-BOGUS'`
+        const exit = yield* Effect.exit(repo.findBySerial("SN-BOGUS"))
+
+        expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain("unknown revoke_state: bogus")
       }),
     )
   })

@@ -20,15 +20,13 @@ import type { TranslateFn } from "~/lib/translate"
 
 export type IdentityFacet = "all" | IdentityType
 
-type Translate = TranslateFn
-
 // The type facet lives in the URL (?type=user|group|…) so it's bookmarkable
 // and shareable, and survives reloads. Derive it (source of truth = the URL).
 export function facetFromParam(param: string | null): IdentityFacet {
   return param === "user" || param === "group" || param === "service_account" || param === "device" ? param : "all"
 }
 
-export function useIdentitiesTable(identities: Identity[], t: Translate) {
+export function useIdentitiesTable(identities: Identity[], t: TranslateFn) {
   const [searchParams, setSearchParams] = useSearchParams()
   const facet = facetFromParam(searchParams.get("type"))
   const columns = useMemo(() => buildIdentityColumns(t), [t])

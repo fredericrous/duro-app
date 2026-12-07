@@ -38,8 +38,6 @@ import { HelpPopover } from "~/components/HelpPopover/HelpPopover"
 import { spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
 import type { TranslateFn } from "~/lib/translate"
 
-type TFunc = TranslateFn
-
 export async function loader({ request }: Route.LoaderArgs) {
   await requireAdmin(request)
   const [mappings, applications, principals] = await Promise.all([
@@ -132,7 +130,7 @@ export async function action({ request }: Route.ActionArgs) {
 
 const columnHelper = createColumnHelper<GroupMappingWithNames>()
 
-const buildColumns = (t: TFunc) => [
+const buildColumns = (t: TranslateFn) => [
   columnHelper.accessor("oidcGroupName", {
     header: t("admin.groupMappings.cols.oidcGroup"),
     enableSorting: true,
