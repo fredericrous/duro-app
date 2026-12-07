@@ -11,7 +11,7 @@ import { resendCert } from "~/lib/workflows/invite.server"
 import { requirePrincipal } from "~/lib/governance/current-principal.server"
 import { auditRevocationRearm, revokeSerialForUser } from "~/lib/workflows/cert-revocation.server"
 import { reissueClaimLink } from "~/lib/workflows/cert-reveal.server"
-import { canRetryRevocation, isRevocationInFlight } from "~/lib/cert-status"
+import { isRevocationInFlight } from "~/lib/cert-status"
 import { deviceBudget } from "~/lib/workflows/device-budget.server"
 import { supportedLngs } from "~/lib/i18n"
 import { localeCookieHeader } from "~/lib/i18n.server"
@@ -268,10 +268,10 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
     // Read before the mark: a row that was `failed` is a re-arm. The mark's
     // ownership guard decides whether it is this user's at all.
     const existing = yield* certRepo.findBySerial(serialNumber)
-    // An expired failed row is not re-armed (nothing retries it). The owner is
+    // An expired row is not marked (nothing retries it). The owner is
     // told why; anyone else gets the answer for an unknown serial.
     const now = new Date(yield* Clock.currentTimeMillis)
-    if (existing?.revokeState === "failed" && !canRetryRevocation(existing, now)) {
+    if (existing && !existing.revokedAt && new Date(existing.expiresAt) < now) {
       if (existing.username === auth.user) {
         return { certError: "Certificate has expired", reason: "expired" as const }
       }

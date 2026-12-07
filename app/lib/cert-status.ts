@@ -20,7 +20,8 @@ export function daysUntil(expiresAt: string): number {
 }
 
 export function certStatus(cert: UserCertificate): "active" | "expired" | "revoked" | "pending" | "failed" {
-  if (cert.revokeState === "pending") return "pending"
+  // The sweeper skips an expired row, so a pending mark on one never resolves.
+  if (cert.revokeState === "pending") return new Date(cert.expiresAt) < new Date() ? "expired" : "pending"
   if (cert.revokeState === "failed") return "failed"
   if (cert.revokedAt) return "revoked"
   if (new Date(cert.expiresAt) < new Date()) return "expired"

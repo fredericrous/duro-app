@@ -1,5 +1,4 @@
 import { Clock, Effect, Option } from "effect"
-import { canRetryRevocation } from "~/lib/cert-status"
 import { errorMessage } from "~/lib/error-message"
 import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
 import { InviteRepo } from "~/lib/services/InviteRepo.server"
@@ -25,7 +24,7 @@ export type AdminUsersResult =
   | { error: string }
   /** The CA refused this time; the row is marked for the sweeper, which retries it. */
   | { error: string; retrying: true }
-  /** The row is an expired failed one: nothing retries it, so there is nothing to revoke. */
+  /** The row is expired: nothing retries it, so there is nothing to revoke. */
   | { error: string; reason: "expired" | "abandoned" }
   | { certRevoked: true; serialNumber: string }
   | { certsRevoked: true; count: number; failed: number }
@@ -57,7 +56,7 @@ const revokeUserAs = (mutation: RevokeUserMutation, principalId: string, actorSu
  * One admin revoke of one serial: mark it pending, audit a re-arm when the
  * row was `failed`, then revoke it in the CA. The pending mark gates the
  * revoke: a serial it does not claim (unknown, already revoked) is
- * `"skipped"`. An expired failed row is refused before the mark runs, and
+ * `"skipped"`. An expired row is refused before the mark runs, and
  * answers `"expired"`: neither is revoked or counted.
  */
 const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
@@ -65,11 +64,11 @@ const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
     const certRepo = yield* CertificateRepo
     // Read before the mark: a row that was `failed` is a re-arm.
     const existing = yield* certRepo.findBySerial(serial)
-    // An expired failed row is not re-armed: nothing retries it, and the
+    // An expired row is not marked: nothing retries it, and the
     // re-arm would only write an audit entry. The answer says so ("expired"),
     // so a stale panel's Retry shows a sentence that matches the row.
     const now = new Date(yield* Clock.currentTimeMillis)
-    if (existing?.revokeState === "failed" && !canRetryRevocation(existing, now)) return "expired" as const
+    if (existing && !existing.revokedAt && new Date(existing.expiresAt) < now) return "expired" as const
     const affected = yield* certRepo.markRevokePending(serial)
     if (affected === 0) return "skipped" as const
     yield* auditRevocationRearm(existing, { actorId, path: "admin" })

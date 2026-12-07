@@ -419,6 +419,47 @@ describe("handleSettingsMutation", () => {
     expect(events).toEqual([])
   })
 
+  it("revokeCert on an expired cert never marked is refused as expired, with no CA call", async () => {
+    await seedPrincipal()
+    await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store({
+          username: auth.user!,
+          email: auth.email!,
+          serialNumber: "SN-EXPIRED-PLAIN",
+          issuedAt: new Date(Date.now() - 2 * 86_400_000),
+          expiresAt: new Date(Date.now() - 86_400_000),
+        })
+      }),
+    )
+    const revokeCalls: string[] = []
+    const vault = CertManager.of({
+      revokeCert: (serial: string) => Effect.sync(() => void revokeCalls.push(serial)),
+    } as unknown as Parameters<typeof CertManager.of>[0])
+
+    const refusal = await testRunEffect(
+      (
+        handleSettingsMutation({
+          intent: "revokeCert",
+          serialNumber: "SN-EXPIRED-PLAIN",
+          auth,
+        }) as unknown as Effect.Effect<unknown, unknown, never>
+      ).pipe(Effect.provideService(CertManager, vault), Effect.provide(AuditServiceLive)),
+    )
+
+    expect(refusal).toMatchObject({ certError: "Certificate has expired", reason: "expired" })
+    expect(revokeCalls).toEqual([])
+    const events = await testRunEffect(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        return yield* sql<{ eventType: string }>`
+          SELECT event_type FROM audit_events WHERE target_id = 'SN-EXPIRED-PLAIN'`
+      }) as Effect.Effect<Array<{ eventType: string }>, never, never>,
+    )
+    expect(events).toEqual([])
+  })
+
   it("revokeCert on another user's expired abandoned revocation answers as an unknown serial", async () => {
     await seedPrincipal()
     await testRunEffect(
