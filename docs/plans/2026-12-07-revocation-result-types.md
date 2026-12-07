@@ -1,6 +1,6 @@
 ---
 ticket: duro-app:follow-ups/t34-revocation-result-types
-status: approved
+status: done
 ---
 
 # Revocation result types
@@ -39,3 +39,9 @@ After merging `origin/main` (t29, t30, t31, t35, t39), 2026-12-07:
 - `pnpm typecheck`, `pnpm lint`, `pnpm test`: each exit 0.
 - Production (`duro`, read-only query): `revoke_state` holds only NULL (10 rows) and `completed` (25), so the new defect does not fire on stored rows.
 - A row set to `revoke_state = 'bogus'`: `findBySerial` dies with `unknown revoke_state: bogus` (`CertificateRepo.server.test.ts`).
+
+## Implementation review
+
+- Round 1 (after the merge): approve-with-changes; verification gap, name `v` and five aliases all fixed. 49k, 57 s.
+- Delta: approve. deliberate: the test pins the message, not `Cause.isDie`; the value named is what matters. 57k, 23 s.
+- Interface review skipped: type-only change, nothing rendered differs.
