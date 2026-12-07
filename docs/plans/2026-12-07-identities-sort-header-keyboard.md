@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t32-identities-sort-header-keyboard
 repos: [duro-app]
 adrs: []
@@ -28,3 +28,16 @@ evidence: the header looks as before (button chrome reset); browser-check report
 ## Code review
 
 Declared code review for duro-app: none — single component and a locale key.
+
+## Verification results
+
+- Component test (English strings via `createI18nInstance`): header is a button, focusable; first click announces "sorted ascending", second "sorted descending". Passed.
+- Browser, `/admin/identities` at 1280x900 (dev server, isolated context): Enter on the focused Display Name button -> name "Display Name▲sorted ascending"; Space -> "Display Name▼sorted descending", rows reordered (Media, Friends, Family first); button chrome reset (transparent, 0 border), focus ring `outline auto 1px`; no console errors, 72 requests all 200. Tab order puts the sidebar before the table, so the header sits past the 15th stop; it is a native button, so Tab reaches it.
+
+## Interface review
+
+Not run (header restyle only; the browser check measured the look).
+
+## Implementation review
+
+- implementation-review round 1: approve-with-changes. Fixed: results recorded (1), test uses English strings and checks asc then desc (2, 3), `holds-until:` marker (5). Finding 4 (the other four admin tables sort through the same `html.span`: access-requests, audit, grants, group-mappings) is filed as a follow-up in the ticket Resolution, not fixed here.

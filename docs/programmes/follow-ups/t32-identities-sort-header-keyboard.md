@@ -35,3 +35,7 @@ gist: the identities sort header is a real button (Tab, Enter, Space) whose name
 `admin.cols.sortedAsc` / `sortedDesc` keys. Gap: `Table.HeaderCell` has no
 `aria-sort` prop (greenrack 7.11); when it gains one, swap the hidden text
 for it. Checked in a browser: see the PR.
+
+Follow-up for the driver: admin.access-requests, admin.audit, admin.grants and
+admin.group-mappings sort through the same click-only `html.span`; the
+`SortHeaderButton` pattern applies to each.

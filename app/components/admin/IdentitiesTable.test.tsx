@@ -3,14 +3,19 @@ import { describe, it, expect } from "vitest"
 import { render, screen, fireEvent } from "@testing-library/react"
 import { Table } from "@greenharness/greenrack-ui/table"
 import { useReactTable, getCoreRowModel, getSortedRowModel } from "@tanstack/react-table"
+import { createI18nInstance } from "~/lib/i18n.server"
+import type { Identity } from "~/lib/identities"
 import { IdentityHeaderRows } from "./IdentitiesTable"
 import { buildIdentityColumns } from "./IdentityColumns"
 
-const t = ((key: string) => key) as unknown as TFunction
+const i18n = await createI18nInstance("en")
+const t = i18n.getFixedT("en") as TFunction
+
+const identity = (displayName: string) => ({ key: displayName, displayName, type: "group" }) as unknown as Identity
 
 function Harness() {
   const table = useReactTable({
-    data: [],
+    data: [identity("Alpha"), identity("Beta")],
     columns: buildIdentityColumns(t),
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -25,16 +30,18 @@ function Harness() {
 }
 
 describe("identities sort header", () => {
-  it("is a focusable button that sorts and announces its state", () => {
+  it("is a focusable button; each click flips the announced direction", () => {
     render(<Harness />)
-    const btn = screen.getByRole("button", { name: /admin\.cols\.displayName/ })
+    const name = t("admin.cols.displayName")
+    const btn = screen.getByRole("button", { name: new RegExp(name) })
     btn.focus()
     expect(document.activeElement).toBe(btn)
     fireEvent.click(btn)
-    const first = screen.getByRole("button", { name: /admin\.cols\.sorted(Asc|Desc)/ })
-    const firstName = first.textContent
-    fireEvent.click(first)
-    const second = screen.getByRole("button", { name: /admin\.cols\.sorted(Asc|Desc)/ })
-    expect(second.textContent).not.toBe(firstName)
+    const first = screen.getByRole("button", { name: new RegExp(name) }).textContent ?? ""
+    fireEvent.click(btn)
+    const second = screen.getByRole("button", { name: new RegExp(name) }).textContent ?? ""
+    const asc = t("admin.cols.sortedAsc")
+    const desc = t("admin.cols.sortedDesc")
+    expect([first.includes(asc), second.includes(desc)]).toEqual([true, true])
   })
 })

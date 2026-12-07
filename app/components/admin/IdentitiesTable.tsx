@@ -149,6 +149,7 @@ type IdentityTable = ReturnType<typeof useIdentitiesTable>["table"]
 
 type IdentityHeader = ReturnType<IdentityTable["getHeaderGroups"]>[number]["headers"][number]
 
+// holds-until: Table.HeaderCell takes aria-sort (greenrack 7.11 lacks it).
 // A button, so Tab reaches it and Enter/Space sort. HeaderCell takes no
 // aria-sort, so the sort state is hidden text in the button's name.
 function SortHeaderButton({ header, t }: { header: IdentityHeader; t: TFunction }) {
