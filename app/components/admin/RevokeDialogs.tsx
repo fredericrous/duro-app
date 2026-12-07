@@ -4,7 +4,7 @@
 "use no memo"
 
 import { useEffect, useRef } from "react"
-import { Button, Dialog, Inline, Input, Stack, Text } from "@greenharness/greenrack-ui"
+import { Button, Dialog, Inline, Input, LiveRegion, Stack, Text } from "@greenharness/greenrack-ui"
 import type { BulkRevokeKind } from "./useCertPanel"
 import type { RevokeTarget } from "./UserColumns"
 
@@ -45,17 +45,20 @@ export function BulkRevokeDialog({
                 ? t("admin.users.certs.noneLeftTitle")
                 : t("admin.users.certs.confirmRevokeCertsTitle")}
           </Dialog.Title>
-          <Dialog.Close />
+          <Dialog.Close aria-label={t("common.close")} />
         </Dialog.Header>
         <Dialog.Body>
           <Stack gap="md">
-            <Text as="p">
-              {kind === "users"
-                ? t("admin.users.certs.confirmRevokeUsersBody", { count: userCount })
-                : certCount === 0
-                  ? t("admin.users.certs.noneLeftToRevoke")
-                  : t("admin.users.certs.confirmRevokeCertsBody", { count: certCount })}
-            </Text>
+            {/* Always mounted so the change to "nothing left" mid-dialog is announced. */}
+            <LiveRegion>
+              <Text as="p">
+                {kind === "users"
+                  ? t("admin.users.certs.confirmRevokeUsersBody", { count: userCount })
+                  : certCount === 0
+                    ? t("admin.users.certs.noneLeftToRevoke")
+                    : t("admin.users.certs.confirmRevokeCertsBody", { count: certCount })}
+              </Text>
+            </LiveRegion>
             {!noneLeft && (
               <Text as="p" color="muted" variant="bodySm">
                 {t("admin.users.certs.confirmRevokeWarning")}
@@ -66,7 +69,7 @@ export function BulkRevokeDialog({
         <Dialog.Footer>
           <Inline gap="sm">
             <Button ref={cancelRef} variant="secondary" onClick={onClose}>
-              {noneLeft ? t("common.close") : t("common.cancel")}
+              {noneLeft ? t("common.done") : t("common.cancel")}
             </Button>
             {!noneLeft && (
               <Button
@@ -110,7 +113,7 @@ export function RevokeUserDialog({
       <Dialog.Portal size="sm">
         <Dialog.Header>
           <Dialog.Title>{t("admin.users.actions.confirmRevokeUserTitle")}</Dialog.Title>
-          <Dialog.Close />
+          <Dialog.Close aria-label={t("common.close")} />
         </Dialog.Header>
         <Dialog.Body>
           <Stack gap="md">
