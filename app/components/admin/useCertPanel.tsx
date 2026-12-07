@@ -47,7 +47,14 @@ export function useCertPanel({
     setContent(null)
   }, [onOpenChange, setContent])
 
-  onCloseRef.current = closeCertPanel
+  // Assigned in an effect, never during render: a render React discards must
+  // not leave the layout calling this page's close.
+  useEffect(() => {
+    onCloseRef.current = closeCertPanel
+    return () => {
+      if (onCloseRef.current === closeCertPanel) onCloseRef.current = null
+    }
+  }, [onCloseRef, closeCertPanel])
 
   // The next id is computed here, not in a setCertPanelUserId updater: React
   // may run an updater during render (StrictMode replays it), and the layout's
