@@ -66,7 +66,7 @@ No homelab change to Stalwart's listeners or its Service (filed as a follow-up).
 
 - Before the fix, observed 2026-12-07 on `1.71.0`, web and worker pods: nodemailer `verify()` with the mailer's options fails `ESOCKET` 4 of 4; the same options plus `localAddress: "0.0.0.0"` pass 4 of 4.
 - Phase 1: the new test fails without the option and passes with it; `pnpm typecheck`, `pnpm lint`, `pnpm test` pass.
-- Phase 2: release run `success`; the `Update Helm Chart` run it dispatches `success`; it commits the chart bump to main directly; the chart index serves `duro-app-1.72.0`. The homelab pull request is opened only after that.
+- Phase 2: release run `success`; the `Update Helm Chart` run it dispatches `success`; it commits the chart bump to main directly; ghcr serves OCI chart `charts/duro-app` `1.72.0`. The homelab pull request is opened only after that.
 - Phase 3: HelmRelease Ready on `1.72.0`; web and worker Ready on image `1.72.0`; the web server bundle and `build/worker/worker.js` both contain `localAddress`; in each pod `verify()` with `localAddress` passes by `SMTP_HOST` (a network check only, it also passed on `1.71.0`).
 - End to end: the `+t44` invite from Your steps is recorded as sent and the mail arrives.
 - Rollback: revert the homelab chart bump through a pull request (back to `1.71.0`; mail fails again, as today). Before Phase 3, confirm `git diff --stat v1.71.0 v1.72.0 -- app/lib/db/migrations` is empty, so the revert leaves no schema newer than the code; if it is not empty, state here what `1.71.0` does with the new data.
