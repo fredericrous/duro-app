@@ -73,9 +73,16 @@ No homelab change to Stalwart's listeners or its Service (filed as a follow-up).
 
 ## Observed
 
-- Phase 1: `EmailService.server.test.ts` 8 of 8 pass; with the option removed the new test fails (`expected { port: 587, … } to match object { host: '192.0.2.10', … }`); typecheck and lint pass; the pre-commit gate passed 28 checks.
+- Phase 1, after review: 9 of 9 pass; with the option removed both new cases fail (587 through `net.connect`, 465 through `tls.connect`, which also asserts the SNI host name).
+- Phase 1, first take: 8 of 8 pass; with the option removed the new test fails (`expected { port: 587, … } to match object { host: '192.0.2.10', … }`); typecheck and lint pass; the pre-commit gate passed 28 checks.
 - No migration between `v1.71.0` and this branch (`git diff --stat v1.71.0 HEAD -- app/lib/db/migrations` is empty).
 - The relais run for Phase 1 stayed queued without starting; it was cancelled and the change was written by hand.
+
+## Implementation review
+
+- implementation-review (opus): approve after one delta; fixed: two weak names, `holds-until:` marker, `EmailError` assertion; ticket closed at merge kept deliberately (programme protocol).
+- backend (sonnet): approve after delta; fixed: 465 `tls.connect` case asserting SNI, `holds-until:` marker.
+- lang:typescript (sonnet): approve after delta; fixed: typed stub casts, `EmailError` assertion, redundant `Effect.scoped`.
 
 ## Decision log
 
