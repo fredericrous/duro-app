@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -29,3 +29,12 @@ A discriminated result union per path, `revokeState` as a literal union, one
 shared translate type, typecheck clean. Or the items ruled out with a reason.
 
 Filed 2026-12-06 from the t24 TypeScript review lows.
+
+## Resolution
+
+gist: `revokeState` is a literal union, one `TranslateFn`, one `certError` member with optional `reason`, and an exhaustive self-revoke switch.
+
+- `UserCertificate.revokeState` is `RevokeState | null` (`pending | failed | completed`); `toRevokeState` throws on any other value.
+- `TranslateFn` lives in `app/lib/translate.ts` and replaces the inline declarations.
+- `SettingsResult` has one `certError` member with an optional `reason`; `retrying` stays its own member. The self-revoke path switches exhaustively on the outcome tag, as the admin path does.
+- Ruled out: `RevokeFailed` reporting `abandoned` with no row to mark. The marks resolve 0 attempts when no row changed, and 0 is below the cap, so that case already answers as a retry.

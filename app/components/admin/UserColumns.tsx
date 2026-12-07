@@ -1,6 +1,7 @@
 import { createColumnHelper } from "@tanstack/react-table"
 import { Badge, Checkbox } from "@greenharness/greenrack-ui"
 import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
+import type { TranslateFn } from "~/lib/translate"
 
 export type UserData = {
   id: string
@@ -21,7 +22,7 @@ export interface RevokeTarget {
 
 const columnHelper = createColumnHelper<UserData>()
 
-export function buildColumns(t: (key: string, opts?: Record<string, unknown>) => string) {
+export function buildColumns(t: TranslateFn) {
   return [
     columnHelper.display({
       id: "select",

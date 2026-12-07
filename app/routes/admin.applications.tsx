@@ -19,6 +19,7 @@ import { Alert, Badge, Button, EmptyState, Stack } from "@greenharness/greenrack
 import { VirtualTable } from "@greenharness/greenrack-ui/table"
 import { CardSection } from "~/components/CardSection/CardSection"
 import { HelpPopover } from "~/components/HelpPopover/HelpPopover"
+import type { TranslateFn } from "~/lib/translate"
 
 export async function loader({ request }: Route.LoaderArgs) {
   await requireAdmin(request)
@@ -72,7 +73,7 @@ type AppRow = Application & { hasTarget: boolean; hasGrant: boolean }
 
 const columnHelper = createColumnHelper<AppRow>()
 
-function buildColumns(t: (key: string, opts?: Record<string, unknown>) => string) {
+function buildColumns(t: TranslateFn) {
   return [
     columnHelper.accessor("displayName", {
       header: t("admin.cols.name"),

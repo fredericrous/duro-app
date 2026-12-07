@@ -6,6 +6,7 @@ import { DetailSurface } from "~/components/admin/AdminDetailSurface"
 import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
 import { canRetryRevocation, certStatus, statusVariant } from "~/lib/cert-status"
 import { useFetcherToast } from "~/lib/useFetcherToast"
+import type { TranslateFn } from "~/lib/translate"
 
 /** The serial as the row shows it, so the spoken name matches the visible text. */
 const shortSerial = (serialNumber: string | undefined) => (serialNumber ?? "").slice(0, 16)
@@ -27,7 +28,7 @@ function CertRevokeButton({
   serialNumber: string
   label: string
   accessibleLabel?: string
-  t: (key: string) => string
+  t: TranslateFn
 }) {
   const isRevoking = fetcher.state !== "idle"
   return (
@@ -79,7 +80,7 @@ function CertRow({
   now: Date
   selected: boolean
   toggleCert: (serialNumber: string) => void
-  t: (key: string, opts?: Record<string, unknown>) => string
+  t: TranslateFn
 }) {
   const fetcher = useFetcher()
   // A Retry whose CA call fails again is the expected outcome while the CA
@@ -160,7 +161,7 @@ export function CertPanelContent({
   toggleCert,
   onRevokeSelected,
 }: {
-  t: (key: string, opts?: Record<string, unknown>) => string
+  t: TranslateFn
   certPanelUser: { displayName: string } | undefined
   certPanelUserId: string
   certPanelCerts: UserCertificate[]

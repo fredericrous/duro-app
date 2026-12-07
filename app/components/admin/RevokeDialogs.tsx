@@ -7,8 +7,9 @@ import { useEffect, useRef } from "react"
 import { Button, Dialog, Inline, Input, Stack, Text } from "@greenharness/greenrack-ui"
 import type { BulkRevokeKind } from "./useCertPanel"
 import type { RevokeTarget } from "./UserColumns"
+import type { TranslateFn } from "~/lib/translate"
 
-type Translate = (key: string, opts?: Record<string, unknown>) => string
+type Translate = TranslateFn
 
 export function BulkRevokeDialog({
   kind,

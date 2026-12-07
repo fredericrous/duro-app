@@ -1,4 +1,5 @@
-type TFunc = (key: string, opts?: Record<string, unknown>) => string
+import type { TranslateFn } from "~/lib/translate"
+type TFunc = TranslateFn
 
 /** Turn a raw enum token into a readable fallback: `invite_only` → "Invite only",
  *  `grant.created` → "Grant created". Used when no explicit i18n key exists. */

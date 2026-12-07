@@ -23,6 +23,7 @@ import { Table } from "@greenharness/greenrack-ui/table"
 import { CardSection } from "~/components/CardSection/CardSection"
 import { HelpPopover } from "~/components/HelpPopover/HelpPopover"
 import { spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
+import type { TranslateFn } from "~/lib/translate"
 
 export async function loader({ request }: Route.LoaderArgs) {
   await requireAdmin(request)
@@ -37,7 +38,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 const columnHelper = createColumnHelper<AccessRequestEnriched>()
 
-function buildColumns(t: (key: string, opts?: Record<string, unknown>) => string) {
+function buildColumns(t: TranslateFn) {
   return [
     columnHelper.accessor("status", {
       header: t("admin.cols.status"),

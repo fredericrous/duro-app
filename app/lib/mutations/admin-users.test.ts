@@ -303,7 +303,7 @@ describe("handleAdminUsersMutation", () => {
   })
 
   describe("re-arming a failed revocation", () => {
-    const cert = (serialNumber: string, revokeState: string | null): UserCertificate => ({
+    const cert = (serialNumber: string, revokeState: UserCertificate["revokeState"]): UserCertificate => ({
       id: serialNumber,
       inviteId: null,
       userId: null,

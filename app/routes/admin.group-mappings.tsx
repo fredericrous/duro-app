@@ -36,8 +36,9 @@ import { useFetcherToast } from "~/lib/useFetcherToast"
 import { CardSection } from "~/components/CardSection/CardSection"
 import { HelpPopover } from "~/components/HelpPopover/HelpPopover"
 import { spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
+import type { TranslateFn } from "~/lib/translate"
 
-type TFunc = (key: string, opts?: Record<string, unknown>) => string
+type TFunc = TranslateFn
 
 export async function loader({ request }: Route.LoaderArgs) {
   await requireAdmin(request)

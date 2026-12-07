@@ -11,6 +11,7 @@ import { typography } from "@greenharness/greenrack-tokens/tokens/typography.css
 import { Badge, Checkbox } from "@greenharness/greenrack-ui"
 import { enumLabel } from "~/lib/enum-labels"
 import type { Identity, IdentityType } from "~/lib/identities"
+import type { TranslateFn } from "~/lib/translate"
 
 const styles = css.create({
   nameCell: {
@@ -33,7 +34,7 @@ const typeVariant: Record<IdentityType, "default" | "info" | "warning"> = {
 
 const columnHelper = createColumnHelper<Identity>()
 
-export function buildIdentityColumns(t: (key: string, opts?: Record<string, unknown>) => string) {
+export function buildIdentityColumns(t: TranslateFn) {
   return [
     columnHelper.display({
       id: "select",

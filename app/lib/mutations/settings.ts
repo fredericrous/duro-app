@@ -41,8 +41,9 @@ export type SettingsMutation =
 export type SettingsResult =
   | { certSent: true }
   | { certLinkReady: true; revealToken: string; expiresAt: string; claimUrl: string }
-  | { certError: string }
-  | { certError: string; reason: "expired" | "abandoned" }
+  // `reason` names a refusal the page words itself: an expired row, or a
+  // permanent CA refusal that only the person's Retry re-arms.
+  | { certError: string; reason?: "expired" | "abandoned" }
   // The CA refused and the row is pending: the sweeper retries it, so the
   // device page says so instead of showing the CA's raw error.
   | { retrying: true }
@@ -287,16 +288,23 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
       actorId: principal.id,
       path: "self",
     })
-    if (outcome._tag === "RevokeFailed") {
-      // Only a failure the sweeper will retry may promise a retry; an
-      // abandoned one (a permanent CA refusal) waits for the person's Retry.
-      return outcome.abandoned
-        ? { certError: outcome.error, reason: "abandoned" as const }
-        : { retrying: true as const }
+    switch (outcome._tag) {
+      case "RevokeFailed":
+        // Only a failure the sweeper will retry may promise a retry; an
+        // abandoned one (a permanent CA refusal) waits for the person's Retry.
+        return outcome.abandoned
+          ? ({ certError: outcome.error, reason: "abandoned" } as const)
+          : ({ retrying: true } as const)
+      case "Revoked":
+        // No budget bookkeeping to undo: the revoked cert simply stops counting
+        // toward the rolling window, which frees its slot immediately.
+        return { certRevoked: true } as const
+      default: {
+        // A new outcome tag must be answered here, not reported as a success.
+        const unhandled: never = outcome
+        return unhandled
+      }
     }
-    // No budget bookkeeping to undo: the revoked cert simply stops counting
-    // toward the rolling window, which frees its slot immediately.
-    return { certRevoked: true as const } as SettingsResult
   }).pipe(
     Effect.catchAll((e) => {
       const message = errorMessage(e, "Failed to revoke certificate")

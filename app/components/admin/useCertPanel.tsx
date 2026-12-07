@@ -8,6 +8,7 @@ import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
 import { certStatus } from "~/lib/cert-status"
 import type { Identity } from "~/lib/identities"
 import { CertPanelContent } from "./CertPanelContent"
+import type { TranslateFn } from "~/lib/translate"
 
 export type BulkRevokeKind = "users" | "certs"
 
@@ -27,7 +28,7 @@ export function useCertPanel({
 }: {
   identities: Identity[]
   certsByUser: Record<string, UserCertificate[]>
-  t: (key: string) => string
+  t: TranslateFn
   sidePanel: SidePanelControls
   setConfirmBulk: Dispatch<SetStateAction<BulkRevokeKind | null>>
 }) {

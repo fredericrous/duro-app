@@ -16,10 +16,11 @@ import {
 } from "@tanstack/react-table"
 import type { Identity, IdentityType } from "~/lib/identities"
 import { buildIdentityColumns } from "./IdentityColumns"
+import type { TranslateFn } from "~/lib/translate"
 
 export type IdentityFacet = "all" | IdentityType
 
-type Translate = (key: string, opts?: Record<string, unknown>) => string
+type Translate = TranslateFn
 
 // The type facet lives in the URL (?type=user|group|…) so it's bookmarkable
 // and shareable, and survives reloads. Derive it (source of truth = the URL).
