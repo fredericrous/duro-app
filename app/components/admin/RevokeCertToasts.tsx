@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { useFetcher, useFetchers } from "react-router"
 import type { ToastOptions } from "@greenharness/greenrack-ui"
+import type { TranslateFn } from "~/lib/translate"
 import { useFetcherToast } from "~/lib/useFetcherToast"
 
 const PREFIX = "revoke-cert:"
@@ -8,9 +9,7 @@ const PREFIX = "revoke-cert:"
 /** The fetcher key a cert row posts its Revoke / Retry under. */
 export const revokeFetcherKey = (serialNumber: string) => `${PREFIX}${serialNumber}`
 
-type T = (key: string) => string
-
-function render(data: unknown, t: T): ToastOptions | null {
+function render(data: unknown, t: TranslateFn): ToastOptions | null {
   if (data == null || typeof data !== "object" || !("error" in data)) return null
   // A Retry whose CA call fails again is the expected outcome while the CA is
   // down: the row goes back to the sweeper, so say so. Any other error (not
@@ -30,7 +29,7 @@ function render(data: unknown, t: T): ToastOptions | null {
 }
 
 /** Follows one keyed fetcher until it settles, toasts its answer, then asks to go. */
-function Watcher({ fetcherKey, t, onDone }: { fetcherKey: string; t: T; onDone: (key: string) => void }) {
+function Watcher({ fetcherKey, t, onDone }: { fetcherKey: string; t: TranslateFn; onDone: (key: string) => void }) {
   const fetcher = useFetcher({ key: fetcherKey })
   useFetcherToast(fetcher, { render: (data) => render(data, t) })
   // Declared after the toast hook, so its effect has already fired in the commit
@@ -51,7 +50,7 @@ function Watcher({ fetcherKey, t, onDone }: { fetcherKey: string; t: T; onDone: 
  * A row's fetcher is keyed; the page watches any such request in flight with
  * a fetcher of its own under the same key, which outlives the row.
  */
-export function RevokeCertToasts({ t }: { t: T }) {
+export function RevokeCertToasts({ t }: { t: TranslateFn }) {
   const fetchers = useFetchers()
   const [keys, setKeys] = useState<string[]>([])
   const inFlight = fetchers

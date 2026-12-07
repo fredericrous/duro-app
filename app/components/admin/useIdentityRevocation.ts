@@ -9,15 +9,14 @@ import { useToast } from "@greenharness/greenrack-ui"
 import { certBatchRevokeToast, buildBatchForm } from "~/lib/identities"
 import { useFetcherToast } from "~/lib/useFetcherToast"
 import type { RevokeTarget } from "./UserColumns"
-
-type Translate = (key: string, opts?: Record<string, unknown>) => string
+import type { TranslateFn } from "~/lib/translate"
 
 export function useIdentityRevocation({
   t,
   activeSelectedCerts,
   clearSelectedCerts,
 }: {
-  t: Translate
+  t: TranslateFn
   activeSelectedCerts: Set<string>
   clearSelectedCerts: () => void
 }) {

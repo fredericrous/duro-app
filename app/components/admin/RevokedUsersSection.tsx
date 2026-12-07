@@ -7,8 +7,9 @@ import { Table } from "@greenharness/greenrack-ui/table"
 import { CardSection } from "~/components/CardSection/CardSection"
 import type { Revocation } from "~/lib/services/InviteRepo.server"
 import { RevokedUserRow } from "./RevokedUserRow"
+import type { TranslateFn } from "~/lib/translate"
 
-export function RevokedUsersSection({ revocations, t }: { revocations: Revocation[]; t: (key: string) => string }) {
+export function RevokedUsersSection({ revocations, t }: { revocations: Revocation[]; t: TranslateFn }) {
   return (
     <CardSection title={`${t("admin.users.revokedTitle")} (${revocations.length})`}>
       <Table.Root>

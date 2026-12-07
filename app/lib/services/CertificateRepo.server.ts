@@ -8,6 +8,9 @@ import { MigrationsRan } from "~/lib/db/client.server"
 // Types
 // ---------------------------------------------------------------------------
 
+/** `pending` awaits the CA, `failed` was refused and waits for the sweeper or a Retry, `completed` is revoked in the CA. */
+export type RevokeState = "pending" | "failed" | "completed"
+
 export interface UserCertificate {
   id: string
   inviteId: string | null
@@ -23,7 +26,7 @@ export interface UserCertificate {
   issuedAt: string
   expiresAt: string
   revokedAt: string | null
-  revokeState: string | null
+  revokeState: RevokeState | null
   revokeError: string | null
   /** Serial of the cert this one replaces; null unless issued by a renewal. */
   renewedFromSerial: string | null
@@ -162,6 +165,13 @@ const withErr = <A>(effect: Effect.Effect<A, SqlError.SqlError>, message: string
 // defect: `issued_at` and `expires_at` are NOT NULL, and a bad row is a bug.
 const toIso = (v: Date | string): string => new Date(v).toISOString()
 
+const toRevokeState = (stored: unknown): RevokeState | null => {
+  if (stored == null) return null
+  if (stored === "pending" || stored === "failed" || stored === "completed") return stored
+  // revoke_state is only ever written as pending, failed or completed: anything else is a bug.
+  throw new Error(`unknown revoke_state: ${String(stored)}`)
+}
+
 const toRow = (r: any): UserCertificate => ({
   id: r.id,
   inviteId: r.inviteId ?? null,
@@ -174,7 +184,7 @@ const toRow = (r: any): UserCertificate => ({
   issuedAt: toIso(r.issuedAt),
   expiresAt: toIso(r.expiresAt),
   revokedAt: r.revokedAt == null ? null : toIso(r.revokedAt),
-  revokeState: r.revokeState ?? null,
+  revokeState: toRevokeState(r.revokeState),
   revokeError: r.revokeError ?? null,
   renewedFromSerial: r.renewedFromSerial ?? null,
 })

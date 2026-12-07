@@ -1,6 +1,7 @@
 import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
 import type { Principal } from "~/lib/governance/types"
 import { certStatus } from "~/lib/cert-status"
+import type { TranslateFn } from "~/lib/translate"
 
 // The unified "Identities" screen merges two sources that model the same people
 // from different angles:
@@ -51,8 +52,6 @@ function coerceType(principalType: string): IdentityType {
   return (IDENTITY_TYPES as readonly string[]).includes(principalType) ? (principalType as IdentityType) : "user"
 }
 
-type Translate = (key: string, opts?: Record<string, unknown>) => string
-
 interface BatchAnswer {
   certsRevoked?: true
   count?: number
@@ -65,7 +64,7 @@ interface BatchAnswer {
 
 function batchToast(
   { count = 0, failed = 0, expired = 0, skipped = 0 }: BatchAnswer,
-  t: Translate,
+  t: TranslateFn,
 ): { variant: "success" | "warning" | "error"; message: string } {
   const base =
     failed > 0
@@ -84,7 +83,7 @@ function batchToast(
  */
 export function certBatchRevokeToast(
   data: unknown,
-  t: Translate,
+  t: TranslateFn,
 ): { variant: "success" | "warning" | "error"; message: string } | null {
   const response = data as BatchAnswer
   if (response.error) return { variant: "error", message: response.error }

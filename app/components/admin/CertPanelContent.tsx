@@ -6,6 +6,7 @@ import { Badge, Button, Checkbox, List } from "@greenharness/greenrack-ui"
 import { DetailSurface } from "~/components/admin/AdminDetailSurface"
 import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
 import { canRetryRevocation, certStatus, statusVariant } from "~/lib/cert-status"
+import type { TranslateFn } from "~/lib/translate"
 import { revokeFetcherKey } from "~/components/admin/RevokeCertToasts"
 
 /** The serial as the row shows it, so the spoken name matches the visible text. */
@@ -28,7 +29,7 @@ function CertRevokeButton({
   serialNumber: string
   label: string
   accessibleLabel?: string
-  t: (key: string) => string
+  t: TranslateFn
 }) {
   const isRevoking = fetcher.state !== "idle"
   return (
@@ -79,7 +80,7 @@ function CertRow({
   now: Date
   selected: boolean
   toggleCert: (serialNumber: string) => void
-  t: (key: string, opts?: Record<string, unknown>) => string
+  t: TranslateFn
 }) {
   // Keyed, so the page's RevokeCertToasts still sees the request after this
   // row unmounts (the panel closed, or another user opened) and toasts it.
@@ -143,7 +144,7 @@ export function CertPanelContent({
   onRevokeSelected,
   headingRef,
 }: {
-  t: (key: string, opts?: Record<string, unknown>) => string
+  t: TranslateFn
   certPanelUser: { displayName: string } | undefined
   certPanelUserId: string
   certPanelCerts: UserCertificate[]

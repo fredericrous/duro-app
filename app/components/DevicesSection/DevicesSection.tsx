@@ -30,13 +30,14 @@ import {
   Tooltip,
   type ToastOptions,
 } from "@greenharness/greenrack-ui"
+import type { TranslateFn } from "~/lib/translate"
 
 /**
  * Toast copy for a settled cert mutation. The list can be long enough that a
  * given row — or the section's own alerts — sits well off-screen from whatever
  * the user just clicked, so outcomes are announced where they're looking.
  */
-function certToast(raw: unknown, t: (key: string) => string): ToastOptions | null {
+function certToast(raw: unknown, t: TranslateFn): ToastOptions | null {
   const d = raw as SettingsResult | null
   if (!d) return null
   if ("certSent" in d) return { variant: "success", message: t("devices.success") }

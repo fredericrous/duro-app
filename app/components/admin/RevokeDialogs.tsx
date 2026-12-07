@@ -7,8 +7,7 @@ import { useEffect, useRef, type RefObject } from "react"
 import { Button, Dialog, Inline, Input, LiveRegion, Stack, Text } from "@greenharness/greenrack-ui"
 import type { BulkRevokeKind } from "./useCertPanel"
 import type { RevokeTarget } from "./UserColumns"
-
-type Translate = (key: string, opts?: Record<string, unknown>) => string
+import type { TranslateFn } from "~/lib/translate"
 
 export function BulkRevokeDialog({
   kind,
@@ -26,7 +25,7 @@ export function BulkRevokeDialog({
   onClose: () => void
   /** Focused once the "certs" dialog is gone and its opener went with the selection. */
   returnFocusRef: RefObject<HTMLElement | null>
-  t: Translate
+  t: TranslateFn
 }) {
   // Every ticked cert left the active set: nothing can be revoked, so no warning or confirm.
   const noneLeft = kind === "certs" && certCount === 0
@@ -122,7 +121,7 @@ export function RevokeUserDialog({
   isRevoking: boolean
   onConfirm: () => void
   onClose: () => void
-  t: Translate
+  t: TranslateFn
 }) {
   return (
     <Dialog.Root open={target !== null} onOpenChange={(o) => !o && onClose()}>

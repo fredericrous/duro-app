@@ -23,6 +23,7 @@ import { Badge, Button, Combobox, EmptyState, Inline, Input, Stack, Text } from 
 import { Table } from "@greenharness/greenrack-ui/table"
 import { CardSection } from "~/components/CardSection/CardSection"
 import { HelpPopover } from "~/components/HelpPopover/HelpPopover"
+import type { TranslateFn } from "~/lib/translate"
 
 export async function loader({ request }: Route.LoaderArgs) {
   await requireAdmin(request)
@@ -76,10 +77,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 const columnHelper = createColumnHelper<AuditEventWithNames>()
 
-function buildColumns(
-  t: (key: string, opts?: Record<string, unknown>) => string,
-  formatDateTime: (value: string) => string,
-) {
+function buildColumns(t: TranslateFn, formatDateTime: (value: string) => string) {
   return [
     columnHelper.accessor("eventType", {
       header: t("admin.cols.eventType"),

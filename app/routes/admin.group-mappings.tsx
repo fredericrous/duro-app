@@ -36,8 +36,7 @@ import { useFetcherToast } from "~/lib/useFetcherToast"
 import { CardSection } from "~/components/CardSection/CardSection"
 import { HelpPopover } from "~/components/HelpPopover/HelpPopover"
 import { spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
-
-type TFunc = (key: string, opts?: Record<string, unknown>) => string
+import type { TranslateFn } from "~/lib/translate"
 
 export async function loader({ request }: Route.LoaderArgs) {
   await requireAdmin(request)
@@ -131,7 +130,7 @@ export async function action({ request }: Route.ActionArgs) {
 
 const columnHelper = createColumnHelper<GroupMappingWithNames>()
 
-const buildColumns = (t: TFunc) => [
+const buildColumns = (t: TranslateFn) => [
   columnHelper.accessor("oidcGroupName", {
     header: t("admin.groupMappings.cols.oidcGroup"),
     enableSorting: true,

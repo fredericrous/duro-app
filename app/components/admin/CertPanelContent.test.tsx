@@ -12,7 +12,11 @@ import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
 
 const t = (key: string, opts?: Record<string, unknown>) => tt(key, undefined, opts)
 
-const cert = (serialNumber: string, revokeState: string | null, expiresAt = "2099-01-01T00:00:00Z"): UserCertificate =>
+const cert = (
+  serialNumber: string,
+  revokeState: UserCertificate["revokeState"],
+  expiresAt = "2099-01-01T00:00:00Z",
+): UserCertificate =>
   ({
     id: serialNumber,
     serialNumber,

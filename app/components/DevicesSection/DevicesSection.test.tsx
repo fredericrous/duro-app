@@ -4,7 +4,7 @@ import { screen, waitFor, fireEvent } from "@testing-library/react"
 import { DevicesSection } from "./DevicesSection"
 import { renderRoute } from "~/test/render-route"
 import { t } from "~/test/test-utils"
-import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
+import type { RevokeState, UserCertificate } from "~/lib/services/CertificateRepo.server"
 
 // Helper: build a cert that's N days from expiring.
 const certExpiringIn = (days: number, serialNumber = "AABBCC11", over: Partial<UserCertificate> = {}) => {
@@ -188,7 +188,7 @@ describe("DevicesSection", () => {
   })
 
   it("moves focus to the pending text when the revalidation turns the row pending", async () => {
-    let state: string | null = null
+    let state: RevokeState | null = null
     renderRoute({
       route: {
         path: "/devices",

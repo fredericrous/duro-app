@@ -3,6 +3,7 @@ import { html } from "react-strict-dom"
 import { Button, ButtonGroup } from "@greenharness/greenrack-ui"
 import { useFetcherToast, type MutationResult } from "~/lib/useFetcherToast"
 import type { UserData, RevokeTarget } from "./UserColumns"
+import type { TranslateFn } from "~/lib/translate"
 
 export function ActionCell({
   row,
@@ -15,7 +16,7 @@ export function ActionCell({
   certPanelUserId: string | null
   onRevoke: (user: RevokeTarget) => void
   onViewCerts: (userId: string) => void
-  t: (key: string, opts?: Record<string, unknown>) => string
+  t: TranslateFn
 }) {
   const certFetcher = useFetcher()
   const isSendingCert = certFetcher.state !== "idle"
