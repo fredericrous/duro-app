@@ -79,4 +79,9 @@ The NAS Vault CA reaches the `duro` namespace as a Reflector copy of `nas-integr
 - Phase 5: web env has no flag; pod Ready; no certificate error in the logs; one cert issue, one admin revoke of that cert, one OIDC login and one invite mail to an own address.
 - Rollback: revert in reverse order only (D, then C, then B). C is not reverted while D is merged (web would verify without the NAS CA), and B is not reverted while C is merged (`internalCA.extra` sources are not optional, so the `Recreate` worker could not start). Reverting B is again a trust-root merge by the person.
 
+## Observed
+
+- Phase 1: `amont land --tag v1.71.0` landed `2f6b73c`; release run `success`; charts #546 merged; the index serves `duro-app-1.71.0`.
+- Phase 3, before the push of homelab #1479: `kubectl kustomize kubernetes/homelab/apps/duro` gives `duro/nas-vault-ca` with `reflects: nas-integration/nas-vault-ca` (as expected); `kubectl kustomize` of `security/configs/nas-integration` shows both `reflection-allowed` annotations on the source (as expected). The reflected certificate and the handshakes are checked after the merge and gate pull request C.
+
 <!-- panel: repos=duro-app,homelab reviewers=backend,platform,codex body-sha=eb516e3472c5 -->
