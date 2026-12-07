@@ -1,0 +1,18 @@
+greengate-provenance-v1
+commit 146746fed66b477cc12dedb143c47275832ccd69
+tree c29a79c9c0d90e6f4df9a5747eed2a1bbab7dffc
+canon dd894023237716d7e6005972cab5adcf47aaec5b
+patch 0ba66f4b202aae0606914b9a9da04a5d4830d136
+plan docs/plans/2026-12-06-batch-revoke-reports-skipped.md 9c89644aba0bc344dcf931b85805834fa3cbbf5214c6e5ea81c578ebbd9126bd
+review reviewed 6a805790ac065fd11ca108ddc973d7e6a0d7d65f4990c36f7fcebcc7b09b8fbb
+code-review backend reviewed 6a805790ac065fd11ca108ddc973d7e6a0d7d65f4990c36f7fcebcc7b09b8fbb
+code-review lang:typescript reviewed 6a805790ac065fd11ca108ddc973d7e6a0d7d65f4990c36f7fcebcc7b09b8fbb
+preview approved
+producer greenbelay 6.25.0
+
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg7UOvJ8myo4dhW907VFty7T/bUV
+RFQerK+MWJ4bjChwcAAAAUZ3JlZW5nYXRlLXByb3ZlbmFuY2UAAAAAAAAABnNoYTUxMgAA
+AFMAAAALc3NoLWVkMjU1MTkAAABAk6XhXOM1ycNak5Sb8Li2pTK6FfqnjhwZK5oi/KP/EZ
+lE2bbyswjuQixKAagSovK0VkES58EKT8xfi3ff0YxTCw==
+-----END SSH SIGNATURE-----
