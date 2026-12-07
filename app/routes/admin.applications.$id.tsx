@@ -268,10 +268,10 @@ function OverviewCallouts({
 }
 
 function actionToast(
-  result: { error: string } | { success: boolean; message: string },
+  actionReply: { error: string } | { success: boolean; message: string },
 ): { variant: "success" | "error"; key: string } | null {
-  if ("error" in result) return { variant: "error", key: result.error }
-  return result.success ? { variant: "success", key: result.message } : null
+  if ("error" in actionReply) return { variant: "error", key: actionReply.error }
+  return actionReply.success ? { variant: "success", key: actionReply.message } : null
 }
 
 // ---------------------------------------------------------------------------
@@ -817,7 +817,7 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
 const styles = css.create({
   // Keeps the tab list's bottom rule as wide as the tabs it scrolls.
   tabTrack: {
-    minWidth: "max-content",
+    minWidth: "min-content",
   },
   tabScroller: {
     overflowX: "auto",
