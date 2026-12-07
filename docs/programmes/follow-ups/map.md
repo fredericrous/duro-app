@@ -84,20 +84,23 @@ or closed as not worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
-2026-12-06, boundary: t14, t15, t16, t17 and t19 closed (PRs #220 to #224).
+2026-12-07, boundary: t29 to t36 and t38 to t43 closed (PRs #225 to #245;
+homelab #1469, #1479, #1483, #1485).
 
-- Filed 2026-12-06, within the Destination:
-  [t37](t37-homelab-tls-verification-on.md) release the chart, then turn
-  TLS verification back on in homelab (from t19);
-  [t38](t38-app-tabs-and-stats-overflow-at-390.md) the app detail tab row
-  and stat cards overflow at 390 (from t14);
-  [t39](t39-404-theme-render-test.md) a render test for the 404 theme
-  (from t17).
-- Open and ready: t29 to t39 (t24's and this fold's follow-ups); t28.
+- Filed 2026-12-07, within the Destination:
+  [t44](t44-mailer-smtp-host-tls-fails.md) the mailer cannot open TLS to
+  `SMTP_HOST` by name (found by t37; invite mail likely fails in production).
+- Held on the person: [t37](t37-homelab-tls-verification-on.md), the
+  signed-in checks (cert issue, admin revoke, OIDC login, invite mail); its
+  Handoff lists the steps. Expect the invite mail to fail on t44's fault.
 - The person's: [t27](t27-expired-cert-browser-test.md), the expired-cert
-  test on their own devices.
-- Lesson: a UI ticket's session holds at the push preview; the driver
-  serves it, asks the person, then lands it.
+  test on their own devices; [t28](t28-authelia-renew-host-prototype.md)
+  waits on it.
+- Open and ready: t44.
+- Lessons: a merge of main into a held UI branch changes its tree, so the
+  preview, implementation review and browser check run again on the new
+  head; a homelab PR held as trust-root merges only by a one-time lift of
+  the approval rule, at the person's word, restored at once.
 
 ## Not yet specified
 
