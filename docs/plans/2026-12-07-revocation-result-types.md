@@ -40,6 +40,12 @@ After merging `origin/main` (t29, t30, t31, t35, t39), 2026-12-07:
 - Production (`duro`, read-only query): `revoke_state` holds only NULL (10 rows) and `completed` (25), so the new defect does not fire on stored rows.
 - A row set to `revoke_state = 'bogus'`: `findBySerial` dies with `unknown revoke_state: bogus` (`CertificateRepo.server.test.ts`).
 
+After a second merge of `origin/main` (87aa476: t33, t37 and the fold PRs), 2026-12-07:
+
+- CI's typecheck failed on PR #236: t33's new test in `DevicesSection.test.tsx` typed `let state: string | null` and passed it as `revokeState` (TS2322).
+- 7ce824a types it `RevokeState | null` and imports the type (`DevicesSection.test.tsx:7`, `:191`). No other bare-string `revokeState` in `app/` reaches a `UserCertificate`; the raw `sql<…>` row shapes in tests read the column directly.
+- On 7ce824a: `pnpm typecheck` exit 0; `DevicesSection.test.tsx` passes.
+
 ## Implementation review
 
 - Round 1 (after the merge): approve-with-changes; verification gap, name `v` and five aliases all fixed. 49k, 57 s.
