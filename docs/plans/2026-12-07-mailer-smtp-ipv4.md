@@ -53,7 +53,7 @@ No homelab change to Stalwart's listeners or its Service (filed as a follow-up).
 
 ## Phases
 
-- [ ] Phase 1: add the option with a comment giving the reason in `app/lib/services/EmailService.server.ts`, and a test in `app/lib/services/EmailService.server.test.ts` that builds `EmailServiceLive` with the real nodemailer, configured through `ConfigProvider.fromMap` (not `process.env`). It stubs `os.networkInterfaces` (one external IPv4 and one external IPv6), `dns.Resolver.prototype.resolve4`/`resolve6` (one address each) and `net.connect` (captures its options, then throws, so no network is used), calls `sendNotificationEmail`, expects `EmailError`, and asserts the dial went to the IPv4 address with `localAddress: "0.0.0.0"`.
+- [x] Phase 1: add the option with a comment giving the reason in `app/lib/services/EmailService.server.ts`, and a test in `app/lib/services/EmailService.server.test.ts` that builds `EmailServiceLive` with the real nodemailer, configured through `ConfigProvider.fromMap` (not `process.env`). It stubs `os.networkInterfaces` (one external IPv4 and one external IPv6), `dns.Resolver.prototype.resolve4`/`resolve6` (one address each) and `net.connect` (captures its options, then throws, so no network is used), calls `sendNotificationEmail`, expects `EmailError`, and asserts the dial went to the IPv4 address with `localAddress: "0.0.0.0"`.
 - [ ] Phase 2: release duro-app `v1.72.0` with `amont land --tag v1.72.0`, once main CI (including typecheck) is `success` on the commit to be tagged; if a gate refuses, stop and fix it, never push the tag by hand (tag only; the release run bumps `chart/duro-app/Chart.yaml`). It also carries the other fixes merged since `v1.71.0`.
 - [ ] Phase 3, homelab pull request (merge bot): chart `1.71.0` to `1.72.0` in `kubernetes/homelab/apps/duro/helm-release.yaml`.
 
@@ -70,6 +70,12 @@ No homelab change to Stalwart's listeners or its Service (filed as a follow-up).
 - Phase 3: HelmRelease Ready on `1.72.0`; web and worker Ready on image `1.72.0`; the web server bundle and `build/worker/worker.js` both contain `localAddress`; in each pod `verify()` with `localAddress` passes by `SMTP_HOST` (a network check only, it also passed on `1.71.0`).
 - End to end: the `+t44` invite from Your steps is recorded as sent and the mail arrives.
 - Rollback: revert the homelab chart bump through a pull request (back to `1.71.0`; mail fails again, as today). Before Phase 3, confirm `git diff --stat v1.71.0 v1.72.0 -- app/lib/db/migrations` is empty, so the revert leaves no schema newer than the code; if it is not empty, state here what `1.71.0` does with the new data.
+
+## Observed
+
+- Phase 1: `EmailService.server.test.ts` 8 of 8 pass; with the option removed the new test fails (`expected { port: 587, … } to match object { host: '192.0.2.10', … }`); typecheck and lint pass; the pre-commit gate passed 28 checks.
+- No migration between `v1.71.0` and this branch (`git diff --stat v1.71.0 HEAD -- app/lib/db/migrations` is empty).
+- The relais run for Phase 1 stayed queued without starting; it was cancelled and the change was written by hand.
 
 ## Decision log
 
