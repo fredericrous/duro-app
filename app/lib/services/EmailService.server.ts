@@ -95,6 +95,15 @@ export const EmailServiceLive = Layer.scoped(
       port,
       secure: port === 465,
       auth: { user, pass },
+      // Dial IPv4 only. nodemailer 10 resolves A and AAAA itself and dials
+      // IPv6 first; Stalwart listens on IPv4 only, and the ambient mesh
+      // accepts the IPv6 connect then resets the TLS handshake, so the
+      // IPv4 fallback never runs. Binding an IPv4 local address makes
+      // nodemailer keep the IPv4 addresses; SNI still uses `host`. An
+      // IPv6-only SMTP host is not supported.
+      // holds-until: SMTP_HOST keeps an A record; drop once Stalwart's listeners
+      // bind [::] or stalwart-mail-external is single-stack (homelab follow-up).
+      localAddress: "0.0.0.0",
       tls: ca ? { ca, rejectUnauthorized: true } : undefined,
     }
 
