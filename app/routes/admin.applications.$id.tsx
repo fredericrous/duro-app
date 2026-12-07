@@ -215,6 +215,59 @@ const buildGrantColumns = (t: TFunction) => [
   }),
 ]
 
+function buildGrantRows(
+  grants: Grant[],
+  principalNameById: Map<string, string>,
+  roleNameById: Map<string, string>,
+  t: TFunction,
+): GrantRow[] {
+  return grants.map((g) => ({
+    id: g.id,
+    principalName: principalNameById.get(g.principalId) ?? g.principalId,
+    roleName: g.roleId ? (roleNameById.get(g.roleId) ?? g.roleId) : t("admin.applications.entitlementLabel"),
+    grantedBy: principalNameById.get(g.grantedBy) ?? g.grantedBy,
+    reason: g.reason,
+    expiresAt: g.expiresAt,
+    createdAt: g.createdAt,
+  }))
+}
+
+function OverviewCallouts({
+  pendingCount,
+  accessMode,
+  onReview,
+}: {
+  pendingCount: number
+  accessMode: string
+  onReview: () => void
+}) {
+  const { t } = useTranslation()
+  if (pendingCount > 0) {
+    return (
+      <Callout variant="info">
+        <Inline gap="sm" align="center" justify="between">
+          <Text>{t("admin.applications.pendingReview", { count: pendingCount })}</Text>
+          <Button variant="secondary" size="small" onClick={onReview}>
+            {t("admin.applications.review")}
+          </Button>
+        </Inline>
+      </Callout>
+    )
+  }
+  if (accessMode === "request" || accessMode === "invite_only") {
+    return <Callout variant="success">{t("admin.applications.caughtUp")}</Callout>
+  }
+  return null
+}
+
+type ActionResult = { success?: boolean; message?: string; error?: string }
+
+function actionToast(actionResult: ActionResult) {
+  if (actionResult.success && actionResult.message) return { variant: "success" as const, key: actionResult.message }
+  if (actionResult.error) return { variant: "error" as const, key: actionResult.error }
+  return null
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -261,11 +314,11 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
   // guard fires each result exactly once (incl. React StrictMode remounts).
   const lastCreateResult = useRef<unknown>(null)
   useEffect(() => {
-    const d = fetcher.data as { success?: boolean; message?: string; error?: string } | undefined
-    if (fetcher.state !== "idle" || !d || lastCreateResult.current === d) return
-    lastCreateResult.current = d
-    if (d.success && d.message) toast({ variant: "success", message: t(`admin.applications.action.${d.message}`) })
-    else if (d.error) toast({ variant: "error", message: t(`admin.applications.action.${d.error}`) })
+    const createResult = fetcher.data as ActionResult | undefined
+    if (fetcher.state !== "idle" || !createResult || lastCreateResult.current === createResult) return
+    lastCreateResult.current = createResult
+    const outcome = actionToast(createResult)
+    if (outcome) toast({ variant: outcome.variant, message: t(`admin.applications.action.${outcome.key}`) })
   }, [fetcher.state, fetcher.data, toast, t])
 
   const lastSettingsResult = useRef<unknown>(null)
@@ -281,15 +334,7 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
   const principalNameById = new Map<string, string>((principals as Principal[]).map((p) => [p.id, p.displayName]))
   const roleNameById = new Map<string, string>(roles.map((r) => [r.id, `${r.displayName} (${r.slug})`]))
 
-  const grantRows: GrantRow[] = (grants as Grant[]).map((g) => ({
-    id: g.id,
-    principalName: principalNameById.get(g.principalId) ?? g.principalId,
-    roleName: g.roleId ? (roleNameById.get(g.roleId) ?? g.roleId) : t("admin.applications.entitlementLabel"),
-    grantedBy: principalNameById.get(g.grantedBy) ?? g.grantedBy,
-    reason: g.reason,
-    expiresAt: g.expiresAt,
-    createdAt: g.createdAt,
-  }))
+  const grantRows = buildGrantRows(grants as Grant[], principalNameById, roleNameById, t)
 
   const roleColumns = useMemo(() => buildRoleColumns(t), [t])
   const entitlementColumns = useMemo(() => buildEntitlementColumns(t), [t])
@@ -346,46 +391,39 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
       </html.div>
 
       <Tabs.Root value={activeTab} onValueChange={setActiveTab}>
-        <Tabs.List>
-          <Tabs.Tab value="overview">{t("admin.applications.tabs.overview")}</Tabs.Tab>
-          <Tabs.Tab value="roles">
-            {t("admin.applications.tabs.roles")} (<AnimatedNumber value={roles.length} />)
-          </Tabs.Tab>
-          <Tabs.Tab value="entitlements">
-            {t("admin.applications.tabs.entitlements")} (<AnimatedNumber value={entitlements.length} />)
-          </Tabs.Tab>
-          <Tabs.Tab value="resources">
-            {t("admin.applications.tabs.resources")} (<AnimatedNumber value={resources.length} />)
-          </Tabs.Tab>
-          <Tabs.Tab value="grants">
-            {t("admin.applications.tabs.grants")} (<AnimatedNumber value={grants.length} />)
-          </Tabs.Tab>
-          <Tabs.Tab value="requests">
-            {t("admin.applications.tabs.requests")} (<AnimatedNumber value={pendingRequests.length} />)
-          </Tabs.Tab>
-          <Tabs.Tab value="approvals">
-            {t("admin.applications.tabs.approvals")} (<AnimatedNumber value={approvalPolicies.length} />)
-          </Tabs.Tab>
-          <Tabs.Tab value="settings">{t("admin.applications.tabs.settings")}</Tabs.Tab>
-        </Tabs.List>
+        <html.div style={styles.tabScroller}>
+          <Tabs.List>
+            <Tabs.Tab value="overview">{t("admin.applications.tabs.overview")}</Tabs.Tab>
+            <Tabs.Tab value="roles">
+              {t("admin.applications.tabs.roles")} (<AnimatedNumber value={roles.length} />)
+            </Tabs.Tab>
+            <Tabs.Tab value="entitlements">
+              {t("admin.applications.tabs.entitlements")} (<AnimatedNumber value={entitlements.length} />)
+            </Tabs.Tab>
+            <Tabs.Tab value="resources">
+              {t("admin.applications.tabs.resources")} (<AnimatedNumber value={resources.length} />)
+            </Tabs.Tab>
+            <Tabs.Tab value="grants">
+              {t("admin.applications.tabs.grants")} (<AnimatedNumber value={grants.length} />)
+            </Tabs.Tab>
+            <Tabs.Tab value="requests">
+              {t("admin.applications.tabs.requests")} (<AnimatedNumber value={pendingRequests.length} />)
+            </Tabs.Tab>
+            <Tabs.Tab value="approvals">
+              {t("admin.applications.tabs.approvals")} (<AnimatedNumber value={approvalPolicies.length} />)
+            </Tabs.Tab>
+            <Tabs.Tab value="settings">{t("admin.applications.tabs.settings")}</Tabs.Tab>
+          </Tabs.List>
+        </html.div>
 
         <html.div style={styles.tabContent}>
           {activeTab === "overview" && (
             <Stack gap="md">
-              {pendingRequests.length > 0 && (
-                <Callout variant="info">
-                  <Inline gap="sm" align="center" justify="between">
-                    <Text>{t("admin.applications.pendingReview", { count: pendingRequests.length })}</Text>
-                    <Button variant="secondary" size="small" onClick={() => setActiveTab("requests")}>
-                      {t("admin.applications.review")}
-                    </Button>
-                  </Inline>
-                </Callout>
-              )}
-              {pendingRequests.length === 0 &&
-                (application.accessMode === "request" || application.accessMode === "invite_only") && (
-                  <Callout variant="success">{t("admin.applications.caughtUp")}</Callout>
-                )}
+              <OverviewCallouts
+                pendingCount={pendingRequests.length}
+                accessMode={application.accessMode}
+                onReview={() => setActiveTab("requests")}
+              />
               <AppOverview
                 application={application}
                 roles={roles as Role[]}
@@ -769,6 +807,10 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
 }
 
 const styles = css.create({
+  tabScroller: {
+    overflowX: "auto",
+    maxWidth: "100%",
+  },
   tabContent: {
     paddingTop: spacing.md,
   },

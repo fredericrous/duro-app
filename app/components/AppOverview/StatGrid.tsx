@@ -12,8 +12,9 @@ interface StatGridProps {
 }
 
 export function StatGrid({ stats }: StatGridProps) {
+  // holds-until: greenrack publishes a min-column size token below gridColXs (200 px); 10rem fits 4 cards at the 840 px desktop content width.
   return (
-    <Grid columns={4} gap="md">
+    <Grid minColumnWidth="10rem" gap="md">
       {stats.map((s) => (
         <Card key={s.label} variant="outlined" size="default">
           <Stack gap="xs">

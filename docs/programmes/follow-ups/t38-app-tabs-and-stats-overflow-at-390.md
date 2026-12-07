@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -28,3 +28,11 @@ stays reachable, measured in a browser, with a preview. Or the greenrack
 ticket that owns it.
 
 Filed 2026-12-06 from the t14 Outcome (sibling residual).
+
+## Resolution
+
+decided-by: agent (scrolling tab row, wrapping stat grid; plan docs/plans/2026-12-07-app-tabs-stats-390.md)
+
+gist: the app detail tab row scrolls horizontally inside its own box and `StatGrid` wraps by `minColumnWidth` (2 columns at 390, 4 at 1280); `documentElement.scrollWidth` is 390 on `/admin/applications/<id>` and `/admin`, every tab reachable, measured in a browser.
+
+Follow-ups, filed in the inbox: ArrowRight focus can leave a tab partly clipped in the scroller; `10rem` is a raw length that wants a token (or an upstream smaller min-column token); the 1600 px tab scroller is not measured (320, 768, 1600 and 1920 px stat cards were).
