@@ -41,3 +41,4 @@ Not run (header restyle only; the browser check measured the look).
 ## Implementation review
 
 - implementation-review round 1: approve-with-changes. Fixed: results recorded (1), test uses English strings and checks asc then desc (2, 3), `holds-until:` marker (5). Finding 4 (the other four admin tables sort through the same `html.span`: access-requests, audit, grants, group-mappings) is filed as a follow-up in the ticket Resolution, not fixed here.
+- delta round: approve-with-changes; findings 1-5 resolved. New low finding (test takes expected text from the same `t`): `deliberate: the English strings were read in the browser check, and a missing locale fails the name lookup`.
