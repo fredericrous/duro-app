@@ -32,3 +32,18 @@ A chart release carrying t19's change, then two homelab PRs (worker, then
 web), each with its live check recorded. Rollback is reverting the values.
 
 Filed 2026-12-06 from the t19 Resolution.
+
+## Handoff
+
+2026-12-07, held on the person. Plan:
+`docs/plans/2026-12-07-homelab-tls-verification-on.md` (its `.reviews.md`
+holds the findings carried into implementation: read them before Phase 4).
+
+- Done: `v1.71.0` released; homelab #1478 (chart 1.71.0) merged and live
+  (`crl: published` from the new worker, both flags still `"0"`).
+- Waiting on the person: merge homelab #1479, which touches the trust root
+  (CI and the review-bot approval are on it):
+  <https://git.daddyshome.fr/fredericrous/homelab/pulls/1479>
+- Next, once #1479 is merged: check `duro/nas-vault-ca` has a `ca.crt` with
+  subject `nas-vault-internal-ca`, run the pre-C handshakes, then Phases 4
+  and 5.
