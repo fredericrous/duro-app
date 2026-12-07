@@ -227,6 +227,7 @@
       "revoked": "Certificate revoked.",
       "revokeFailed": "Revocation failed. Retry?",
       "revokeExpired": "This certificate has expired; there is nothing left to revoke.",
+      "nothingToRevoke": "Nothing to revoke",
       "revokeFailedRetrying": "Revocation failed; it will be retried automatically.",
       "revokeAbandoned": "Revocation failed and will not be retried automatically. Use “$t(devices.list.revokeFailed)” to try again.",
       "empty": "No devices yet.",

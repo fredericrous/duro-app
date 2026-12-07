@@ -245,7 +245,7 @@ describe("DevicesSection", () => {
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: t("devices.list.revokeFailed") })).toBeNull()
       expect(document.activeElement).not.toBe(document.body)
-      expect(document.activeElement).toHaveTextContent(t("devices.list.revokeExpired"))
+      expect(document.activeElement).toHaveTextContent(t("devices.list.nothingToRevoke"))
     })
   })
 

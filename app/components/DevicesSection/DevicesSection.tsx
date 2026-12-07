@@ -29,7 +29,6 @@ import {
   ToggleGroup,
   Tooltip,
   type ToastOptions,
-  VisuallyHidden,
 } from "@greenharness/greenrack-ui"
 
 /**
@@ -368,7 +367,7 @@ function RevokeCell({ cert, onRevoked }: { cert: UserCertificate; onRevoked: () 
     const focusLost = !document.activeElement || document.activeElement === document.body
     const target = triggerRef.current ?? pendingRef.current
     if (target && focusLost) target.focus()
-    // The pending text is where this flow ends.
+    // The status text is where this flow ends.
     if (target === pendingRef.current) restoreFocus.current = false
   }, [confirming, cert.revokeState])
 
@@ -419,12 +418,14 @@ function RevokeCell({ cert, onRevoked }: { cert: UserCertificate; onRevoked: () 
     )
   }
   // An expired failed revocation has nothing left to retry: offer no action.
-  // The hidden text is where focus lands after the refusal that brought the
+  // The text is where focus lands after the refusal that brought the
   // row here, instead of falling to the page.
   if (cert.revokeState === "failed" && !canRetryRevocation(cert, new Date())) {
     return (
       <html.span ref={pendingRef} tabIndex={-1}>
-        <VisuallyHidden>{t("devices.list.revokeExpired")}</VisuallyHidden>
+        <Text variant="bodySm" color="muted">
+          {t("devices.list.nothingToRevoke")}
+        </Text>
       </html.span>
     )
   }

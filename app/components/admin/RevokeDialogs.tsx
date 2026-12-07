@@ -48,16 +48,17 @@ export function BulkRevokeDialog({
           <Dialog.Close aria-label={t("common.close")} />
         </Dialog.Header>
         <Dialog.Body>
-          {/* Always mounted so the change to "nothing left" mid-dialog is announced. */}
-          <LiveRegion visuallyHidden>{noneLeft ? t("admin.users.certs.noneLeftToRevoke") : ""}</LiveRegion>
           <Stack gap="md">
-            <Text as="p">
-              {kind === "users"
-                ? t("admin.users.certs.confirmRevokeUsersBody", { count: userCount })
-                : certCount === 0
-                  ? t("admin.users.certs.noneLeftToRevoke")
-                  : t("admin.users.certs.confirmRevokeCertsBody", { count: certCount })}
-            </Text>
+            {/* Always mounted so the change to "nothing left" mid-dialog is announced. */}
+            <LiveRegion>
+              <Text as="p">
+                {kind === "users"
+                  ? t("admin.users.certs.confirmRevokeUsersBody", { count: userCount })
+                  : certCount === 0
+                    ? t("admin.users.certs.noneLeftToRevoke")
+                    : t("admin.users.certs.confirmRevokeCertsBody", { count: certCount })}
+              </Text>
+            </LiveRegion>
             {!noneLeft && (
               <Text as="p" color="muted" variant="bodySm">
                 {t("admin.users.certs.confirmRevokeWarning")}

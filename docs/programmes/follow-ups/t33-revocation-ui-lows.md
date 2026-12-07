@@ -41,7 +41,8 @@ gist: fixed the bulk dialog's announcement and close labels, the toast wording, 
 
 Fixed, each with its test:
 
-- Bulk dialog: a `LiveRegion` (always mounted, visually hidden) announces
+- Bulk dialog: the body text sits in an always-mounted `LiveRegion`, which
+  announces
   "No active certificate is left to revoke" when the last ticked cert leaves
   the active set; the footer button reads "Done" instead of a second "Close";
   the header close takes its label from `common.close`, so it reads
@@ -55,7 +56,8 @@ Fixed, each with its test:
   drift.
   The new wording has no test of its own beyond the existing toast tests.
 - Expired refusal: an expired failed row used to render nothing, dropping
-  focus to the page. It now renders a focusable hidden "expired" text, the
+  focus to the page. It now renders a focusable, visible "Nothing to revoke"
+  text, the
   same target the pending text is, so the existing restore effect lands on
   it ("moves focus to the expired text…" test).
 - `useCertPanel` assigns `onCloseRef.current` in an effect (cleared on
