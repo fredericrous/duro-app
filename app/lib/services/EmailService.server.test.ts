@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import dns from "node:dns"
 import net from "node:net"
 import os from "node:os"
-import { ConfigProvider, Effect, Layer, ManagedRuntime } from "effect"
-import { EmailService, EmailServiceDev, EmailServiceLive, escapeHtml } from "./EmailService.server"
+import tls from "node:tls"
+import { ConfigProvider, Effect, Either, Layer, ManagedRuntime } from "effect"
+import { EmailError, EmailService, EmailServiceDev, EmailServiceLive, escapeHtml } from "./EmailService.server"
 
 // The Live variant uses nodemailer + reads /certs/ca.crt + renders
 // React Email templates with i18n — full mockable surface but expensive.
@@ -72,23 +73,22 @@ describe("EmailService (Dev)", () => {
 })
 
 describe("EmailService (Live) transport", () => {
-  // SMTP_PORT is left unset (587), so nodemailer dials through net.connect.
-  const configLayer = Layer.setConfigProvider(
-    ConfigProvider.fromMap(
-      new Map([
-        ["SMTP_HOST", "smtp.example.test"],
-        ["SMTP_USER", "user"],
-        ["SMTP_PASS", "pass"],
-      ]),
-    ),
-  )
+  // Each case uses its own host: nodemailer caches DNS answers per host for
+  // the whole module, which would bypass the resolver stubs below.
+  const configLayer = (host: string, port?: string) =>
+    Layer.setConfigProvider(
+      ConfigProvider.fromMap(
+        new Map([
+          ["SMTP_HOST", host],
+          ["SMTP_USER", "user"],
+          ["SMTP_PASS", "pass"],
+          ...(port ? [["SMTP_PORT", port] as const] : []),
+        ]),
+      ),
+    )
 
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
-  it("dials the IPv4 address of a dual-stack SMTP host (t44)", async () => {
-    // A host with both families, as stalwart-mail-external is in the cluster.
+  // A host with both families, as stalwart-mail-external is in the cluster.
+  const stubDualStack = () => {
     vi.spyOn(os, "networkInterfaces").mockReturnValue({
       eth0: [
         {
@@ -112,30 +112,58 @@ describe("EmailService (Live) transport", () => {
     })
     vi.spyOn(dns.Resolver.prototype, "resolve4").mockImplementation(((
       _host: string,
-      cb: (e: null, a: string[]) => void,
-    ) => cb(null, ["192.0.2.10"])) as never)
+      callback: (error: null, addresses: string[]) => void,
+    ) => callback(null, ["192.0.2.10"])) as unknown as typeof dns.Resolver.prototype.resolve4)
     vi.spyOn(dns.Resolver.prototype, "resolve6").mockImplementation(((
       _host: string,
-      cb: (e: null, a: string[]) => void,
-    ) => cb(null, ["2001:db8::10"])) as never)
-    const dials: net.NetConnectOpts[] = []
-    vi.spyOn(net, "connect").mockImplementation(((opts: net.NetConnectOpts) => {
-      dials.push(opts)
-      throw new Error("no network in tests")
-    }) as never)
+      callback: (error: null, addresses: string[]) => void,
+    ) => callback(null, ["2001:db8::10"])) as unknown as typeof dns.Resolver.prototype.resolve6)
+  }
 
-    const result = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const e = yield* EmailService
-          return yield* Effect.either(e.sendNotificationEmail("a@example.com", "S", "H", "B"))
-        }),
-      ).pipe(Effect.provide(Layer.provide(EmailServiceLive, configLayer))),
+  const sendThrough = (host: string, port?: string) =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const emailService = yield* EmailService
+        return yield* Effect.either(emailService.sendNotificationEmail("a@example.com", "S", "H", "B"))
+      }).pipe(Effect.provide(Layer.provide(EmailServiceLive, configLayer(host, port)))),
     )
 
-    expect(result._tag).toBe("Left")
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("dials the IPv4 address of a dual-stack SMTP host on 587 (t44)", async () => {
+    stubDualStack()
+    const dials: net.NetConnectOpts[] = []
+    vi.spyOn(net, "connect").mockImplementation(((options: net.NetConnectOpts) => {
+      dials.push(options)
+      throw new Error("no network in tests")
+    }) as unknown as typeof net.connect)
+
+    const sendOutcome = await sendThrough("smtp587.example.test")
+
+    expect(Either.isLeft(sendOutcome) && sendOutcome.left).toBeInstanceOf(EmailError)
     expect(dials).toHaveLength(1)
     expect(dials[0]).toMatchObject({ host: "192.0.2.10", localAddress: "0.0.0.0" })
+  })
+
+  it("dials IPv4 over implicit TLS on 465 and keeps the host name for SNI (t44)", async () => {
+    stubDualStack()
+    const dials: tls.ConnectionOptions[] = []
+    vi.spyOn(tls, "connect").mockImplementation(((options: tls.ConnectionOptions) => {
+      dials.push(options)
+      throw new Error("no network in tests")
+    }) as unknown as typeof tls.connect)
+
+    const sendOutcome = await sendThrough("smtp465.example.test", "465")
+
+    expect(Either.isLeft(sendOutcome) && sendOutcome.left).toBeInstanceOf(EmailError)
+    expect(dials).toHaveLength(1)
+    expect(dials[0]).toMatchObject({
+      host: "192.0.2.10",
+      localAddress: "0.0.0.0",
+      servername: "smtp465.example.test",
+    })
   })
 })
 

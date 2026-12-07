@@ -101,6 +101,8 @@ export const EmailServiceLive = Layer.scoped(
       // IPv4 fallback never runs. Binding an IPv4 local address makes
       // nodemailer keep the IPv4 addresses; SNI still uses `host`. An
       // IPv6-only SMTP host is not supported.
+      // holds-until: SMTP_HOST keeps an A record; drop once Stalwart's listeners
+      // bind [::] or stalwart-mail-external is single-stack (homelab follow-up).
       localAddress: "0.0.0.0",
       tls: ca ? { ca, rejectUnauthorized: true } : undefined,
     }
