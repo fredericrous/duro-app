@@ -32,4 +32,15 @@ describe("Icon", () => {
     const url = svgDataUrl('<?xml version="1.0"?><!-- xmlns= --><svg viewBox="0 0 1 1"/>')
     expect(decodeURIComponent(url)).toContain('<svg xmlns="http://www.w3.org/2000/svg" viewBox')
   })
+
+  it("draws a currentColor icon as a mask in the text colour, still inert", () => {
+    const themed =
+      '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><path fill="currentColor" d="M0 0h1v1z"/></svg>'
+    const html = renderToStaticMarkup(<Icon svg={themed} size={32} />)
+    expect(html).toMatch(/^<span /)
+    expect(html).not.toContain("<img")
+    expect(html).not.toContain("<script")
+    expect(html).not.toContain("<svg")
+    expect(html).not.toMatch(/\sonload=/)
+  })
 })

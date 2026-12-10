@@ -1,4 +1,4 @@
-import { html } from "react-strict-dom"
+import { css, html } from "react-strict-dom"
 
 interface IconProps {
   svg: string
@@ -14,7 +14,6 @@ interface IconProps {
  * the browser's own and has no list.
  */
 export function svgDataUrl(svg: string): string {
-  // holds-until: a themed (currentColor) icon path replaces this; follow-up filed with an-t130's closure.
   // Inline markup tolerates a missing namespace; a standalone image does not.
   const root = /<svg\b[^>]*>/.exec(svg)?.[0]
   if (root && !/\sxmlns=/.test(root))
@@ -22,7 +21,40 @@ export function svgDataUrl(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
+/**
+ * An icon drawn with `currentColor` has no colour of its own: inside an image
+ * it paints black, unreadable in dark mode. Such an icon is single-colour by
+ * construction, so its alpha is used as a CSS mask over a box filled with the
+ * surrounding text colour. The mask is the same data URL, so it stays inert:
+ * no SVG DOM, no script, no subresource.
+ */
+export function usesCurrentColor(svg: string): boolean {
+  return /currentcolor/i.test(svg)
+}
+
+const styles = css.create({
+  mask: {
+    display: "inline-block",
+    flexShrink: 0,
+    backgroundColor: "currentColor",
+    maskRepeat: "no-repeat",
+    maskPosition: "center",
+    maskSize: "contain",
+    WebkitMaskRepeat: "no-repeat",
+    WebkitMaskPosition: "center",
+    WebkitMaskSize: "contain",
+  },
+  size: (size: number, url: string) => ({
+    width: size,
+    height: size,
+    maskImage: `url("${url}")`,
+    WebkitMaskImage: `url("${url}")`,
+  }),
+})
+
 export function Icon({ svg, size = 24 }: IconProps) {
   if (!svg) return null
-  return <html.img src={svgDataUrl(svg)} alt="" width={size} height={size} />
+  const url = svgDataUrl(svg)
+  if (usesCurrentColor(svg)) return <html.span aria-hidden={true} style={[styles.mask, styles.size(size, url)]} />
+  return <html.img src={url} alt="" width={size} height={size} />
 }
