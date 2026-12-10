@@ -2,6 +2,7 @@ import { Suspense, use } from "react"
 import { Effect, Either, Schema } from "effect"
 import type { Route } from "./+types/home"
 import { getVisibleApps, loadApps } from "~/lib/apps.server"
+import { tilesBySlug } from "~/lib/tileId"
 import { config, isOriginAllowed } from "~/lib/config.server"
 import { Header } from "~/components/Header/Header"
 import { AppGrid } from "~/components/AppGrid/AppGrid"
@@ -53,7 +54,7 @@ async function loadHomeData(request: Request): Promise<HomeData> {
     // none of these). Recover those from apps.json by slug so the grid keeps
     // its icons, real categories, and working launch links. Apps not in
     // apps.json still render (name from the DB), just unstyled + no link.
-    const staticBySlug = new Map(loadApps().map((a) => [a.id, a]))
+    const staticBySlug = tilesBySlug(loadApps())
     visibleApps = await runEffect(
       Effect.gen(function* () {
         const appRepo = yield* ApplicationRepo

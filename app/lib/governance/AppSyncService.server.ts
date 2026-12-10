@@ -5,7 +5,7 @@ import { ApplicationRepo, type ApplicationRepoError } from "./ApplicationRepo.se
 import { RbacRepo, type RbacRepoError } from "./RbacRepo.server"
 import { ConnectedSystemRepo, type ConnectedSystemRepoError } from "./ConnectedSystemRepo.server"
 import { ConnectorMappingRepo, type ConnectorMappingRepoError } from "./ConnectorMappingRepo.server"
-import { slugOfTileId } from "~/lib/tileId"
+import { byTileIdPrecedence, slugOfTileId } from "~/lib/tileId"
 import { seedDefaultRbac } from "./defaultRbac.server"
 import { PluginRegistry, type ProvisioningTemplateRegistration } from "~/lib/plugins/PluginRegistry.server"
 
@@ -32,13 +32,13 @@ export type ConditionalSyncResult =
 
 /**
  * One application per slug. Two tiles that share a bare name in different
- * namespaces cannot both own the slug: the first by id order keeps it, the rest
+ * namespaces cannot both own the slug: a bare id first, then id order, keeps it, the rest
  * stay tiles on the dashboard but get no governance row until one is renamed.
  */
 export const appsBySlug = (clusterApps: readonly ClusterApp[]): { apps: ClusterApp[]; shadowed: string[] } => {
   const seen = new Map<string, ClusterApp>()
   const shadowed: string[] = []
-  for (const app of [...clusterApps].sort((a, b) => a.id.localeCompare(b.id))) {
+  for (const app of [...clusterApps].sort(byTileIdPrecedence)) {
     const slug = slugOfTileId(app.id)
     if (seen.has(slug)) shadowed.push(app.id)
     else seen.set(slug, { ...app, id: slug })
@@ -123,11 +123,6 @@ export const AppSyncServiceLive = Layer.effect(
     const registry = yield* PluginRegistry
     const sql = yield* SqlClient.SqlClient
 
-    /**
-     * Idempotent backfill of additional roles, ConnectedSystem, and ConnectorMappings
-     * for plugin-provisioned apps. Templates are declared by the plugins themselves
-     * and indexed by the PluginRegistry at startup.
-     */
     const ensureAdditionalRole = (
       appId: string,
       slug: string,
@@ -151,6 +146,11 @@ export const AppSyncServiceLive = Layer.effect(
         }
       })
 
+    /**
+     * Idempotent backfill of additional roles, ConnectedSystem, and ConnectorMappings
+     * for plugin-provisioned apps. Templates are declared by the plugins themselves
+     * and indexed by the PluginRegistry at startup.
+     */
     const ensurePluginProvisioning = (appId: string, slug: string) =>
       Effect.gen(function* () {
         const templates = registry.getTemplatesForApp(slug)
