@@ -13,10 +13,13 @@ interface IconProps {
  * the browser's own and has no list.
  */
 export function svgDataUrl(svg: string): string {
+  // Inline markup tolerates a missing namespace; a standalone image does not.
+  if (!/<svg[^>]*\sxmlns=/.test(svg)) svg = svg.replace(/<svg\b/, '<svg xmlns="http://www.w3.org/2000/svg"')
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
 export function Icon({ svg, size = 24, className }: IconProps) {
+  if (!svg) return null
   // eslint-disable-next-line greenrack/no-raw-html-element -- the icon must be an <img> so the browser sandboxes the SVG; the design-system Box cannot render one
   return <img src={svgDataUrl(svg)} alt="" width={size} height={size} className={className} />
 }

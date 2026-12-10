@@ -21,4 +21,10 @@ describe("Icon", () => {
     const url = svgDataUrl(hostile)
     expect(decodeURIComponent(url.slice(url.indexOf(",") + 1))).toBe(hostile)
   })
+
+  it("adds the SVG namespace an image needs and renders nothing for an empty icon", () => {
+    const url = svgDataUrl('<svg viewBox="0 0 1 1"/>')
+    expect(decodeURIComponent(url)).toContain('xmlns="http://www.w3.org/2000/svg"')
+    expect(renderToStaticMarkup(<Icon svg="" />)).toBe("")
+  })
 })
