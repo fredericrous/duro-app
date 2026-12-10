@@ -32,7 +32,7 @@ export function usesCurrentColor(svg: string): boolean {
   const body = svg.replace(/<!--[\s\S]*?-->/g, "")
   let themed = false
   for (const m of body.matchAll(
-    /(?:^|[\s;"'])(?:fill|stroke|stop-color|flood-color|color)\s*[:=]\s*["']?([^"';\s>/]+)/gi,
+    /(?:^|[\s;"'{])(?:fill|stroke|stop-color|flood-color|lighting-color|color)\s*[:=]\s*["']?([^"';\s>/}]+)/gi,
   )) {
     const value = (m[1] ?? "").toLowerCase()
     if (value === "currentcolor") themed = true

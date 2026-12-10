@@ -50,6 +50,10 @@ describe("Icon", () => {
     expect(usesCurrentColor('<svg><!-- fill="currentColor" --><path fill="#e00"/></svg>')).toBe(false)
     expect(usesCurrentColor('<svg><path fill="#e00"/><path stroke="currentColor"/></svg>')).toBe(false)
     expect(usesCurrentColor('<svg color="red"><path fill="currentColor"/></svg>')).toBe(false)
+    expect(
+      usesCurrentColor('<svg><style>.a{fill:#e00}</style><path class="a"/><path fill="currentColor"/></svg>'),
+    ).toBe(false)
+    expect(usesCurrentColor('<svg><style>.a{fill:currentColor}</style><path class="a"/></svg>')).toBe(true)
     expect(usesCurrentColor('<svg><title>currentColor</title><path fill="#000"/></svg>')).toBe(false)
   })
 

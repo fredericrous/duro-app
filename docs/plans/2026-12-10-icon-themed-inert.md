@@ -10,11 +10,12 @@ ticket: homelab:agents-many-nodes/an-t139-duro-app-themed-inert-icons
 an-t130 renders a DashboardApp icon as an `<img>` from a data URL, which is
 inert but paints `currentColor` black (unreadable in dark mode).
 
-Choice: an icon whose markup contains `currentColor` is single-colour by
-construction, so it is drawn as a CSS `mask-image` (the same data URL) over a
+Choice: an icon whose every paint value (fill, stroke, stop-color, ..., in
+attributes, `style=` or a `<style>` block) is `currentColor`, `none`, `inherit`,
+`transparent` or `url(...)`, with at least one `currentColor`, is drawn as a CSS `mask-image` (the same data URL) over a
 span with `background-color: currentColor`. No SVG DOM, no script, no
 subresource; the colour follows the surrounding text colour in both themes.
-Any other icon stays an `<img>` and keeps its own colours. The `holds-until`
+Any other icon (a fixed colour anywhere) stays an `<img>` and keeps its own colours. The `holds-until`
 note in `Icon.tsx` is removed. Callers are unchanged.
 
 Rejected: rewriting `currentColor` to a token before encoding (the theme is
