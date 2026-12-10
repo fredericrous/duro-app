@@ -2,7 +2,7 @@ FROM node:24-alpine3.25 AS builder
 WORKDIR /app
 # holds-until: the base is bumped past Alpine 3.25, or Alpine rebuilds a pinned
 # package and drops its old -rN from the 3.25 index; re-pin then (hadolint DL3018).
-RUN apk add --no-cache python3=3.14.10-r1 make=4.4.1-r4 g++=15.2.0-r9
+RUN apk add --no-cache python3=3.14.11-r0 make=4.4.1-r4 g++=15.2.0-r9
 COPY package.json pnpm-lock.yaml .npmrc ./
 # Base registry → in-cluster Verdaccio mirror in CI (all deps are public npm,
 # incl. the scoped packages). Public default keeps local builds working.
