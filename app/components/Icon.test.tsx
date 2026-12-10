@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
-import { Icon, svgDataUrl } from "./Icon"
+import { Icon, svgDataUrl, usesCurrentColor } from "./Icon"
 
 const hostile =
   '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><rect width="1" height="1"/></svg>'
@@ -42,5 +42,20 @@ describe("Icon", () => {
     expect(html).not.toContain("<script")
     expect(html).not.toContain("<svg")
     expect(html).not.toMatch(/\sonload=/)
+  })
+
+  it("keeps the mask for single-colour icons only", () => {
+    expect(usesCurrentColor('<svg><path fill="currentColor" d="M0 0"/></svg>')).toBe(true)
+    expect(usesCurrentColor('<svg><path style="stroke: currentColor" fill="none"/></svg>')).toBe(true)
+    expect(usesCurrentColor('<svg><!-- fill="currentColor" --><path fill="#e00"/></svg>')).toBe(false)
+    expect(usesCurrentColor('<svg><path fill="#e00"/><path stroke="currentColor"/></svg>')).toBe(false)
+    expect(usesCurrentColor('<svg color="red"><path fill="currentColor"/></svg>')).toBe(false)
+    expect(usesCurrentColor('<svg><title>currentColor</title><path fill="#000"/></svg>')).toBe(false)
+  })
+
+  it("renders a mixed-colour icon as an image and the mask as a hidden span", () => {
+    const mixed = '<svg viewBox="0 0 1 1"><path fill="#e00"/><path stroke="currentColor"/></svg>'
+    expect(renderToStaticMarkup(<Icon svg={mixed} />)).toMatch(/^<img /)
+    expect(renderToStaticMarkup(<Icon svg='<svg><path fill="currentColor"/></svg>' />)).toContain('aria-hidden="true"')
   })
 })

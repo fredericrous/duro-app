@@ -29,7 +29,16 @@ export function svgDataUrl(svg: string): string {
  * no SVG DOM, no script, no subresource.
  */
 export function usesCurrentColor(svg: string): boolean {
-  return /currentcolor/i.test(svg)
+  const body = svg.replace(/<!--[\s\S]*?-->/g, "")
+  let themed = false
+  for (const m of body.matchAll(
+    /(?:^|[\s;"'])(?:fill|stroke|stop-color|flood-color|color)\s*[:=]\s*["']?([^"';\s>/]+)/gi,
+  )) {
+    const value = (m[1] ?? "").toLowerCase()
+    if (value === "currentcolor") themed = true
+    else if (!["none", "inherit", "transparent"].includes(value) && !value.startsWith("url(")) return false
+  }
+  return themed
 }
 
 const styles = css.create({
@@ -37,6 +46,7 @@ const styles = css.create({
     display: "inline-block",
     flexShrink: 0,
     backgroundColor: "currentColor",
+    forcedColorAdjust: "none",
     maskRepeat: "no-repeat",
     maskPosition: "center",
     maskSize: "contain",
