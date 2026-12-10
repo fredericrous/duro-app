@@ -22,6 +22,9 @@ Tile IDs: duro-app keys a tile by the operator's `id` only as a map key
 `slug` column; none is a URL path segment, so `<namespace>/<name>` already
 works. A loader test locks it.
 
-Verification: Icon.test.tsx with the hostile SVG (script + onload=): expected
-no `<script`, `<svg` or ` onload=` in the markup, got it (vitest passes);
-catalog.test.tsx with id `media/jellyfin`: both maps keyed by it, passes.
+Verification (observed): the hostile SVG (script + onload=) renders as
+`<img src="data:image/svg+xml;charset=utf-8,%3Csvg...">`, no `<script`, `<svg`
+or ` onload=` in the markup. `<svg viewBox="0 0 1 1"/>` decodes to contain the
+xmlns, also behind an XML prolog and comment; `svg=""` renders "". Tile id
+`media/jellyfin` keys both loader maps. Icon renders through `html.img`, no
+lint disable. The `currentColor` follow-up is filed with the ticket closure.

@@ -27,4 +27,9 @@ describe("Icon", () => {
     expect(decodeURIComponent(url)).toContain('xmlns="http://www.w3.org/2000/svg"')
     expect(renderToStaticMarkup(<Icon svg="" />)).toBe("")
   })
+
+  it("finds the root tag behind an XML prolog and comment", () => {
+    const url = svgDataUrl('<?xml version="1.0"?><!-- xmlns= --><svg viewBox="0 0 1 1"/>')
+    expect(decodeURIComponent(url)).toContain('<svg xmlns="http://www.w3.org/2000/svg" viewBox')
+  })
 })
