@@ -5,6 +5,7 @@ import { ApplicationRepo, type ApplicationRepoError } from "./ApplicationRepo.se
 import { RbacRepo, type RbacRepoError } from "./RbacRepo.server"
 import { ConnectedSystemRepo, type ConnectedSystemRepoError } from "./ConnectedSystemRepo.server"
 import { ConnectorMappingRepo, type ConnectorMappingRepoError } from "./ConnectorMappingRepo.server"
+import { byTileIdPrecedence, slugOfTileId } from "~/lib/tileId"
 import { seedDefaultRbac } from "./defaultRbac.server"
 import { PluginRegistry, type ProvisioningTemplateRegistration } from "~/lib/plugins/PluginRegistry.server"
 
@@ -28,6 +29,42 @@ export interface SyncResult {
 export type ConditionalSyncResult =
   | { readonly changed: false }
   | { readonly changed: true; readonly result: SyncResult; readonly etag: string | null }
+
+/**
+ * One application per slug. Two tiles that share a bare name in different
+ * namespaces cannot both own the slug: a bare id first, then id order, keeps it, the rest
+ * stay tiles on the dashboard but get no governance row until one is renamed.
+ */
+export const appsBySlug = (clusterApps: readonly ClusterApp[]): { apps: ClusterApp[]; shadowed: string[] } => {
+  const seen = new Map<string, ClusterApp>()
+  const shadowed: string[] = []
+  for (const app of [...clusterApps].sort(byTileIdPrecedence)) {
+    const slug = slugOfTileId(app.id)
+    if (seen.has(slug)) shadowed.push(app.id)
+    else seen.set(slug, { ...app, id: slug })
+  }
+  return { apps: [...seen.values()], shadowed }
+}
+
+/**
+ * The operator's list as one application per slug. An empty list is never
+ * "every app was removed"; it is an operator that has not filled its cache yet,
+ * and syncing it would disable them all.
+ */
+const prepareClusterApps = (operatorApps: readonly ClusterApp[]) =>
+  Effect.gen(function* () {
+    if (operatorApps.length === 0) {
+      return yield* new AppSyncError({ message: "Operator returned no apps; refusing to sync an empty list" })
+    }
+    const { apps, shadowed } = appsBySlug(operatorApps)
+    if (shadowed.length > 0) {
+      yield* Effect.logWarning(
+        `app sync: ${shadowed.length} tile(s) share a bare name with another namespace and get no application: ` +
+          shadowed.join(", "),
+      )
+    }
+    return apps
+  })
 
 /**
  * The disable guard. A sync disables every previously synced app missing from
@@ -86,6 +123,29 @@ export const AppSyncServiceLive = Layer.effect(
     const registry = yield* PluginRegistry
     const sql = yield* SqlClient.SqlClient
 
+    const ensureAdditionalRole = (
+      appId: string,
+      slug: string,
+      roleDef: NonNullable<ProvisioningTemplateRegistration["template"]["additionalRoles"]>[number],
+    ) =>
+      Effect.gen(function* () {
+        const role = yield* rbac
+          .ensureRole(appId, roleDef.slug, roleDef.displayName, roleDef.description)
+          .pipe(Effect.mapError(wrapRbacRepoErr(`Failed to ensure additional role ${roleDef.slug} for ${slug}`)))
+        if (!roleDef.entitlements) return
+
+        const ents = yield* rbac
+          .listEntitlements(appId)
+          .pipe(Effect.mapError(wrapRbacRepoErr(`Failed to list entitlements for ${slug}`)))
+        for (const entSlug of roleDef.entitlements) {
+          const ent = ents.find((e) => e.slug === entSlug)
+          if (!ent) continue
+          yield* rbac
+            .attachEntitlement(role.id, ent.id)
+            .pipe(Effect.mapError(wrapRbacRepoErr(`Failed to attach ${entSlug} to ${roleDef.slug}`)))
+        }
+      })
+
     /**
      * Idempotent backfill of additional roles, ConnectedSystem, and ConnectorMappings
      * for plugin-provisioned apps. Templates are declared by the plugins themselves
@@ -94,31 +154,10 @@ export const AppSyncServiceLive = Layer.effect(
     const ensurePluginProvisioning = (appId: string, slug: string) =>
       Effect.gen(function* () {
         const templates = registry.getTemplatesForApp(slug)
-        if (templates.length === 0) return
-
         for (const reg of templates) {
-          if (reg.template.additionalRoles) {
-            for (const roleDef of reg.template.additionalRoles) {
-              const role = yield* rbac
-                .ensureRole(appId, roleDef.slug, roleDef.displayName, roleDef.description)
-                .pipe(Effect.mapError(wrapRbacRepoErr(`Failed to ensure additional role ${roleDef.slug} for ${slug}`)))
-
-              if (roleDef.entitlements) {
-                const ents = yield* rbac
-                  .listEntitlements(appId)
-                  .pipe(Effect.mapError(wrapRbacRepoErr(`Failed to list entitlements for ${slug}`)))
-                for (const entSlug of roleDef.entitlements) {
-                  const ent = ents.find((e) => e.slug === entSlug)
-                  if (ent) {
-                    yield* rbac
-                      .attachEntitlement(role.id, ent.id)
-                      .pipe(Effect.mapError(wrapRbacRepoErr(`Failed to attach ${entSlug} to ${roleDef.slug}`)))
-                  }
-                }
-              }
-            }
+          for (const roleDef of reg.template.additionalRoles ?? []) {
+            yield* ensureAdditionalRole(appId, slug, roleDef)
           }
-
           yield* ensureSinglePlugin(appId, slug, reg)
         }
       })
@@ -187,13 +226,9 @@ export const AppSyncServiceLive = Layer.effect(
         }
       })
 
-    const syncApps = (clusterApps: readonly ClusterApp[]) =>
+    const syncApps = (operatorApps: readonly ClusterApp[]) =>
       Effect.gen(function* () {
-        // An empty list is never "every app was removed"; it is an operator
-        // that has not filled its cache yet. Syncing it would disable them all.
-        if (clusterApps.length === 0) {
-          return yield* new AppSyncError({ message: "Operator returned no apps; refusing to sync an empty list" })
-        }
+        const clusterApps = yield* prepareClusterApps(operatorApps)
 
         const existingApps = yield* appRepo.list().pipe(Effect.mapError(wrapAppRepoErr("Failed to list applications")))
 

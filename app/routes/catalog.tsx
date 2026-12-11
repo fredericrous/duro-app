@@ -26,6 +26,7 @@ import { RequestAccessDialog } from "~/components/RequestAccessDialog/RequestAcc
 import { AppSearchBar, AppSearchBarSkeleton } from "~/components/AppSearchBar/AppSearchBar"
 import { runEffect } from "~/lib/runtime.server"
 import { loadApps } from "~/lib/apps.server"
+import { tilesBySlug } from "~/lib/tileId"
 import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
 import {
   loadAppsCatalogForPrincipal,
@@ -76,9 +77,9 @@ export async function loader({ request }: Route.LoaderArgs) {
   // no URL of their own (the operator's DashboardApps do).
   const urlBySlug: Record<string, string> = {}
   try {
-    for (const a of loadApps()) {
-      if (a.id && a.icon) iconBySlug[a.id] = a.icon
-      if (a.id && a.url) urlBySlug[a.id] = a.url
+    for (const [slug, a] of tilesBySlug(loadApps())) {
+      if (a.icon) iconBySlug[slug] = a.icon
+      if (a.url) urlBySlug[slug] = a.url
     }
   } catch {
     // loadApps reads /data/apps.json — falls through to default if missing.

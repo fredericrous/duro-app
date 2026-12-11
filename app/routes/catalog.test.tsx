@@ -66,7 +66,7 @@ describe("/catalog loader — iconBySlug map", () => {
     })
   })
 
-  it("keys icons and urls by a namespace-qualified tile id", async () => {
+  it("keys icons and urls by the bare slug of a namespace-qualified tile id", async () => {
     mockGetAuth.mockResolvedValue({ user: "alice", sub: "alice-sub", groups: [] } as never)
     mockLoadApps.mockReturnValue([
       {
@@ -83,8 +83,8 @@ describe("/catalog loader — iconBySlug map", () => {
     const result = await callLoader(loader, { url: "http://localhost/catalog" })
     const data = expectData<{ iconBySlug: Record<string, string>; urlBySlug: Record<string, string> }>(result)
 
-    expect(data.iconBySlug["media/jellyfin"]).toBe("<svg-jf/>")
-    expect(data.urlBySlug["media/jellyfin"]).toBe("https://j")
+    expect(data.iconBySlug["jellyfin"]).toBe("<svg-jf/>")
+    expect(data.urlBySlug["jellyfin"]).toBe("https://j")
   })
 
   it("returns an empty iconBySlug when loadApps throws", async () => {

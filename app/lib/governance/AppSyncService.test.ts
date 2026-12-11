@@ -123,6 +123,40 @@ const seedExistingApps = (
 // ---------------------------------------------------------------------------
 
 describe("AppSyncService", () => {
+  const qualified: ClusterApp[] = clusterApps.map((a) => ({ ...a, id: `media/${a.id}` }))
+
+  it("keys applications on the bare name of a namespace-qualified tile id", async () => {
+    const result = await Effect.gen(function* () {
+      yield* seedExistingApps([{ slug: "jellyfin", displayName: "Jellyfin" }])
+      const sync = yield* AppSyncService
+      const r = yield* sync.syncFromCluster()
+      const apps = yield* (yield* ApplicationRepo).list()
+      return { r, slugs: apps.map((a) => a.slug).sort(), jelly: apps.find((a) => a.slug === "jellyfin") }
+    }).pipe(Effect.provide(layersFor(qualified)), Effect.runPromise)
+
+    expect(result.r.created).toBe(2)
+    expect(result.r.disabled).toBe(0)
+    expect(result.slugs).toEqual(expect.arrayContaining(["gitea", "grafana", "jellyfin"]))
+    expect(result.slugs.some((s) => s.includes("/"))).toBe(false)
+    expect(result.jelly?.enabled).toBe(true)
+  })
+
+  it("gives a bare name shared by two namespaces one application", async () => {
+    const twins: ClusterApp[] = [
+      { ...clusterApps[0], id: "media/jellyfin" },
+      { ...clusterApps[0], id: "kids/jellyfin" },
+    ]
+    const result = await Effect.gen(function* () {
+      const sync = yield* AppSyncService
+      const r = yield* sync.syncFromCluster()
+      const apps = yield* (yield* ApplicationRepo).list()
+      return { r, slugs: apps.map((a) => a.slug) }
+    }).pipe(Effect.provide(layersFor(twins)), Effect.runPromise)
+
+    expect(result.r.created).toBe(1)
+    expect(result.slugs.filter((s) => s === "jellyfin")).toHaveLength(1)
+  })
+
   it("creates apps that don't exist in DB", async () => {
     const result = await Effect.gen(function* () {
       const sync = yield* AppSyncService
