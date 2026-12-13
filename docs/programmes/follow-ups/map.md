@@ -1,3 +1,7 @@
++++
+status = "standing"
++++
+
 # duro-app: follow-ups found while doing other work
 
 ## Destination
