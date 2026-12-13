@@ -615,17 +615,22 @@ describe("CertRevealPage guided steps", () => {
     const visibility = vi.spyOn(document, "visibilityState", "get")
     // The listener attaches in a mount effect that may land after the button is
     // found, so a leave-and-return fired too early is lost: repeat it until seen.
-    await waitFor(() => {
-      visibility.mockReturnValue("hidden")
-      act(() => {
-        document.dispatchEvent(new Event("visibilitychange"))
+    // `finally` restores the spy even when the wait times out; vitest does not
+    // restore mocks between tests here.
+    try {
+      await waitFor(() => {
+        visibility.mockReturnValue("hidden")
+        act(() => {
+          document.dispatchEvent(new Event("visibilitychange"))
+        })
+        visibility.mockReturnValue("visible")
+        act(() => {
+          document.dispatchEvent(new Event("visibilitychange"))
+        })
+        expect(screen.getByRole("button", { name: t("certReveal.installStep.back") })).toBeInTheDocument()
       })
-      visibility.mockReturnValue("visible")
-      act(() => {
-        document.dispatchEvent(new Event("visibilitychange"))
-      })
-      expect(screen.getByRole("button", { name: t("certReveal.installStep.back") })).toBeInTheDocument()
-    })
-    visibility.mockRestore()
+    } finally {
+      visibility.mockRestore()
+    }
   })
 })
