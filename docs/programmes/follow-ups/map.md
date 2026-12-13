@@ -85,8 +85,16 @@ or closed as not worth doing. Reached when no ticket here is open.
   the NAS Vault CA is in duro's bundle; the chart builds the bundle
   (`NODE_EXTRA_CA_CERTS`, `internalCA.extra`), homelab does the rest
   (PR #220).
+- [t32](t32-identities-sort-header-keyboard.md): the identities sort
+  header is a real button (Tab, Enter, Space) whose name carries a hidden
+  "sorted ascending/descending"; greenrack's HeaderCell takes no
+  `aria-sort`, so the cell carries none until it gains one (PR #230).
 
 ## Handoff
+
+2026-12-13, boundary: t32 closed (PR #230). Filed
+[t45](t45-sort-headers-keyboard-siblings.md): the same click-only sort on
+four other admin tables, within the Destination. Open and ready: t45.
 
 2026-12-07, boundary: t29 to t36 and t38 to t43 closed (PRs #225 to #245;
 homelab #1469, #1479, #1483, #1485).
