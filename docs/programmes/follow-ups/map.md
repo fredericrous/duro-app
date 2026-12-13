@@ -97,7 +97,11 @@ or closed as not worth doing. Reached when no ticket here is open.
 
 2026-12-13, boundary: t32 closed (PR #230). Filed
 [t45](t45-sort-headers-keyboard-siblings.md): the same click-only sort on
-four other admin tables, within the Destination. Open and ready: t45.
+four other admin tables, within the Destination. t36 also closed (PR #227);
+filed [t46](t46-reveal-test-mock-restore-on-timeout.md), within the
+Destination: the implementation review of #227 flagged that a timed-out
+`waitFor` skips the visibility spy's restore; not checked. Open and ready:
+t45, t46.
 
 2026-12-07, boundary: t29 to t36 and t38 to t43 closed (PRs #225 to #245;
 homelab #1469, #1479, #1483, #1485).
@@ -112,10 +116,6 @@ homelab #1469, #1479, #1483, #1485).
   test on their own devices; [t28](t28-authelia-renew-host-prototype.md)
   waits on it.
 - Open and ready: t44.
-- 2026-12-13, fold: t36 closed (PR #227, merged 2026-12-06). Filed
-  [t46](t46-reveal-test-mock-restore-on-timeout.md), within the
-  Destination (open and ready): the implementation review of #227 flagged that a timed-out
-  `waitFor` skips the visibility spy's restore; not checked.
 - Lessons: a merge of main into a held UI branch changes its tree, so the
   preview, implementation review and browser check run again on the new
   head; a homelab PR held as trust-root merges only by a one-time lift of
