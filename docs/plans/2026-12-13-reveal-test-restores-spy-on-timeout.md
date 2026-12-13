@@ -14,7 +14,7 @@ MSW and cleans up, so the spy leaks into later tests. Wrap the wait in
 
 ## Code review
 
-- duro-app: none (one test file, no component or production code; a react profile reviewer was run twice and approved both times, but the push hook did not record it)
+- duro-app: none — one test file, no component or production code; the react profile reviewer approved it twice
 
 ## Verification
 
