@@ -88,8 +88,16 @@ or closed as not worth doing. Reached when no ticket here is open.
 - [t36](t36-reveal-token-test-flake.md): the cert reveal flake was a timing
   assumption in its two tests, not the route; both now wait with `waitFor`,
   and the route is unchanged (PR #227).
+- [t32](t32-identities-sort-header-keyboard.md): the identities sort
+  header is a real button (Tab, Enter, Space) whose name carries a hidden
+  "sorted ascending/descending"; greenrack's HeaderCell takes no
+  `aria-sort`, so the cell carries none until it gains one (PR #230).
 
 ## Handoff
+
+2026-12-13, boundary: t32 closed (PR #230). Filed
+[t45](t45-sort-headers-keyboard-siblings.md): the same click-only sort on
+four other admin tables, within the Destination. Open and ready: t45.
 
 2026-12-07, boundary: t29 to t36 and t38 to t43 closed (PRs #225 to #245;
 homelab #1469, #1479, #1483, #1485).
@@ -103,10 +111,10 @@ homelab #1469, #1479, #1483, #1485).
 - The person's: [t27](t27-expired-cert-browser-test.md), the expired-cert
   test on their own devices; [t28](t28-authelia-renew-host-prototype.md)
   waits on it.
-- Open and ready: t46.
+- Open and ready: t44.
 - 2026-12-13, fold: t36 closed (PR #227, merged 2026-12-06). Filed
   [t46](t46-reveal-test-mock-restore-on-timeout.md), within the
-  Destination: the implementation review of #227 flagged that a timed-out
+  Destination (open and ready): the implementation review of #227 flagged that a timed-out
   `waitFor` skips the visibility spy's restore; not checked.
 - Lessons: a merge of main into a held UI branch changes its tree, so the
   preview, implementation review and browser check run again on the new
