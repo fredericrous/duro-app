@@ -81,7 +81,6 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run tests (shard)
-        if: ${{ !contains(fromJSON(steps.attest.outputs.gates), 'pre-push-run-tests-js') }}
         run: pnpm exec vitest run --shard=${{ matrix.shard }}/2
 
   build:
