@@ -1,7 +1,7 @@
 ---
 ticket: duro-app:follow-ups/t46-reveal-test-mock-restore-on-timeout
 phases: [1]
-status: open
+status: done
 ---
 
 # Restore the reveal test's visibility spy on every path
@@ -21,3 +21,7 @@ MSW and cleans up, so the spy leaks into later tests. Wrap the wait in
 - The file passes alone. With the `expect` temporarily made unsatisfiable,
   the test fails on timeout and `document.visibilityState` is the real
   value in the next test.
+
+Observed: with `expect` unsatisfiable the test failed on its 13 s timeout,
+and a throwaway test appended after it (removed) found `visibilityState`'s
+getter was not a mock. The unchanged file passes (48 tests).

@@ -45,5 +45,11 @@ gist: Yes, the spy leaked on a waitFor timeout; the restore now runs in `finally
 vitest.config.ts sets no `restoreMocks`/`mockReset`/`clearMocks`, and
 `app/test/setup.ts`'s `afterEach` only resets MSW and cleans up, so a
 timed-out test left `visibilityState` mocked for the next one. The
-restore moved into a `try`/`finally`. Shown by making the wait fail
-(13 s timeout): the following test read an unmocked getter.
+restore moved into a `try`/`finally`.
+
+Shown with a temporary probe, removed before the commit: the test's
+`expect` was made unsatisfiable (`name: "NOPE"`) and a throwaway test
+`TEMPLEAK` was appended after it, asserting
+`vi.isMockFunction(Object.getOwnPropertyDescriptor(document, "visibilityState")?.get)`
+is false. The wait timed out (13 s, test failed) and TEMPLEAK passed: no
+spy was left behind.
