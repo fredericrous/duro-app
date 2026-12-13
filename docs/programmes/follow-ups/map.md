@@ -85,6 +85,9 @@ or closed as not worth doing. Reached when no ticket here is open.
   the NAS Vault CA is in duro's bundle; the chart builds the bundle
   (`NODE_EXTRA_CA_CERTS`, `internalCA.extra`), homelab does the rest
   (PR #220).
+- [t36](t36-reveal-token-test-flake.md): the cert reveal flake was a timing
+  assumption in its two tests, not the route; both now wait with `waitFor`,
+  and the route is unchanged (PR #227).
 
 ## Handoff
 
@@ -100,7 +103,11 @@ homelab #1469, #1479, #1483, #1485).
 - The person's: [t27](t27-expired-cert-browser-test.md), the expired-cert
   test on their own devices; [t28](t28-authelia-renew-host-prototype.md)
   waits on it.
-- Open and ready: t44.
+- Open and ready: t46.
+- 2026-12-13, fold: t36 closed (PR #227, merged 2026-12-06). Filed
+  [t46](t46-reveal-test-mock-restore-on-timeout.md), within the
+  Destination: the implementation review of #227 flagged that a timed-out
+  `waitFor` skips the visibility spy's restore; not checked.
 - Lessons: a merge of main into a held UI branch changes its tree, so the
   preview, implementation review and browser check run again on the new
   head; a homelab PR held as trust-root merges only by a one-time lift of
