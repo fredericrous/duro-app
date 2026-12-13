@@ -1,0 +1,43 @@
++++
+type = "task"
+mode = "afk"
+status = "open"
+blocked_by = []
+repos = ["duro-app"]
++++
+
+# Reveal-token test may leak its visibility spy when waitFor times out
+
+## Question
+
+Found by the implementation review of PR #227 (t36, 2026-12-06). In
+`app/routes/cert.$revealToken.test.tsx`, "offers the same advance as I'm back
+once the tab returns from Settings" now repeats its hidden/visible
+`visibilitychange` pair inside `waitFor`, and its `visibility.mockRestore()`
+runs after that wait. If `waitFor` times out, the restore is skipped, so the
+spy could outlive the test. Does vitest restore mocks between tests in this
+repository, or does a timed-out test leave the spy in place for the next one?
+
+## Look at
+
+- `app/routes/cert.$revealToken.test.tsx`, the "offers the same advance" test
+  and its `visibility` spy.
+- The vitest config (`vitest.config.*` or the vite config's `test` block) for
+  `restoreMocks`, `mockReset` or `clearMocks`.
+- Whether other tests in the file restore their spies in `afterEach` rather
+  than inline.
+
+## Answer looks like
+
+Yes or no, with the config line or test evidence behind it. If the spy can
+leak, the fix moves the restore into `afterEach` (or a `try`/`finally`) so a
+timeout cannot skip it, and the test keeps passing alone and under load.
+
+## Done when
+
+The restore runs on every path of the test, shown by a deliberately failing
+`waitFor` that leaves no spy behind for the next test in the file.
+
+## Resolution
+
+(open)
