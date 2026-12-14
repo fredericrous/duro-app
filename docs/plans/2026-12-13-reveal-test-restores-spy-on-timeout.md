@@ -47,4 +47,9 @@ throwaway `vi.isMockFunction(console.error)` test placed after it, the old file
 failed both (the spy leaked) and the new file failed only the inverted test.
 The unchanged file passes (48 tests).
 
+## Implementation review
+
+- implementation-review (opus, 39k, 93 s): approve-with-changes. Finding 1 (the Verification command needs the path quoted under zsh): deliberate: the runs were quoted, `pnpm exec vitest run 'app/routes/cert.$revealToken.test.tsx'` → 48 passed; the body stays as the panel reviewed it.
+- Its hand check, done 2026-12-14: on the old file the visibility probe fails too (the spy leaked to a later test), so the probe can fail; the new file passes it.
+
 <!-- panel: repos=duro-app adds=lang:typescript reviewers=backend,lang:typescript body-sha=6dd2b0c58840 -->
