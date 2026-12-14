@@ -95,6 +95,17 @@ or closed as not worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
+2026-12-14, boundary: t46 closed (PR #258): a timed-out `waitFor` could leak
+the visibility spy, and the hydration test's `console.error` spy had the same
+shape; both restores now run in `finally`. Filed, from t46's Resolution:
+[t47](t47-land-snapshot-rewrites-live-node-modules.md) (greengate's land
+snapshot rewrote this checkout's `node_modules` links; the cause is in
+greengate, filed here as t25 was),
+[t48](t48-embedded-db-test-timeout-under-load.md) (a 30 s timeout under very
+high load, unrelated to t46) and
+[t49](t49-plan-review-dollar-filename.md) (the plan review does not recognise
+a `$` file name). Open and ready: t45, t47, t48, t49.
+
 2026-12-13, boundary: t32 closed (PR #230). Filed
 [t45](t45-sort-headers-keyboard-siblings.md): the same click-only sort on
 four other admin tables, within the Destination. t36 also closed (PR #227);
