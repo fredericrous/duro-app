@@ -359,16 +359,22 @@ describe("CertRevealPage browser guard", () => {
 
     // The same tree hydrated over that HTML: a client render that differed
     // (the guard decided in an effect, storage read too early) logs here.
+    // `finally` restores console.error even when an expect throws, so a failure
+    // here cannot silence errors in the tests after it.
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
     const container = document.createElement("div")
-    container.innerHTML = serverHtml
-    document.body.appendChild(container)
-    const root = await act(async () => hydrateRoot(container, app, { onRecoverableError: (e) => console.error(e) }))
-    expect(container).toHaveTextContent(t("certReveal.guard.ios.title"))
-    expect(consoleError).not.toHaveBeenCalled()
-    act(() => root.unmount())
-    container.remove()
-    consoleError.mockRestore()
+    let root: ReturnType<typeof hydrateRoot> | undefined
+    try {
+      container.innerHTML = serverHtml
+      document.body.appendChild(container)
+      root = await act(async () => hydrateRoot(container, app, { onRecoverableError: (e) => console.error(e) }))
+      expect(container).toHaveTextContent(t("certReveal.guard.ios.title"))
+      expect(consoleError).not.toHaveBeenCalled()
+    } finally {
+      if (root) act(() => root?.unmount())
+      container.remove()
+      consoleError.mockRestore()
+    }
   })
 })
 

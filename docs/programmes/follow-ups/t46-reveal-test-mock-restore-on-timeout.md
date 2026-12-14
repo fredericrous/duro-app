@@ -53,3 +53,9 @@ Shown with a temporary probe, removed before the commit: the test's
 `vi.isMockFunction(Object.getOwnPropertyDescriptor(document, "visibilityState")?.get)`
 is false. The wait timed out (13 s, test failed) and TEMPLEAK passed: no
 spy was left behind.
+
+The hydration test's `console.error` spy had the same shape (restored after
+its expects, with many tests after it), and now restores in a `finally` too.
+Inverting its `not.toHaveBeenCalled()` with a throwaway
+`vi.isMockFunction(console.error)` test after it: on the old file the
+throwaway test failed (the spy leaked), on the new file it passed.
