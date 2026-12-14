@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -40,4 +40,22 @@ The restore runs on every path of the test, shown by a deliberately failing
 
 ## Resolution
 
-(open)
+gist: Yes, the spy leaked on a waitFor timeout; the restore now runs in `finally`.
+
+vitest.config.ts sets no `restoreMocks`/`mockReset`/`clearMocks`, and
+`app/test/setup.ts`'s `afterEach` only resets MSW and cleans up, so a
+timed-out test left `visibilityState` mocked for the next one. The
+restore moved into a `try`/`finally`.
+
+Shown with a temporary probe, removed before the commit: the test's
+`expect` was made unsatisfiable (`name: "NOPE"`) and a throwaway test
+`TEMPLEAK` was appended after it, asserting
+`vi.isMockFunction(Object.getOwnPropertyDescriptor(document, "visibilityState")?.get)`
+is false. The wait timed out (13 s, test failed) and TEMPLEAK passed: no
+spy was left behind.
+
+The hydration test's `console.error` spy had the same shape (restored after
+its expects, with many tests after it), and now restores in a `finally` too.
+Inverting its `not.toHaveBeenCalled()` with a throwaway
+`vi.isMockFunction(console.error)` test after it: on the old file the
+throwaway test failed (the spy leaked), on the new file it passed.
