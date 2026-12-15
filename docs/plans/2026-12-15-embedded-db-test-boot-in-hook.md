@@ -1,7 +1,7 @@
 ---
 ticket: duro-app:follow-ups/t48-embedded-db-test-timeout-under-load
 phases: [1]
-status: active
+status: done
 branch: prog/follow-ups/t48-embedded-db-test-timeout-under-load
 repos: [duro-app]
 plan-id: p-01M9VKZWKQD4DXS82X4DZ6GPWF
@@ -80,7 +80,16 @@ none: one test file; the cold boot moves from the test body (30 s bound) into `b
 - Baseline (unmodified test, 24 busy loops, load 165 → 272) → expected timeout → timed out at 33.8 s.
 - After (same load, load 120–147), three runs → expected 4 passed, body under 15 s → 4 passed each; body 1.6 s, 2.1 s, 2.1 s; hook about 28 s, 25 s, 31 s.
 - Theme expectation changed to `"dark"` → expected fail → `expected 'light' to be 'dark'`.
-- Throw injected after the first boot → expected hook error → `Failed Suites 1`, test skipped, exit 1.
+- Throw injected after the first boot → expected hook error → `Failed Suites 1`, test skipped, exit 1 (vitest prints no duration for a failed `beforeAll`, so the time half of the expectation could not be read).
 - `pnpm typecheck` → pass.
+
+## Decision log
+
+- The vendored fleet pack refresh (`.adr/packs/decisions.pack`) rides this branch: worktree-task's Start refreshes it on the task branch when `greentopo add --check` reports it behind (`guidance.generated-block-rides-the-change`).
+- `dir!` in the body passes lint (the pre-commit gate's lint check passed on f1facf04).
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes, 3 findings fixed in this commit (status done, pack refresh reason, hook-time result); 70k tokens, 39 s.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript body-sha=cb131dffbdeb -->
