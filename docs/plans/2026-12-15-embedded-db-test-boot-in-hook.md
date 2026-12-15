@@ -52,7 +52,7 @@ none: one test file; the cold boot moves from the test body (30 s bound) into `b
 
 ## Phases
 
-- [ ] Phase 1: in `app/lib/db/embedded-db.test.ts`, move the first boot (migrations from empty plus the INSERT) into a `beforeAll`, with `dir` a describe-scope `let` assigned first there, and the directory's removal into an `afterAll` guarded on `dir` being set, so it runs even if the boot throws; keep the second boot and the SELECT in the test body under the default 30 s (a CI retry re-runs only the body, and the second boot is read-only); drop the test's own `30_000`; close the ticket with the measured cost: `app/lib/db/embedded-db.test.ts`, `docs/programmes/follow-ups/t48-embedded-db-test-timeout-under-load.md`
+- [x] Phase 1: in `app/lib/db/embedded-db.test.ts`, move the first boot (migrations from empty plus the INSERT) into a `beforeAll`, with `dir` a describe-scope `let` assigned first there, and the directory's removal into an `afterAll` guarded on `dir` being set, so it runs even if the boot throws; keep the second boot and the SELECT in the test body under the default 30 s (a CI retry re-runs only the body, and the second boot is read-only); drop the test's own `30_000`; close the ticket with the measured cost: `app/lib/db/embedded-db.test.ts`, `docs/programmes/follow-ups/t48-embedded-db-test-timeout-under-load.md`
 
 ## Non-goals
 
@@ -74,5 +74,13 @@ none: one test file; the cold boot moves from the test body (30 s bound) into `b
 - After: the same command under the same load, three runs → 4 passed each time; the hook's and the body's times recorded, and the body under 15 s (above that, move the second boot's setup into the hook).
 - The persistence assertion still bites: with the body's expected theme temporarily changed to `"dark"`, the test fails.
 - The hook carries the cold boot: a throw injected right after the first boot fails as a `beforeAll` error with its own time in the verbose output, not as a 30 s test timeout.
+
+## Verification results
+
+- Baseline (unmodified test, 24 busy loops, load 165 → 272) → expected timeout → timed out at 33.8 s.
+- After (same load, load 120–147), three runs → expected 4 passed, body under 15 s → 4 passed each; body 1.6 s, 2.1 s, 2.1 s; hook about 28 s, 25 s, 31 s.
+- Theme expectation changed to `"dark"` → expected fail → `expected 'light' to be 'dark'`.
+- Throw injected after the first boot → expected hook error → `Failed Suites 1`, test skipped, exit 1.
+- `pnpm typecheck` → pass.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript body-sha=cb131dffbdeb -->
