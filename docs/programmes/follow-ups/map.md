@@ -88,12 +88,25 @@ or closed as not worth doing. Reached when no ticket here is open.
 - [t36](t36-reveal-token-test-flake.md): the cert reveal flake was a timing
   assumption in its two tests, not the route; both now wait with `waitFor`,
   and the route is unchanged (PR #227).
+- [t49](t49-plan-review-dollar-filename.md): the plan review's span
+  matcher refuses any backticked path containing `$`, so it does not
+  recognise `app/routes/cert.$revealToken.test.tsx`; name the directory
+  (`app/routes/`) and declare the area by hand until greenbelay accepts
+  such a name (PR #263).
 - [t32](t32-identities-sort-header-keyboard.md): the identities sort
   header is a real button (Tab, Enter, Space) whose name carries a hidden
   "sorted ascending/descending"; greenrack's HeaderCell takes no
   `aria-sort`, so the cell carries none until it gains one (PR #230).
 
 ## Handoff
+
+2026-12-15, boundary: t49 closed (PR #263): the plan review's span matcher
+refuses any `$` in a backticked path, so it drops
+`app/routes/cert.$revealToken.test.tsx`; name the directory until greenbelay
+accepts it. Filed [t50](t50-greenbelay-dollar-span-matcher.md) (the guard in
+greenbelay's `path_in_span` should refuse `$` only where it starts shell
+syntax), a tool defect filed here as t25 and t47 were; the driver routes it
+to greenbelay. Open and ready: t45, t47, t48, t50.
 
 2026-12-14, boundary: t46 closed (PR #258): a timed-out `waitFor` could leak
 the visibility spy, and the hydration test's `console.error` spy had the same
