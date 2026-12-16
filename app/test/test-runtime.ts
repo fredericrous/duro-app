@@ -131,7 +131,7 @@ export function truncateAll(): Promise<void> {
       const sql = yield* SqlClient.SqlClient
       yield* sql`TRUNCATE
         provisioning_jobs, connector_mappings, connected_systems,
-        api_keys, audit_events, access_invitations,
+        api_keys, audit_events, access_invitation_items, access_invitations,
         request_approvals, access_requests, approval_policies,
         grants, role_entitlements, entitlements, roles, resources,
         group_mappings, applications, group_memberships, principals,

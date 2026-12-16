@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { html } from "react-strict-dom"
 import { useFetcher } from "react-router"
 import { useTranslation } from "react-i18next"
@@ -14,22 +14,23 @@ import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
 import { RbacRepo } from "~/lib/governance/RbacRepo.server"
 import { cancelInvitation, notifyInviteeOfInvitation } from "~/lib/workflows/access-invitation.server"
 import type { Role, Entitlement } from "~/lib/governance/types"
+import { parseInvitationItems, toItemInput } from "~/lib/governance/invitation-items"
+import { loadItemCatalog } from "~/lib/governance/invitation-items.server"
 import {
   Badge,
   Button,
+  Cluster,
   ConfirmDialog,
-  Dialog,
   EmptyState,
-  Field,
-  Input,
-  Select,
   Stack,
   Table,
+  Tag,
   Text,
   type ToastOptions,
 } from "@greenharness/greenrack-ui"
 import { useFetcherToast } from "~/lib/useFetcherToast"
 import { CardSection } from "~/components/CardSection/CardSection"
+import { CreateInvitationDialog } from "~/components/InvitationItemPicker/CreateInvitationDialog"
 
 const DEFAULT_EXPIRY_DAYS = 14
 
@@ -65,6 +66,61 @@ export async function loader({ request }: Route.LoaderArgs) {
   return data
 }
 
+async function handleCreateInvitation(formData: FormData, adminId: string) {
+  const invitedPrincipalId = ((formData.get("invitedPrincipalId") as string) || "").trim()
+  const message = ((formData.get("message") as string) || "").trim() || undefined
+  const expiresAtRaw = ((formData.get("expiresAt") as string) || "").trim()
+  const rawItems = formData.getAll("item").map(String)
+  if (rawItems.length === 0) return { error: "items_required" as const }
+  if (!invitedPrincipalId) return { error: "principal_required" as const }
+
+  const expiresAt = expiresAtRaw
+    ? normalizeDateInput(expiresAtRaw)
+    : new Date(Date.now() + DEFAULT_EXPIRY_DAYS * 24 * 60 * 60 * 1000).toISOString()
+
+  const createOutcome = await runEffect(
+    Effect.gen(function* () {
+      const parsed = parseInvitationItems(rawItems, yield* loadItemCatalog(rawItems))
+      if (!parsed.ok) return { ok: false as const, error: parsed.error }
+      const items = parsed.items.map(toItemInput)
+
+      const repo = yield* AccessInvitationRepo
+      yield* repo.create({ items, invitedPrincipalId, invitedBy: adminId, message, expiresAt })
+
+      // Best-effort: email the invitee so they know an invitation awaits.
+      // An email failure must not fail the create.
+      yield* notifyInviteeOfInvitation({
+        invitedPrincipalId,
+        applicationIds: [...new Set(items.map((item) => item.applicationId))],
+      }).pipe(
+        Effect.catchAll((e) => Effect.logWarning("invitation: notifying the invitee failed", { error: String(e) })),
+      )
+
+      return { ok: true as const }
+    }).pipe(
+      Effect.catchAll((e) => {
+        console.error("[admin.invitations] create failed:", e)
+        return Effect.succeed({ ok: false as const, error: "create_failed" as const })
+      }),
+    ),
+  )
+  return createOutcome.ok ? { success: "created" as const } : { error: createOutcome.error }
+}
+
+async function handleCancelInvitation(formData: FormData, adminId: string) {
+  const invitationId = (formData.get("invitationId") as string)?.trim()
+  if (!invitationId) return { error: "missing_invitation_id" as const }
+
+  const cancelOutcome = await runEffect(
+    cancelInvitation({ invitationId, adminPrincipalId: adminId }).pipe(
+      Effect.map(() => ({ ok: true as const })),
+      Effect.catchTag("AccessInvitationError", (e) => Effect.succeed({ ok: false as const, code: e.code })),
+      Effect.catchAll(() => Effect.succeed({ ok: false as const, code: "db" as const })),
+    ),
+  )
+  return cancelOutcome.ok ? { success: "cancelled" as const } : { error: cancelOutcome.code }
+}
+
 export async function action({ request }: Route.ActionArgs) {
   await requireAdminAction(request)
 
@@ -85,67 +141,8 @@ export async function action({ request }: Route.ActionArgs) {
   const formData = await request.formData()
   const intent = formData.get("intent") as string
 
-  if (intent === "createInvitation") {
-    const applicationId = (formData.get("applicationId") as string)?.trim()
-    const invitedPrincipalId = (formData.get("invitedPrincipalId") as string)?.trim()
-    const roleId = ((formData.get("roleId") as string) || "").trim() || undefined
-    const entitlementId = ((formData.get("entitlementId") as string) || "").trim() || undefined
-    const message = ((formData.get("message") as string) || "").trim() || undefined
-    const expiresAtRaw = ((formData.get("expiresAt") as string) || "").trim()
-
-    if (!applicationId || !invitedPrincipalId) return { error: "app_and_principal_required" as const }
-    // Exactly one target — an invitation must describe a concrete grant so that
-    // accepting it materialises access (the glossary's promise).
-    if (!roleId && !entitlementId) return { error: "target_required" as const }
-    if (roleId && entitlementId) return { error: "target_exclusive" as const }
-
-    const expiresAt = expiresAtRaw
-      ? normalizeDateInput(expiresAtRaw)
-      : new Date(Date.now() + DEFAULT_EXPIRY_DAYS * 24 * 60 * 60 * 1000).toISOString()
-
-    const result = await runEffect(
-      Effect.gen(function* () {
-        const repo = yield* AccessInvitationRepo
-        yield* repo.create({
-          applicationId,
-          invitedPrincipalId,
-          invitedBy: admin.id,
-          roleId,
-          entitlementId,
-          message,
-          expiresAt,
-        })
-
-        // Best-effort: email the invitee so they know an invitation awaits.
-        // An email failure must not fail the create.
-        yield* notifyInviteeOfInvitation({ invitedPrincipalId, applicationId }).pipe(
-          Effect.catchAll((e) => Effect.logWarning("invitation: notifying the invitee failed", { error: String(e) })),
-        )
-
-        return { ok: true as const }
-      }).pipe(
-        Effect.catchAll((e) => {
-          console.error("[admin.invitations] create failed:", e)
-          return Effect.succeed({ ok: false as const })
-        }),
-      ),
-    )
-    return result.ok ? { success: "created" as const } : { error: "create_failed" as const }
-  }
-
-  if (intent === "cancelInvitation") {
-    const invitationId = (formData.get("invitationId") as string)?.trim()
-    if (!invitationId) return { error: "missing_invitation_id" as const }
-
-    const result = await runEffect(
-      cancelInvitation({ invitationId, adminPrincipalId: admin.id }).pipe(
-        Effect.map(() => ({ ok: true as const })),
-        Effect.catchTag("AccessInvitationError", (e) => Effect.succeed({ ok: false as const, code: e.code })),
-        Effect.catchAll(() => Effect.succeed({ ok: false as const, code: "db" as const })),
-      ),
-    )
-    return result.ok ? { success: "cancelled" as const } : { error: result.code }
-  }
+  if (intent === "createInvitation") return handleCreateInvitation(formData, admin.id)
+  if (intent === "cancelInvitation") return handleCancelInvitation(formData, admin.id)
 
   return { error: "unknown_intent" as const }
 }
@@ -180,33 +177,105 @@ export function invitationToast(
   return null
 }
 
+function ItemTags({ items }: { items: AccessInvitationEnriched["items"] }) {
+  if (items.length === 0) return <Text color="muted">—</Text>
+  return (
+    <Cluster gap="xs">
+      {items.map((item) => (
+        <Tag key={item.id}>{`${item.applicationName ?? item.applicationId} · ${item.targetLabel ?? "—"}`}</Tag>
+      ))}
+    </Cluster>
+  )
+}
+
+interface InvitationRowProps {
+  readonly invitation: AccessInvitationEnriched
+  readonly busy: boolean
+  readonly onCancel: (id: string) => void
+}
+
+function InvitationRow({ invitation: inv, busy, onCancel }: InvitationRowProps) {
+  const { t } = useTranslation()
+  return (
+    <Table.Row>
+      <Table.Cell>
+        <Badge variant={statusBadge(inv.status)}>
+          {t(`admin.invitations.status.${inv.status}`, { defaultValue: inv.status }) as string}
+        </Badge>
+      </Table.Cell>
+      <Table.Cell>{inv.invitedPrincipalName || inv.invitedPrincipalId}</Table.Cell>
+      <Table.Cell>
+        <ItemTags items={inv.items} />
+      </Table.Cell>
+      <Table.Cell>{inv.invitedByName ?? <Text color="muted">—</Text>}</Table.Cell>
+      <Table.Cell>{new Date(inv.createdAt).toLocaleDateString()}</Table.Cell>
+      <Table.Cell>
+        {inv.status === "pending" && (
+          <Button type="button" variant="secondary" size="small" disabled={busy} onClick={() => onCancel(inv.id)}>
+            {t("admin.invitations.cancel")}
+          </Button>
+        )}
+      </Table.Cell>
+    </Table.Row>
+  )
+}
+
+function InvitationsTable(props: {
+  invitations: AccessInvitationEnriched[]
+  busy: boolean
+  onCancel: (id: string) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <Table.Root>
+      <Table.Header>
+        <Table.Row>
+          <Table.HeaderCell>{t("admin.invitations.cols.status")}</Table.HeaderCell>
+          <Table.HeaderCell>{t("admin.invitations.cols.invitedPrincipal")}</Table.HeaderCell>
+          <Table.HeaderCell>{t("admin.invitations.cols.access")}</Table.HeaderCell>
+          <Table.HeaderCell>{t("admin.invitations.cols.invitedBy")}</Table.HeaderCell>
+          <Table.HeaderCell>{t("admin.invitations.cols.created")}</Table.HeaderCell>
+          <Table.HeaderCell width="max-content">{t("admin.invitations.cols.action")}</Table.HeaderCell>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {props.invitations.map((inv) => (
+          <InvitationRow key={inv.id} invitation={inv} busy={props.busy} onCancel={props.onCancel} />
+        ))}
+      </Table.Body>
+    </Table.Root>
+  )
+}
+
 export default function AdminInvitationsPage({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation()
   const { invitations, applications, principals, rolesByApp, entitlementsByApp } = loaderData
   const fetcher = useFetcher<typeof action>()
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [selectedApp, setSelectedApp] = useState<string>("")
+  // A fresh dialog per opening, so a closed dialog's picks and errors never reappear.
+  const [dialogKey, setDialogKey] = useState(0)
   // Cancelling an invitation is consequential (the invitee loses their
   // pending grant), so confirm it instead of firing on a single click.
   const [cancelId, setCancelId] = useState<string | null>(null)
 
   const busy = fetcher.state !== "idle"
 
-  // Toast the create/cancel result once it settles.
+  // Toast the cancel result once it settles (the dialog toasts its own create).
   useFetcherToast(fetcher, { render: (d) => invitationToast(d, t) })
-
-  const roles = useMemo(() => (selectedApp ? (rolesByApp[selectedApp] ?? []) : []), [selectedApp, rolesByApp])
-  const entitlements = useMemo(
-    () => (selectedApp ? (entitlementsByApp[selectedApp] ?? []) : []),
-    [selectedApp, entitlementsByApp],
-  )
 
   return (
     <Stack gap="md">
       <CardSection
         title={t("admin.invitations.title", { n: invitations.length })}
         action={
-          <Button variant="primary" size="small" onClick={() => setDialogOpen(true)}>
+          <Button
+            variant="primary"
+            size="small"
+            onClick={() => {
+              setDialogKey((key) => key + 1)
+              setDialogOpen(true)
+            }}
+          >
             {t("admin.invitations.create")}
           </Button>
         }
@@ -214,144 +283,20 @@ export default function AdminInvitationsPage({ loaderData }: Route.ComponentProp
         {invitations.length === 0 ? (
           <EmptyState message={t("admin.invitations.empty")} />
         ) : (
-          <Table.Root>
-            <Table.Header>
-              <Table.Row>
-                <Table.HeaderCell>{t("admin.invitations.cols.status")}</Table.HeaderCell>
-                <Table.HeaderCell>{t("admin.invitations.cols.application")}</Table.HeaderCell>
-                <Table.HeaderCell>{t("admin.invitations.cols.invitedPrincipal")}</Table.HeaderCell>
-                <Table.HeaderCell>{t("admin.invitations.cols.access")}</Table.HeaderCell>
-                <Table.HeaderCell>{t("admin.invitations.cols.invitedBy")}</Table.HeaderCell>
-                <Table.HeaderCell>{t("admin.invitations.cols.created")}</Table.HeaderCell>
-                <Table.HeaderCell width="max-content">{t("admin.invitations.cols.action")}</Table.HeaderCell>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {invitations.map((inv: AccessInvitationEnriched) => (
-                <Table.Row key={inv.id}>
-                  <Table.Cell>
-                    <Badge variant={statusBadge(inv.status)}>
-                      {t(`admin.invitations.status.${inv.status}`, { defaultValue: inv.status }) as string}
-                    </Badge>
-                  </Table.Cell>
-                  <Table.Cell>{inv.applicationName || inv.applicationId}</Table.Cell>
-                  <Table.Cell>{inv.invitedPrincipalName || inv.invitedPrincipalId}</Table.Cell>
-                  <Table.Cell>{inv.roleName ?? inv.entitlementName ?? <Text color="muted">—</Text>}</Table.Cell>
-                  <Table.Cell>{inv.invitedByName ?? <Text color="muted">—</Text>}</Table.Cell>
-                  <Table.Cell>{new Date(inv.createdAt).toLocaleDateString()}</Table.Cell>
-                  <Table.Cell>
-                    {inv.status === "pending" && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="small"
-                        disabled={busy}
-                        onClick={() => setCancelId(inv.id)}
-                      >
-                        {t("admin.invitations.cancel")}
-                      </Button>
-                    )}
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table.Root>
+          <InvitationsTable invitations={invitations} busy={busy} onCancel={setCancelId} />
         )}
       </CardSection>
 
-      <Dialog.Root open={dialogOpen} onOpenChange={setDialogOpen}>
-        <Dialog.Portal>
-          <Dialog.Header>
-            <Dialog.Title>{t("admin.invitations.dialog.title")}</Dialog.Title>
-            <Dialog.Close />
-          </Dialog.Header>
-          <Dialog.Body>
-            <fetcher.Form method="post" onSubmit={() => setTimeout(() => setDialogOpen(false), 0)}>
-              <html.input type="hidden" name="intent" value="createInvitation" />
-              <Stack gap="md">
-                <Field.Root>
-                  <Field.Label>{t("admin.invitations.dialog.application")}</Field.Label>
-                  <Select.Root name="applicationId" onValueChange={(v) => setSelectedApp(String(v ?? ""))}>
-                    <Select.Trigger aria-label={t("admin.invitations.dialog.application")}>
-                      <Select.Value placeholder={t("admin.invitations.dialog.applicationPlaceholder")} />
-                      <Select.Icon />
-                    </Select.Trigger>
-                    <Select.Popup>
-                      {applications.map((app) => (
-                        <Select.Item key={app.id} value={app.id}>
-                          <Select.ItemText>{app.displayName}</Select.ItemText>
-                        </Select.Item>
-                      ))}
-                    </Select.Popup>
-                  </Select.Root>
-                </Field.Root>
-                <Field.Root>
-                  <Field.Label>{t("admin.invitations.dialog.principal")}</Field.Label>
-                  <Select.Root name="invitedPrincipalId">
-                    <Select.Trigger aria-label={t("admin.invitations.dialog.principal")}>
-                      <Select.Value placeholder={t("admin.invitations.dialog.principalPlaceholder")} />
-                      <Select.Icon />
-                    </Select.Trigger>
-                    <Select.Popup>
-                      {principals.map((p) => (
-                        <Select.Item key={p.id} value={p.id}>
-                          <Select.ItemText>{p.displayName}</Select.ItemText>
-                        </Select.Item>
-                      ))}
-                    </Select.Popup>
-                  </Select.Root>
-                </Field.Root>
-                <Field.Root>
-                  <Field.Label>{t("admin.invitations.dialog.role")}</Field.Label>
-                  <Select.Root name="roleId">
-                    <Select.Trigger aria-label={t("admin.invitations.dialog.role")}>
-                      <Select.Value placeholder={t("admin.invitations.dialog.rolePlaceholder")} />
-                      <Select.Icon />
-                    </Select.Trigger>
-                    <Select.Popup>
-                      {roles.map((r) => (
-                        <Select.Item key={r.id} value={r.id}>
-                          <Select.ItemText>{r.displayName}</Select.ItemText>
-                        </Select.Item>
-                      ))}
-                    </Select.Popup>
-                  </Select.Root>
-                </Field.Root>
-                <Field.Root>
-                  <Field.Label>{t("admin.invitations.dialog.entitlement")}</Field.Label>
-                  <Select.Root name="entitlementId">
-                    <Select.Trigger aria-label={t("admin.invitations.dialog.entitlement")}>
-                      <Select.Value placeholder={t("admin.invitations.dialog.entitlementPlaceholder")} />
-                      <Select.Icon />
-                    </Select.Trigger>
-                    <Select.Popup>
-                      {entitlements.map((e) => (
-                        <Select.Item key={e.id} value={e.id}>
-                          <Select.ItemText>{e.displayName}</Select.ItemText>
-                        </Select.Item>
-                      ))}
-                    </Select.Popup>
-                  </Select.Root>
-                </Field.Root>
-                <Field.Root>
-                  <Field.Label>{t("admin.invitations.dialog.message")}</Field.Label>
-                  <Input name="message" placeholder={t("admin.invitations.dialog.messagePlaceholder")} />
-                </Field.Root>
-                <Field.Root>
-                  <Field.Label>{t("admin.invitations.dialog.expiresAt")}</Field.Label>
-                  <Input name="expiresAt" type="date" />
-                  <Field.Description>
-                    {t("admin.invitations.dialog.expiresHint", { days: DEFAULT_EXPIRY_DAYS })}
-                  </Field.Description>
-                </Field.Root>
-                <Button type="submit" variant="primary" disabled={busy}>
-                  {busy ? t("admin.invitations.dialog.creating") : t("admin.invitations.dialog.submit")}
-                </Button>
-              </Stack>
-            </fetcher.Form>
-          </Dialog.Body>
-        </Dialog.Portal>
-      </Dialog.Root>
+      <CreateInvitationDialog
+        key={dialogKey}
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        applications={applications}
+        principals={principals}
+        rolesByApp={rolesByApp}
+        entitlementsByApp={entitlementsByApp}
+        expiryDays={DEFAULT_EXPIRY_DAYS}
+      />
 
       <ConfirmDialog
         open={cancelId !== null}

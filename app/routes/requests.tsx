@@ -21,6 +21,7 @@ import {
   Alert,
   Badge,
   Button,
+  Cluster,
   ConfirmDialog,
   EmptyState,
   Inline,
@@ -72,6 +73,75 @@ const RequestsActionSchema = Schema.Struct({
   invitationId: FormOptionalText,
 })
 
+async function handleCancelRequest(requestId: string | undefined, sub: string) {
+  if (!requestId) return { error: "missing_request_id" as const }
+
+  // Tagged-error handling has to happen INSIDE the Effect, before runPromise
+  // turns the failure into a FiberFailure rejection. The previous code
+  // caught the rejection and read `(e as {_tag}).tag` on what is actually
+  // a FiberFailure wrapper — that match never fired in production, so every
+  // cancel error fell through to the generic "cancel_failed" outcome.
+  const cancelOutcome = await runEffect(
+    Effect.gen(function* () {
+      const principal = yield* requirePrincipal(sub)
+      yield* cancelOwnAccessRequest({ requestId, requesterId: principal.id })
+      return { _kind: "ok" as const }
+    }).pipe(
+      Effect.catchTag("PrincipalNotFound", () => Effect.succeed({ _kind: "principal_not_found" as const })),
+      Effect.catchTag("AccessRequestNotOwnedError", () => Effect.succeed({ _kind: "not_owned" as const })),
+      Effect.catchTag("AccessRequestNotCancellableError", () => Effect.succeed({ _kind: "not_cancellable" as const })),
+      Effect.catchAll((e) => {
+        console.error("[requests] cancel failed:", e)
+        return Effect.succeed({ _kind: "cancel_failed" as const })
+      }),
+    ),
+  )
+
+  if (cancelOutcome._kind === "ok") return { success: true as const, message: "cancelled" as const }
+  return { error: cancelOutcome._kind }
+}
+
+async function handleInvitationIntent(
+  intent: "acceptInvitation" | "declineInvitation",
+  invitationId: string | undefined,
+  sub: string,
+) {
+  if (!invitationId) return { error: "missing_invitation_id" as const }
+
+  const invitationOutcome = await runEffect(
+    Effect.gen(function* () {
+      const principal = yield* requirePrincipal(sub)
+      if (intent === "acceptInvitation") {
+        const accepted = yield* acceptInvitation({ invitationId, principalId: principal.id })
+        return { _kind: "ok" as const, intent, failedGrantCount: accepted.failedGrantIds.length }
+      }
+      yield* declineInvitation({ invitationId, principalId: principal.id })
+      return { _kind: "ok" as const, intent, failedGrantCount: 0 }
+    }).pipe(
+      Effect.catchTag("PrincipalNotFound", () => Effect.succeed({ _kind: "principal_not_found" as const })),
+      // Surface the invitation error code so the UI can show a specific,
+      // translated message (expired / already resolved / not yours).
+      Effect.catchTag("AccessInvitationError", (e) => Effect.succeed({ _kind: e.code })),
+      Effect.catchAll((e) => {
+        console.error("[requests] invitation action failed:", e)
+        return Effect.succeed({ _kind: "invitation_failed" as const })
+      }),
+    ),
+  )
+
+  if (invitationOutcome._kind === "ok") {
+    return {
+      success: true as const,
+      message:
+        invitationOutcome.intent === "acceptInvitation"
+          ? ("invitation_accepted" as const)
+          : ("invitation_declined" as const),
+      ...(invitationOutcome.failedGrantCount > 0 ? { failedGrantCount: invitationOutcome.failedGrantCount } : {}),
+    }
+  }
+  return { error: invitationOutcome._kind }
+}
+
 export async function action({ request }: Route.ActionArgs) {
   if (!isOriginAllowed(request.headers.get("Origin"))) {
     return Response.json({ error: "Invalid origin" }, { status: 403 })
@@ -88,70 +158,9 @@ export async function action({ request }: Route.ActionArgs) {
   if (Either.isLeft(parsed)) return { error: "invalid_form" as const }
   const { intent } = parsed.right
 
-  if (intent === "cancel") {
-    const { requestId } = parsed.right
-    if (!requestId) return { error: "missing_request_id" as const }
-
-    // Tagged-error handling has to happen INSIDE the Effect, before runPromise
-    // turns the failure into a FiberFailure rejection. The previous code
-    // caught the rejection and read `(e as {_tag}).tag` on what is actually
-    // a FiberFailure wrapper — that match never fired in production, so every
-    // cancel error fell through to the generic "cancel_failed" outcome.
-    const result = await runEffect(
-      Effect.gen(function* () {
-        const principal = yield* requirePrincipal(auth.sub!)
-        yield* cancelOwnAccessRequest({ requestId, requesterId: principal.id })
-        return { _kind: "ok" as const }
-      }).pipe(
-        Effect.catchTag("PrincipalNotFound", () => Effect.succeed({ _kind: "principal_not_found" as const })),
-        Effect.catchTag("AccessRequestNotOwnedError", () => Effect.succeed({ _kind: "not_owned" as const })),
-        Effect.catchTag("AccessRequestNotCancellableError", () =>
-          Effect.succeed({ _kind: "not_cancellable" as const }),
-        ),
-        Effect.catchAll((e) => {
-          console.error("[requests] cancel failed:", e)
-          return Effect.succeed({ _kind: "cancel_failed" as const })
-        }),
-      ),
-    )
-
-    if (result._kind === "ok") return { success: true as const, message: "cancelled" as const }
-    return { error: result._kind }
-  }
-
+  if (intent === "cancel") return handleCancelRequest(parsed.right.requestId, auth.sub)
   if (intent === "acceptInvitation" || intent === "declineInvitation") {
-    const { invitationId } = parsed.right
-    if (!invitationId) return { error: "missing_invitation_id" as const }
-
-    const result = await runEffect(
-      Effect.gen(function* () {
-        const principal = yield* requirePrincipal(auth.sub!)
-        if (intent === "acceptInvitation") {
-          yield* acceptInvitation({ invitationId, principalId: principal.id })
-        } else {
-          yield* declineInvitation({ invitationId, principalId: principal.id })
-        }
-        return { _kind: "ok" as const, intent }
-      }).pipe(
-        Effect.catchTag("PrincipalNotFound", () => Effect.succeed({ _kind: "principal_not_found" as const })),
-        // Surface the invitation error code so the UI can show a specific,
-        // translated message (expired / already resolved / not yours).
-        Effect.catchTag("AccessInvitationError", (e) => Effect.succeed({ _kind: e.code })),
-        Effect.catchAll((e) => {
-          console.error("[requests] invitation action failed:", e)
-          return Effect.succeed({ _kind: "invitation_failed" as const })
-        }),
-      ),
-    )
-
-    if (result._kind === "ok") {
-      return {
-        success: true as const,
-        message:
-          result.intent === "acceptInvitation" ? ("invitation_accepted" as const) : ("invitation_declined" as const),
-      }
-    }
-    return { error: result._kind }
+    return handleInvitationIntent(intent, parsed.right.invitationId, auth.sub)
   }
 
   return { error: "unknown_intent" as const }
@@ -162,6 +171,64 @@ const statusBadge = (status: string): "default" | "success" | "warning" | "error
   if (status === "approved") return "success"
   if (status === "rejected") return "error"
   return "default"
+}
+
+type InvitationFetcher = ReturnType<typeof useFetcher<typeof action>>
+
+/** Every app and role the invitation carries, in full: accepting grants all of them. */
+function InvitationItems({ invitation }: { invitation: AccessInvitationEnriched }) {
+  if (invitation.items.length === 0) {
+    return invitation.applicationName || invitation.roleName || invitation.entitlementName ? (
+      <Badge>
+        {[invitation.applicationName, invitation.roleName ?? invitation.entitlementName].filter(Boolean).join(" · ")}
+      </Badge>
+    ) : (
+      <Text color="muted">—</Text>
+    )
+  }
+  return (
+    <Cluster gap="xs">
+      {invitation.items.map((item) => (
+        <Badge key={item.id}>{`${item.applicationName ?? item.applicationId} · ${item.targetLabel ?? "—"}`}</Badge>
+      ))}
+    </Cluster>
+  )
+}
+
+interface InvitationRowProps {
+  readonly invitation: AccessInvitationEnriched
+  readonly fetcher: InvitationFetcher
+  readonly onDecline: (invitationId: string) => void
+}
+
+function InvitationRow({ invitation, fetcher, onDecline }: InvitationRowProps) {
+  const { t } = useTranslation()
+  const busy = fetcher.state !== "idle"
+  const count = Math.max(invitation.items.length, 1)
+  const message = invitation.message
+  return (
+    <Table.Row>
+      <Table.Cell>
+        <InvitationItems invitation={invitation} />
+      </Table.Cell>
+      <Table.Cell>{invitation.invitedByName ?? <Text color="muted">—</Text>}</Table.Cell>
+      <Table.Cell>{message ? <Text>{message}</Text> : <Text color="muted">—</Text>}</Table.Cell>
+      <Table.Cell>
+        <Inline gap="sm">
+          <fetcher.Form method="post">
+            <html.input type="hidden" name="intent" value="acceptInvitation" />
+            <html.input type="hidden" name="invitationId" value={invitation.id} />
+            <Button type="submit" variant="primary" disabled={busy}>
+              {count > 1 ? t("requests.invitations.acceptAll", { count }) : t("requests.invitations.accept")}
+            </Button>
+          </fetcher.Form>
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => onDecline(invitation.id)}>
+            {t("requests.invitations.decline")}
+          </Button>
+        </Inline>
+      </Table.Cell>
+    </Table.Row>
+  )
 }
 
 export default function MyRequestsPage({ loaderData }: Route.ComponentProps) {
@@ -177,22 +244,34 @@ export default function MyRequestsPage({ loaderData }: Route.ComponentProps) {
   const user = dashboardData?.user ?? ""
   const isAdmin = dashboardData?.isAdmin ?? false
 
-  const data = (fetcher.data ?? null) as { success?: boolean; message?: string; error?: string } | null
+  const actionAnswer = (fetcher.data ?? null) as {
+    success?: boolean
+    message?: string
+    error?: string
+    failedGrantCount?: number
+  } | null
   const busy = fetcher.state !== "idle"
 
   return (
     <PageShell maxWidth="lg" header={<Header user={user} isAdmin={isAdmin} />}>
       <Stack gap="md">
-        {(data?.success || data?.error) && (
+        {(actionAnswer?.success || actionAnswer?.error) && (
           <>
-            {data?.success && (
+            {actionAnswer?.success && (
               <Alert variant="success">
-                {t(`requests.success.${data.message}`, { defaultValue: t("requests.cancelled") }) as string}
+                {t(`requests.success.${actionAnswer.message}`, { defaultValue: t("requests.cancelled") }) as string}
               </Alert>
             )}
-            {data?.error && (
+            {actionAnswer?.failedGrantCount ? (
+              <html.div role="status">
+                <Alert variant="warning">
+                  {t("requests.success.partialFailure", { count: actionAnswer.failedGrantCount })}
+                </Alert>
+              </html.div>
+            ) : null}
+            {actionAnswer?.error && (
               <Alert variant="error">
-                {t(`requests.error.${data.error}`, { defaultValue: t("requests.cancelFailed") }) as string}
+                {t(`requests.error.${actionAnswer.error}`, { defaultValue: t("requests.cancelFailed") }) as string}
               </Alert>
             )}
           </>
@@ -213,7 +292,6 @@ export default function MyRequestsPage({ loaderData }: Route.ComponentProps) {
                   <Table.Root>
                     <Table.Header>
                       <Table.Row>
-                        <Table.HeaderCell>{t("requests.invitations.cols.application")}</Table.HeaderCell>
                         <Table.HeaderCell>{t("requests.invitations.cols.access")}</Table.HeaderCell>
                         <Table.HeaderCell>{t("requests.invitations.cols.invitedBy")}</Table.HeaderCell>
                         <Table.HeaderCell>{t("requests.invitations.cols.message")}</Table.HeaderCell>
@@ -222,41 +300,7 @@ export default function MyRequestsPage({ loaderData }: Route.ComponentProps) {
                     </Table.Header>
                     <Table.Body>
                       {invitations.map((inv) => (
-                        <Table.Row key={inv.id}>
-                          <Table.Cell>{inv.applicationName || inv.applicationId}</Table.Cell>
-                          <Table.Cell>{inv.roleName ?? inv.entitlementName ?? <Text color="muted">—</Text>}</Table.Cell>
-                          <Table.Cell>{inv.invitedByName ?? <Text color="muted">—</Text>}</Table.Cell>
-                          <Table.Cell>
-                            {inv.message ? (
-                              inv.message.length > 60 ? (
-                                inv.message.slice(0, 60) + "…"
-                              ) : (
-                                inv.message
-                              )
-                            ) : (
-                              <Text color="muted">—</Text>
-                            )}
-                          </Table.Cell>
-                          <Table.Cell>
-                            <Inline gap="sm">
-                              <fetcher.Form method="post">
-                                <html.input type="hidden" name="intent" value="acceptInvitation" />
-                                <html.input type="hidden" name="invitationId" value={inv.id} />
-                                <Button type="submit" variant="primary" disabled={busy}>
-                                  {t("requests.invitations.accept")}
-                                </Button>
-                              </fetcher.Form>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                disabled={busy}
-                                onClick={() => setDeclineId(inv.id)}
-                              >
-                                {t("requests.invitations.decline")}
-                              </Button>
-                            </Inline>
-                          </Table.Cell>
-                        </Table.Row>
+                        <InvitationRow key={inv.id} invitation={inv} fetcher={fetcher} onDecline={setDeclineId} />
                       ))}
                     </Table.Body>
                   </Table.Root>

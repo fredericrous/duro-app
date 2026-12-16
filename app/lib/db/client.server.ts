@@ -47,6 +47,7 @@ import m0037 from "./migrations/pg/0037_approval_policy_unique_scope"
 import m0038 from "./migrations/pg/0038_cert_revoke_attempts"
 import m0039 from "./migrations/pg/0039_fail_removed_plugin_jobs"
 import m0040 from "./migrations/pg/0040_provisioning_job_member"
+import m0041 from "./migrations/pg/0041_access_invitation_items"
 
 const snakeToCamel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())
 
@@ -165,6 +166,7 @@ const migrations: Array<
   [38, "cert_revoke_attempts", m0038],
   [39, "fail_removed_plugin_jobs", m0039],
   [40, "provisioning_job_member", m0040],
+  [41, "access_invitation_items", m0041],
 ]
 
 const runMigrations = Effect.gen(function* () {
@@ -327,7 +329,7 @@ export const makeTestDbLayer = () => {
     const sql = yield* SqlClient.SqlClient
     yield* sql`TRUNCATE
       provisioning_jobs, connector_mappings, connected_systems,
-      api_keys, audit_events, access_invitations,
+      api_keys, audit_events, access_invitation_items, access_invitations,
       request_approvals, access_requests, approval_policies,
       grants, role_entitlements, entitlements, roles, resources,
       group_mappings, applications, group_memberships, principals,

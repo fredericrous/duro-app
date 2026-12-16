@@ -177,18 +177,18 @@
       "no_target": "That invitation has nothing to grant.",
       "invitation_failed": "Couldn't complete that action. Please try again.",
       "missing_invitation_id": "Missing invitation.",
-      "db": "Something went wrong. Please try again."
+      "db": "Nothing was changed. Please try again."
     },
     "invitations": {
       "title": "Invitations",
       "cols": {
-        "application": "Application",
         "access": "Access",
         "invitedBy": "Invited by",
         "message": "Message",
         "action": "Action"
       },
       "accept": "Accept",
+      "acceptAll": "Accept all {{count}}",
       "decline": "Decline",
       "declineConfirmTitle": "Decline this invitation?",
       "declineConfirmBody": "This declines the invitation — it won't grant you access, and an admin would need to invite you again."
@@ -196,7 +196,9 @@
     "success": {
       "cancelled": "Request cancelled.",
       "invitation_accepted": "Invitation accepted — access is being provisioned.",
-      "invitation_declined": "Invitation declined."
+      "invitation_declined": "Invitation declined.",
+      "partialFailure_one": "{{count}} access could not be set up; the admin has been told",
+      "partialFailure_other": "{{count}} accesses could not be set up; the admin has been told"
     },
     "cancelConfirmTitle": "Cancel this request?",
     "cancelConfirmBody": "This withdraws your access request. You can submit a new one later if you still need access."
@@ -1329,7 +1331,6 @@
       "empty": "No access invitations yet.",
       "cols": {
         "status": "Status",
-        "application": "Application",
         "invitedPrincipal": "Invited",
         "access": "Access",
         "invitedBy": "Invited by",
@@ -1348,9 +1349,10 @@
       },
       "error": {
         "generic": "Something went wrong.",
-        "app_and_principal_required": "Application and person are required.",
-        "target_required": "Choose a role or an entitlement to grant.",
-        "target_exclusive": "Choose either a role or an entitlement, not both.",
+        "principal_required": "Choose the person to invite.",
+        "items_required": "Pick at least one application and role.",
+        "items_invalid": "One of the picked accesses is not available. Review your choices and try again.",
+        "items_too_many": "An invitation can carry at most {{max}} accesses.",
         "create_failed": "Couldn't create the invitation.",
         "missing_invitation_id": "Missing invitation.",
         "principal_not_found": "Your admin account could not be resolved.",
@@ -1361,20 +1363,28 @@
       },
       "dialog": {
         "title": "Create Access Invitation",
-        "application": "Application",
-        "applicationPlaceholder": "Select application",
         "principal": "Person",
         "principalPlaceholder": "Select person",
-        "role": "Role",
-        "rolePlaceholder": "Select a role (optional)",
-        "entitlement": "Entitlement",
-        "entitlementPlaceholder": "Select an entitlement (optional)",
+        "items": "Access to grant",
+        "selected": "Selected accesses",
+        "applications": "Applications",
+        "searchApps": "Search applications",
+        "noAppMatch": "No application matches.",
+        "pickApp": "Pick an application to choose its roles and entitlements.",
+        "roles": "Roles",
+        "entitlements": "Entitlements",
         "message": "Message",
         "messagePlaceholder": "Optional note to the invitee",
         "expiresAt": "Expires",
         "expiresHint": "Defaults to {{days}} days if left empty.",
         "creating": "Creating…",
-        "submit": "Create Invitation"
+        "submit": "Invite",
+        "submitApps_one": "Invite to {{count}} application",
+        "submitApps_other": "Invite to {{count}} applications",
+        "pickedCount_one": "{{count}} selected",
+        "pickedCount_other": "{{count}} selected",
+        "nothingToGrant": "This application has no roles or entitlements to grant.",
+        "cancel": "Cancel"
       },
       "cancelConfirmTitle": "Cancel this invitation?",
       "cancelConfirmBody": "This withdraws the pending invitation — the invitee won't be able to accept it, and you'd need to send a new one."

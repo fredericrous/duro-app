@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach, beforeAll, afterAll, afterEach } from "vitest"
+import { describe, expect, it, vi, beforeEach } from "vitest"
 import { Effect } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 
@@ -156,6 +156,8 @@ const seedAliceInvitation = Effect.gen(function* () {
              VALUES ('role-1', 'app-1', 'viewer', 'Viewer')`
   yield* sql`INSERT INTO access_invitations (id, application_id, role_id, invited_principal_id, invited_by, status)
              VALUES ('inv-1', 'app-1', 'role-1', 'p-alice', 'p-admin', 'pending')`
+  yield* sql`INSERT INTO access_invitation_items (invitation_id, application_id, role_id)
+             VALUES ('inv-1', 'app-1', 'role-1')`
 })
 
 describe("/requests loader — invitations", () => {
@@ -252,6 +254,7 @@ describe("/requests action — invitation flow", () => {
 // ===========================================================================
 
 import { screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import type { AccessRequestEnriched } from "~/lib/governance/AccessRequestRepo.server"
 import type { AccessInvitationEnriched } from "~/lib/governance/AccessInvitationRepo.server"
 import MyRequestsPage from "./requests"
@@ -273,6 +276,7 @@ const invRow = (overrides: Partial<AccessInvitationEnriched>): AccessInvitationE
   message: overrides.message ?? null,
   createdAt: "2026-01-01T00:00:00Z",
   expiresAt: null,
+  items: [],
   ...overrides,
 })
 
@@ -313,6 +317,18 @@ const renderRequests = (
       loader: () => ({ requests, invitations }),
     },
     url,
+  })
+
+const renderRequestsWithAction = (invitations: AccessInvitationEnriched[], answer: unknown) =>
+  renderRoute({
+    parentLoaderId: "routes/dashboard",
+    parentLoader: () => ({ user: "alice", isAdmin: false }),
+    route: {
+      path: "/requests",
+      Component: MyRequestsPage as never,
+      loader: () => ({ requests: [], invitations }),
+      action: () => answer,
+    },
   })
 
 describe("MyRequestsPage component", () => {
@@ -367,10 +383,49 @@ describe("MyRequestsPage component", () => {
     renderRequests([], [invRow({ id: "inv-1", applicationName: "Immich", roleName: "Viewer" })])
 
     await waitFor(() => {
-      expect(screen.getByText("Immich")).toBeInTheDocument()
+      expect(screen.getByText("Immich · Viewer")).toBeInTheDocument()
     })
     expect(screen.getByRole("button", { name: /Accept/i })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /Decline/i })).toBeInTheDocument()
+  })
+
+  it("lists every app and role of an invitation with Accept all N and Decline", async () => {
+    renderRequests(
+      [],
+      [
+        invRow({
+          items: [
+            { id: "i1", applicationId: "a1", applicationName: "Immich", targetKind: "role", targetLabel: "Viewer" },
+            { id: "i2", applicationId: "a2", applicationName: "Plex", targetKind: "role", targetLabel: "Watcher" },
+            { id: "i3", applicationId: "a2", applicationName: "Plex", targetKind: "entitlement", targetLabel: "Share" },
+          ],
+        }),
+      ],
+    )
+    expect(await screen.findByText("Immich · Viewer")).toBeInTheDocument()
+    expect(screen.getByText("Plex · Watcher")).toBeInTheDocument()
+    expect(screen.getByText("Plex · Share")).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: t("requests.invitations.acceptAll", undefined, { count: 3 }) }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: t("requests.invitations.decline") })).toBeInTheDocument()
+  })
+
+  it("announces how many accesses could not be set up after an accept", async () => {
+    const user = userEvent.setup()
+    renderRequestsWithAction(
+      [
+        invRow({
+          items: [
+            { id: "i1", applicationId: "a1", applicationName: "Immich", targetKind: "role", targetLabel: "Viewer" },
+          ],
+        }),
+      ],
+      { success: true, message: "invitation_accepted", failedGrantCount: 2 },
+    )
+    await user.click(await screen.findByRole("button", { name: t("requests.invitations.accept") }))
+    const status = await screen.findByRole("status")
+    expect(status).toHaveTextContent(t("requests.success.partialFailure", undefined, { count: 2 }))
   })
 
   it("hides the invitations section entirely when there are none", async () => {
