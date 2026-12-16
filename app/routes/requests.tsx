@@ -21,6 +21,7 @@ import {
   Alert,
   Badge,
   Button,
+  Cluster,
   ConfirmDialog,
   EmptyState,
   Inline,
@@ -170,6 +171,64 @@ const statusBadge = (status: string): "default" | "success" | "warning" | "error
   return "default"
 }
 
+type InvitationFetcher = ReturnType<typeof useFetcher<typeof action>>
+
+/** Every app and role the invitation carries, in full: accepting grants all of them. */
+function InvitationItems({ invitation }: { invitation: AccessInvitationEnriched }) {
+  if (invitation.items.length === 0) {
+    return invitation.applicationName || invitation.roleName || invitation.entitlementName ? (
+      <Badge>
+        {[invitation.applicationName, invitation.roleName ?? invitation.entitlementName].filter(Boolean).join(" · ")}
+      </Badge>
+    ) : (
+      <Text color="muted">—</Text>
+    )
+  }
+  return (
+    <Cluster gap="xs">
+      {invitation.items.map((item) => (
+        <Badge key={item.id}>{`${item.applicationName ?? item.applicationId} · ${item.targetLabel ?? "—"}`}</Badge>
+      ))}
+    </Cluster>
+  )
+}
+
+interface InvitationRowProps {
+  readonly invitation: AccessInvitationEnriched
+  readonly fetcher: InvitationFetcher
+  readonly onDecline: (invitationId: string) => void
+}
+
+function InvitationRow({ invitation, fetcher, onDecline }: InvitationRowProps) {
+  const { t } = useTranslation()
+  const busy = fetcher.state !== "idle"
+  const count = Math.max(invitation.items.length, 1)
+  const message = invitation.message
+  return (
+    <Table.Row>
+      <Table.Cell>
+        <InvitationItems invitation={invitation} />
+      </Table.Cell>
+      <Table.Cell>{invitation.invitedByName ?? <Text color="muted">—</Text>}</Table.Cell>
+      <Table.Cell>{message ? <Text>{message}</Text> : <Text color="muted">—</Text>}</Table.Cell>
+      <Table.Cell>
+        <Inline gap="sm">
+          <fetcher.Form method="post">
+            <html.input type="hidden" name="intent" value="acceptInvitation" />
+            <html.input type="hidden" name="invitationId" value={invitation.id} />
+            <Button type="submit" variant="primary" disabled={busy}>
+              {count > 1 ? t("requests.invitations.acceptAll", { count }) : t("requests.invitations.accept")}
+            </Button>
+          </fetcher.Form>
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => onDecline(invitation.id)}>
+            {t("requests.invitations.decline")}
+          </Button>
+        </Inline>
+      </Table.Cell>
+    </Table.Row>
+  )
+}
+
 export default function MyRequestsPage({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation()
   const { formatDate } = useDisplayFormat()
@@ -183,7 +242,12 @@ export default function MyRequestsPage({ loaderData }: Route.ComponentProps) {
   const user = dashboardData?.user ?? ""
   const isAdmin = dashboardData?.isAdmin ?? false
 
-  const data = (fetcher.data ?? null) as { success?: boolean; message?: string; error?: string } | null
+  const data = (fetcher.data ?? null) as {
+    success?: boolean
+    message?: string
+    error?: string
+    failedGrantCount?: number
+  } | null
   const busy = fetcher.state !== "idle"
 
   return (
@@ -196,6 +260,13 @@ export default function MyRequestsPage({ loaderData }: Route.ComponentProps) {
                 {t(`requests.success.${data.message}`, { defaultValue: t("requests.cancelled") }) as string}
               </Alert>
             )}
+            {data?.failedGrantCount ? (
+              <html.div role="status">
+                <Alert variant="warning">
+                  {t("requests.success.partialFailure", { count: data.failedGrantCount })}
+                </Alert>
+              </html.div>
+            ) : null}
             {data?.error && (
               <Alert variant="error">
                 {t(`requests.error.${data.error}`, { defaultValue: t("requests.cancelFailed") }) as string}
@@ -219,7 +290,6 @@ export default function MyRequestsPage({ loaderData }: Route.ComponentProps) {
                   <Table.Root>
                     <Table.Header>
                       <Table.Row>
-                        <Table.HeaderCell>{t("requests.invitations.cols.application")}</Table.HeaderCell>
                         <Table.HeaderCell>{t("requests.invitations.cols.access")}</Table.HeaderCell>
                         <Table.HeaderCell>{t("requests.invitations.cols.invitedBy")}</Table.HeaderCell>
                         <Table.HeaderCell>{t("requests.invitations.cols.message")}</Table.HeaderCell>
@@ -228,41 +298,7 @@ export default function MyRequestsPage({ loaderData }: Route.ComponentProps) {
                     </Table.Header>
                     <Table.Body>
                       {invitations.map((inv) => (
-                        <Table.Row key={inv.id}>
-                          <Table.Cell>{inv.applicationName || inv.applicationId}</Table.Cell>
-                          <Table.Cell>{inv.roleName ?? inv.entitlementName ?? <Text color="muted">—</Text>}</Table.Cell>
-                          <Table.Cell>{inv.invitedByName ?? <Text color="muted">—</Text>}</Table.Cell>
-                          <Table.Cell>
-                            {inv.message ? (
-                              inv.message.length > 60 ? (
-                                inv.message.slice(0, 60) + "…"
-                              ) : (
-                                inv.message
-                              )
-                            ) : (
-                              <Text color="muted">—</Text>
-                            )}
-                          </Table.Cell>
-                          <Table.Cell>
-                            <Inline gap="sm">
-                              <fetcher.Form method="post">
-                                <html.input type="hidden" name="intent" value="acceptInvitation" />
-                                <html.input type="hidden" name="invitationId" value={inv.id} />
-                                <Button type="submit" variant="primary" disabled={busy}>
-                                  {t("requests.invitations.accept")}
-                                </Button>
-                              </fetcher.Form>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                disabled={busy}
-                                onClick={() => setDeclineId(inv.id)}
-                              >
-                                {t("requests.invitations.decline")}
-                              </Button>
-                            </Inline>
-                          </Table.Cell>
-                        </Table.Row>
+                        <InvitationRow key={inv.id} invitation={inv} fetcher={fetcher} onDecline={setDeclineId} />
                       ))}
                     </Table.Body>
                   </Table.Root>

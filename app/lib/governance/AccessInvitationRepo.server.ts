@@ -2,6 +2,7 @@ import { Context, Effect, Data, Layer, ParseResult } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import * as SqlError from "@effect/sql/SqlError"
 import { MigrationsRan } from "~/lib/db/client.server"
+import { MAX_ITEMS } from "~/lib/governance/invitation-items"
 import {
   decodeAccessInvitation,
   decodeAccessInvitationItem,
@@ -16,8 +17,6 @@ export class AccessInvitationRepoError extends Data.TaggedError("AccessInvitatio
 
 const withErr = <A>(effect: Effect.Effect<A, SqlError.SqlError | ParseResult.ParseError>, message: string) =>
   effect.pipe(Effect.mapError((e) => new AccessInvitationRepoError({ message, cause: e })))
-
-export const MAX_INVITATION_ITEMS = 20
 
 /** What an invitation item grants, as the admin picked it. Exactly one of roleId / entitlementId. */
 export interface AccessInvitationItemInput {
@@ -84,7 +83,7 @@ const toEnriched = (r: any, items: ReadonlyArray<AccessInvitationItemView>): Acc
 export class AccessInvitationRepo extends Context.Tag("AccessInvitationRepo")<
   AccessInvitationRepo,
   {
-    /** Creates the invitation and its 1 to MAX_INVITATION_ITEMS items in one transaction. */
+    /** Creates the invitation and its 1 to MAX_ITEMS items in one transaction. */
     readonly create: (input: {
       items: ReadonlyArray<AccessInvitationItemInput>
       invitedPrincipalId: string
@@ -159,10 +158,10 @@ export const AccessInvitationRepoLive = Layer.effect(
     return {
       create: (input) => {
         const [first] = input.items
-        if (!first || input.items.length > MAX_INVITATION_ITEMS) {
+        if (!first || input.items.length > MAX_ITEMS) {
           return Effect.fail(
             new AccessInvitationRepoError({
-              message: `An invitation needs 1 to ${MAX_INVITATION_ITEMS} items, got ${input.items.length}`,
+              message: `An invitation needs 1 to ${MAX_ITEMS} items, got ${input.items.length}`,
             }),
           )
         }

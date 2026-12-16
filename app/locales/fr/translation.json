@@ -182,13 +182,13 @@
     "invitations": {
       "title": "Invitations",
       "cols": {
-        "application": "Application",
         "access": "Accès",
         "invitedBy": "Invité par",
         "message": "Message",
         "action": "Action"
       },
       "accept": "Accepter",
+      "acceptAll": "Tout accepter ({{count}})",
       "decline": "Refuser",
       "declineConfirmTitle": "Refuser cette invitation ?",
       "declineConfirmBody": "Cela refuse l'invitation et ne vous accorde pas l'accès. Un administrateur devra vous réinviter."
@@ -196,7 +196,9 @@
     "success": {
       "cancelled": "Demande annulée.",
       "invitation_accepted": "Invitation acceptée — l'accès est en cours d'attribution.",
-      "invitation_declined": "Invitation refusée."
+      "invitation_declined": "Invitation refusée.",
+      "partialFailure_one": "{{count}} accès n'a pas pu être configuré ; l'administrateur a été prévenu",
+      "partialFailure_other": "{{count}} accès n'ont pas pu être configurés ; l'administrateur a été prévenu"
     },
     "cancelConfirmTitle": "Annuler cette demande ?",
     "cancelConfirmBody": "Cela retire votre demande d'accès. Vous pourrez en soumettre une nouvelle plus tard si nécessaire."
@@ -1329,7 +1331,6 @@
       "empty": "Aucune invitation d'accès pour le moment.",
       "cols": {
         "status": "Statut",
-        "application": "Application",
         "invitedPrincipal": "Invité",
         "access": "Accès",
         "invitedBy": "Invité par",
@@ -1348,9 +1349,10 @@
       },
       "error": {
         "generic": "Une erreur est survenue.",
-        "app_and_principal_required": "L'application et la personne sont requises.",
-        "target_required": "Choisissez un rôle ou un droit à accorder.",
-        "target_exclusive": "Choisissez soit un rôle, soit un droit, pas les deux.",
+        "principal_required": "Choisissez la personne à inviter.",
+        "items_required": "Choisissez au moins une application et un rôle.",
+        "items_invalid": "Un des accès choisis n'est pas disponible. Vérifiez vos choix et réessayez.",
+        "items_too_many": "Une invitation peut contenir au plus {{max}} accès.",
         "create_failed": "Impossible de créer l'invitation.",
         "missing_invitation_id": "Invitation manquante.",
         "principal_not_found": "Votre compte administrateur n'a pas pu être résolu.",
@@ -1361,20 +1363,24 @@
       },
       "dialog": {
         "title": "Créer une invitation d'accès",
-        "application": "Application",
-        "applicationPlaceholder": "Sélectionner une application",
         "principal": "Personne",
         "principalPlaceholder": "Sélectionner une personne",
-        "role": "Rôle",
-        "rolePlaceholder": "Sélectionner un rôle (facultatif)",
-        "entitlement": "Droit",
-        "entitlementPlaceholder": "Sélectionner un droit (facultatif)",
+        "items": "Accès à accorder",
+        "selected": "Accès choisis",
+        "applications": "Applications",
+        "searchApps": "Rechercher une application",
+        "noAppMatch": "Aucune application ne correspond.",
+        "pickApp": "Choisissez une application pour sélectionner ses rôles et droits.",
+        "roles": "Rôles",
+        "entitlements": "Droits",
         "message": "Message",
         "messagePlaceholder": "Note facultative pour l'invité",
         "expiresAt": "Expire le",
         "expiresHint": "Par défaut {{days}} jours si laissé vide.",
         "creating": "Création…",
-        "submit": "Créer l'invitation"
+        "submit": "Inviter",
+        "submitApps_one": "Inviter à {{count}} application",
+        "submitApps_other": "Inviter à {{count}} applications"
       },
       "cancelConfirmTitle": "Annuler cette invitation ?",
       "cancelConfirmBody": "Cela retire l'invitation en attente — la personne invitée ne pourra pas l'accepter et vous devrez en envoyer une nouvelle."
