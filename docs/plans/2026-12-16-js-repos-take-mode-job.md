@@ -18,7 +18,13 @@ Part of [The JS repositories take the mode job](https://github.com/fredericrous/
 
 ## Verification
 
-PR 2 (main's status) is on branch `prog/rnd-ci-rollout/t05-migrate-js-main-tests`; its results follow PR 1's.
+PR 2 (main's status), on branch `prog/rnd-ci-rollout/t05-migrate-js-main-tests`:
+
+- `actionlint .github/workflows/ci.yml` → only the SC2034 on `i` PR 1 already had → as expected.
+- Marker blocks compared: `project mode` and `red-main labels` identical to ticket-vision's; `pull-request mode` identical to greengate's GitHub template (as in PR 1).
+- Four test files run as two blob shards (`--reporter=blob --shard=1/2`, `2/2`), then `vitest run --merge-reports --reporter=default --reporter=json --outputFile=.ci/test-report.json` → both shards and the merge exit 0; the report holds 4 files and 23 tests. The whole suite is too slow on this machine to run here.
+- The status step's override run on three inputs → all green: `main green`; `integration=failure`: `tests green, but not: integration`; job cancelled: `tests green, but not: this job`.
+- Still to run after the push: the PR's `greensummit/push-gate` and its skipped test jobs, then main's `greensummit/main-tests` after the merge, read from the status API and recorded in the ticket's Resolution.
 
 PR 1 (the gate):
 
@@ -26,6 +32,13 @@ PR 1 (the gate):
 - Marker blocks `project mode` and `pull-request mode` extracted and compared with greengate's `templates/ci/github/js.yaml` at origin/main → identical.
 - Branch protection of `main` read through the GitHub API → not protected, so skipped jobs block nothing.
 - The PR's own checks are read after the push and recorded in the ticket's Resolution, with the head SHA.
+
+## Decision log (PR 2)
+
+- The suite is sharded, so `main-tests` is its own job after `build-and-test`, `test` and `integration`. It merges the shards' blob reports into the JSON report (no test re-runs) and runs only on `!cancelled()`, rnd mode, a push and `refs/heads/main`.
+- A shard uploads its blob when its tests fail too (`if: ${{ !cancelled() }}`), so the failing ids reach the report. A needed job that is not `success`, or this job itself, turns a green label into failure, naming which.
+- The job has `timeout-minutes: 15`, per-ref `concurrency` with `cancel-in-progress: false`, and `permissions` `contents: read`, `packages: read`, `statuses: write`. The cache actions are pinned to greengate's template sha (v4.3.0) and the POST is bounded (`--connect-timeout 10 --max-time 30`, 3 retries).
+- A commit with no `main-tests` reads as replaced (a pending run superseded) or killed; main is broken when its latest commit has none once its jobs' timeouts have passed.
 
 ## Implementation review
 
