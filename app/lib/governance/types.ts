@@ -258,6 +258,19 @@ export const AccessInvitationRow = Schema.Struct({
 })
 export type AccessInvitation = typeof AccessInvitationRow.Type
 
+/** One (application, role | entitlement) target of an access invitation; one grant is minted per item. */
+export const AccessInvitationItemRow = Schema.Struct({
+  id: Schema.String,
+  invitationId: Schema.String,
+  position: Schema.Number,
+  applicationId: Schema.String,
+  roleId: Coerced.NullableString,
+  entitlementId: Coerced.NullableString,
+  resourceId: Coerced.NullableString,
+  grantId: Coerced.NullableString,
+})
+export type AccessInvitationItem = typeof AccessInvitationItemRow.Type
+
 export const AuditEventRow = Schema.Struct({
   id: Schema.String,
   eventType: Schema.String,
@@ -361,6 +374,7 @@ export const decodeAccessRequest = rowDecoder(AccessRequestRow)
 export const decodeRequestApproval = rowDecoder(RequestApprovalRow)
 export const decodeApprovalPolicy = rowDecoder(ApprovalPolicyRow)
 export const decodeAccessInvitation = rowDecoder(AccessInvitationRow)
+export const decodeAccessInvitationItem = rowDecoder(AccessInvitationItemRow)
 export const decodeAuditEvent = rowDecoder(AuditEventRow)
 export const decodeApiKey = rowDecoder(ApiKeyRow)
 export const decodeGroupMapping = rowDecoder(GroupMappingRow)

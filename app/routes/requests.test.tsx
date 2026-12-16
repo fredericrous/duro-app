@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach, beforeAll, afterAll, afterEach } from "vitest"
+import { describe, expect, it, vi, beforeEach } from "vitest"
 import { Effect } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 
@@ -156,6 +156,8 @@ const seedAliceInvitation = Effect.gen(function* () {
              VALUES ('role-1', 'app-1', 'viewer', 'Viewer')`
   yield* sql`INSERT INTO access_invitations (id, application_id, role_id, invited_principal_id, invited_by, status)
              VALUES ('inv-1', 'app-1', 'role-1', 'p-alice', 'p-admin', 'pending')`
+  yield* sql`INSERT INTO access_invitation_items (invitation_id, application_id, role_id)
+             VALUES ('inv-1', 'app-1', 'role-1')`
 })
 
 describe("/requests loader — invitations", () => {
@@ -273,6 +275,7 @@ const invRow = (overrides: Partial<AccessInvitationEnriched>): AccessInvitationE
   message: overrides.message ?? null,
   createdAt: "2026-01-01T00:00:00Z",
   expiresAt: null,
+  items: [],
   ...overrides,
 })
 

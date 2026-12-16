@@ -65,6 +65,66 @@ export async function loader({ request }: Route.LoaderArgs) {
   return data
 }
 
+async function handleCreateInvitation(formData: FormData, adminId: string) {
+  const applicationId = (formData.get("applicationId") as string)?.trim()
+  const invitedPrincipalId = (formData.get("invitedPrincipalId") as string)?.trim()
+  const roleId = ((formData.get("roleId") as string) || "").trim() || undefined
+  const entitlementId = ((formData.get("entitlementId") as string) || "").trim() || undefined
+  const message = ((formData.get("message") as string) || "").trim() || undefined
+  const expiresAtRaw = ((formData.get("expiresAt") as string) || "").trim()
+
+  if (!applicationId || !invitedPrincipalId) return { error: "app_and_principal_required" as const }
+  // Exactly one target — an invitation must describe a concrete grant so that
+  // accepting it materialises access (the glossary's promise).
+  if (!roleId && !entitlementId) return { error: "target_required" as const }
+  if (roleId && entitlementId) return { error: "target_exclusive" as const }
+
+  const expiresAt = expiresAtRaw
+    ? normalizeDateInput(expiresAtRaw)
+    : new Date(Date.now() + DEFAULT_EXPIRY_DAYS * 24 * 60 * 60 * 1000).toISOString()
+
+  const result = await runEffect(
+    Effect.gen(function* () {
+      const repo = yield* AccessInvitationRepo
+      yield* repo.create({
+        items: [{ applicationId, roleId, entitlementId }],
+        invitedPrincipalId,
+        invitedBy: adminId,
+        message,
+        expiresAt,
+      })
+
+      // Best-effort: email the invitee so they know an invitation awaits.
+      // An email failure must not fail the create.
+      yield* notifyInviteeOfInvitation({ invitedPrincipalId, applicationIds: [applicationId] }).pipe(
+        Effect.catchAll((e) => Effect.logWarning("invitation: notifying the invitee failed", { error: String(e) })),
+      )
+
+      return { ok: true as const }
+    }).pipe(
+      Effect.catchAll((e) => {
+        console.error("[admin.invitations] create failed:", e)
+        return Effect.succeed({ ok: false as const })
+      }),
+    ),
+  )
+  return result.ok ? { success: "created" as const } : { error: "create_failed" as const }
+}
+
+async function handleCancelInvitation(formData: FormData, adminId: string) {
+  const invitationId = (formData.get("invitationId") as string)?.trim()
+  if (!invitationId) return { error: "missing_invitation_id" as const }
+
+  const result = await runEffect(
+    cancelInvitation({ invitationId, adminPrincipalId: adminId }).pipe(
+      Effect.map(() => ({ ok: true as const })),
+      Effect.catchTag("AccessInvitationError", (e) => Effect.succeed({ ok: false as const, code: e.code })),
+      Effect.catchAll(() => Effect.succeed({ ok: false as const, code: "db" as const })),
+    ),
+  )
+  return result.ok ? { success: "cancelled" as const } : { error: result.code }
+}
+
 export async function action({ request }: Route.ActionArgs) {
   await requireAdminAction(request)
 
@@ -85,67 +145,8 @@ export async function action({ request }: Route.ActionArgs) {
   const formData = await request.formData()
   const intent = formData.get("intent") as string
 
-  if (intent === "createInvitation") {
-    const applicationId = (formData.get("applicationId") as string)?.trim()
-    const invitedPrincipalId = (formData.get("invitedPrincipalId") as string)?.trim()
-    const roleId = ((formData.get("roleId") as string) || "").trim() || undefined
-    const entitlementId = ((formData.get("entitlementId") as string) || "").trim() || undefined
-    const message = ((formData.get("message") as string) || "").trim() || undefined
-    const expiresAtRaw = ((formData.get("expiresAt") as string) || "").trim()
-
-    if (!applicationId || !invitedPrincipalId) return { error: "app_and_principal_required" as const }
-    // Exactly one target — an invitation must describe a concrete grant so that
-    // accepting it materialises access (the glossary's promise).
-    if (!roleId && !entitlementId) return { error: "target_required" as const }
-    if (roleId && entitlementId) return { error: "target_exclusive" as const }
-
-    const expiresAt = expiresAtRaw
-      ? normalizeDateInput(expiresAtRaw)
-      : new Date(Date.now() + DEFAULT_EXPIRY_DAYS * 24 * 60 * 60 * 1000).toISOString()
-
-    const result = await runEffect(
-      Effect.gen(function* () {
-        const repo = yield* AccessInvitationRepo
-        yield* repo.create({
-          applicationId,
-          invitedPrincipalId,
-          invitedBy: admin.id,
-          roleId,
-          entitlementId,
-          message,
-          expiresAt,
-        })
-
-        // Best-effort: email the invitee so they know an invitation awaits.
-        // An email failure must not fail the create.
-        yield* notifyInviteeOfInvitation({ invitedPrincipalId, applicationId }).pipe(
-          Effect.catchAll((e) => Effect.logWarning("invitation: notifying the invitee failed", { error: String(e) })),
-        )
-
-        return { ok: true as const }
-      }).pipe(
-        Effect.catchAll((e) => {
-          console.error("[admin.invitations] create failed:", e)
-          return Effect.succeed({ ok: false as const })
-        }),
-      ),
-    )
-    return result.ok ? { success: "created" as const } : { error: "create_failed" as const }
-  }
-
-  if (intent === "cancelInvitation") {
-    const invitationId = (formData.get("invitationId") as string)?.trim()
-    if (!invitationId) return { error: "missing_invitation_id" as const }
-
-    const result = await runEffect(
-      cancelInvitation({ invitationId, adminPrincipalId: admin.id }).pipe(
-        Effect.map(() => ({ ok: true as const })),
-        Effect.catchTag("AccessInvitationError", (e) => Effect.succeed({ ok: false as const, code: e.code })),
-        Effect.catchAll(() => Effect.succeed({ ok: false as const, code: "db" as const })),
-      ),
-    )
-    return result.ok ? { success: "cancelled" as const } : { error: result.code }
-  }
+  if (intent === "createInvitation") return handleCreateInvitation(formData, admin.id)
+  if (intent === "cancelInvitation") return handleCancelInvitation(formData, admin.id)
 
   return { error: "unknown_intent" as const }
 }

@@ -22,9 +22,7 @@ export async function action({ request }: Route.ActionArgs) {
       Effect.gen(function* () {
         const repo = yield* AccessInvitationRepo
         return yield* repo.create({
-          applicationId,
-          roleId,
-          entitlementId,
+          items: [{ applicationId, roleId, entitlementId }],
           invitedPrincipalId,
           invitedBy: auth.principalId,
           message,

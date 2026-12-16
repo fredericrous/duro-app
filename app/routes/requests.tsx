@@ -72,6 +72,73 @@ const RequestsActionSchema = Schema.Struct({
   invitationId: FormOptionalText,
 })
 
+async function handleCancelRequest(requestId: string | undefined, sub: string) {
+  if (!requestId) return { error: "missing_request_id" as const }
+
+  // Tagged-error handling has to happen INSIDE the Effect, before runPromise
+  // turns the failure into a FiberFailure rejection. The previous code
+  // caught the rejection and read `(e as {_tag}).tag` on what is actually
+  // a FiberFailure wrapper — that match never fired in production, so every
+  // cancel error fell through to the generic "cancel_failed" outcome.
+  const result = await runEffect(
+    Effect.gen(function* () {
+      const principal = yield* requirePrincipal(sub)
+      yield* cancelOwnAccessRequest({ requestId, requesterId: principal.id })
+      return { _kind: "ok" as const }
+    }).pipe(
+      Effect.catchTag("PrincipalNotFound", () => Effect.succeed({ _kind: "principal_not_found" as const })),
+      Effect.catchTag("AccessRequestNotOwnedError", () => Effect.succeed({ _kind: "not_owned" as const })),
+      Effect.catchTag("AccessRequestNotCancellableError", () => Effect.succeed({ _kind: "not_cancellable" as const })),
+      Effect.catchAll((e) => {
+        console.error("[requests] cancel failed:", e)
+        return Effect.succeed({ _kind: "cancel_failed" as const })
+      }),
+    ),
+  )
+
+  if (result._kind === "ok") return { success: true as const, message: "cancelled" as const }
+  return { error: result._kind }
+}
+
+async function handleInvitationIntent(
+  intent: "acceptInvitation" | "declineInvitation",
+  invitationId: string | undefined,
+  sub: string,
+) {
+  if (!invitationId) return { error: "missing_invitation_id" as const }
+
+  const result = await runEffect(
+    Effect.gen(function* () {
+      const principal = yield* requirePrincipal(sub)
+      if (intent === "acceptInvitation") {
+        const accepted = yield* acceptInvitation({ invitationId, principalId: principal.id })
+        return { _kind: "ok" as const, intent, failedGrantCount: accepted.failedGrantIds.length }
+      }
+      yield* declineInvitation({ invitationId, principalId: principal.id })
+      return { _kind: "ok" as const, intent, failedGrantCount: 0 }
+    }).pipe(
+      Effect.catchTag("PrincipalNotFound", () => Effect.succeed({ _kind: "principal_not_found" as const })),
+      // Surface the invitation error code so the UI can show a specific,
+      // translated message (expired / already resolved / not yours).
+      Effect.catchTag("AccessInvitationError", (e) => Effect.succeed({ _kind: e.code })),
+      Effect.catchAll((e) => {
+        console.error("[requests] invitation action failed:", e)
+        return Effect.succeed({ _kind: "invitation_failed" as const })
+      }),
+    ),
+  )
+
+  if (result._kind === "ok") {
+    return {
+      success: true as const,
+      message:
+        result.intent === "acceptInvitation" ? ("invitation_accepted" as const) : ("invitation_declined" as const),
+      ...(result.failedGrantCount > 0 ? { failedGrantCount: result.failedGrantCount } : {}),
+    }
+  }
+  return { error: result._kind }
+}
+
 export async function action({ request }: Route.ActionArgs) {
   if (!isOriginAllowed(request.headers.get("Origin"))) {
     return Response.json({ error: "Invalid origin" }, { status: 403 })
@@ -88,70 +155,9 @@ export async function action({ request }: Route.ActionArgs) {
   if (Either.isLeft(parsed)) return { error: "invalid_form" as const }
   const { intent } = parsed.right
 
-  if (intent === "cancel") {
-    const { requestId } = parsed.right
-    if (!requestId) return { error: "missing_request_id" as const }
-
-    // Tagged-error handling has to happen INSIDE the Effect, before runPromise
-    // turns the failure into a FiberFailure rejection. The previous code
-    // caught the rejection and read `(e as {_tag}).tag` on what is actually
-    // a FiberFailure wrapper — that match never fired in production, so every
-    // cancel error fell through to the generic "cancel_failed" outcome.
-    const result = await runEffect(
-      Effect.gen(function* () {
-        const principal = yield* requirePrincipal(auth.sub!)
-        yield* cancelOwnAccessRequest({ requestId, requesterId: principal.id })
-        return { _kind: "ok" as const }
-      }).pipe(
-        Effect.catchTag("PrincipalNotFound", () => Effect.succeed({ _kind: "principal_not_found" as const })),
-        Effect.catchTag("AccessRequestNotOwnedError", () => Effect.succeed({ _kind: "not_owned" as const })),
-        Effect.catchTag("AccessRequestNotCancellableError", () =>
-          Effect.succeed({ _kind: "not_cancellable" as const }),
-        ),
-        Effect.catchAll((e) => {
-          console.error("[requests] cancel failed:", e)
-          return Effect.succeed({ _kind: "cancel_failed" as const })
-        }),
-      ),
-    )
-
-    if (result._kind === "ok") return { success: true as const, message: "cancelled" as const }
-    return { error: result._kind }
-  }
-
+  if (intent === "cancel") return handleCancelRequest(parsed.right.requestId, auth.sub)
   if (intent === "acceptInvitation" || intent === "declineInvitation") {
-    const { invitationId } = parsed.right
-    if (!invitationId) return { error: "missing_invitation_id" as const }
-
-    const result = await runEffect(
-      Effect.gen(function* () {
-        const principal = yield* requirePrincipal(auth.sub!)
-        if (intent === "acceptInvitation") {
-          yield* acceptInvitation({ invitationId, principalId: principal.id })
-        } else {
-          yield* declineInvitation({ invitationId, principalId: principal.id })
-        }
-        return { _kind: "ok" as const, intent }
-      }).pipe(
-        Effect.catchTag("PrincipalNotFound", () => Effect.succeed({ _kind: "principal_not_found" as const })),
-        // Surface the invitation error code so the UI can show a specific,
-        // translated message (expired / already resolved / not yours).
-        Effect.catchTag("AccessInvitationError", (e) => Effect.succeed({ _kind: e.code })),
-        Effect.catchAll((e) => {
-          console.error("[requests] invitation action failed:", e)
-          return Effect.succeed({ _kind: "invitation_failed" as const })
-        }),
-      ),
-    )
-
-    if (result._kind === "ok") {
-      return {
-        success: true as const,
-        message:
-          result.intent === "acceptInvitation" ? ("invitation_accepted" as const) : ("invitation_declined" as const),
-      }
-    }
-    return { error: result._kind }
+    return handleInvitationIntent(intent, parsed.right.invitationId, auth.sub)
   }
 
   return { error: "unknown_intent" as const }
