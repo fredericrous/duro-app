@@ -108,6 +108,7 @@ Each check: input, expected, actual (observed before the push).
 - The items error and the server error render above the scroll region, not inside the items region, so they are visible at any scroll position.
 - Deliberate drift from the artboard: a `Select` for the person (the artboard shows a `Combobox`); the submit sits in the form body with a Cancel beside it (an html form cannot span `Dialog.Body` and `Dialog.Footer`); no "+N" tag overflow (trimmed on request); the whole fields region scrolls inside the dialog.
 - `requests.error.db` now reads "Nothing was changed. Please try again." for a rolled-back accept.
+- The first built dialog stacked the two panes (`Grid layout="split"` collapses below 640 px of its own container and the dialog's inner width is 630 px); it now uses auto-fit columns, two equal panes on desktop and one column on a phone (the artboard's 190/430 split is a deliberate difference).
 - Follow-ups, not built: a typed-row pass in the repository (`any` rows), the invitee email text in catalog keys, an admin re-activation action for a failed grant.
 
 ## Implementation review
