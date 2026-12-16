@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect } from "vitest"
 import { it } from "@effect/vitest"
-import { Clock, Effect, Layer } from "effect"
+import { Effect, Layer, Schedule } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import { makeTestDbLayer } from "~/lib/db/client.server"
 import {
@@ -375,6 +375,8 @@ describe("acceptInvitation with several items", () => {
   })
 
   const activationCalls: string[] = []
+  const auditEvents: Array<{ eventType: string; applicationId?: string; metadata?: unknown }> = []
+  const discordMessages: string[] = []
   const FlakyProvisioning = Layer.succeed(ProvisioningService, {
     // The first grant's enqueue fails on both its attempts; the others succeed.
     onGrantActivated: (grantId: string) => {
@@ -388,33 +390,97 @@ describe("acceptInvitation with several items", () => {
     processJob: () => Effect.void,
   } as any)
 
+  const RecordingAudit = Layer.succeed(AuditService, {
+    emit: (event: { eventType: string; applicationId?: string; metadata?: unknown }) =>
+      Effect.sync(() => void auditEvents.push(event)),
+    query: () => Effect.succeed([]),
+  } as any)
+  const RecordingDiscord = Layer.succeed(DiscordNotifier, {
+    notify: (message: string) => Effect.sync(() => void discordMessages.push(message)),
+  })
+
   const FlakyLayer = Layer.mergeAll(
     AccessInvitationRepoLive,
     GrantRepoLive,
-    MockAudit,
-    MockDiscord,
+    RecordingAudit,
+    RecordingDiscord,
     FlakyProvisioning,
     MockPluginHost,
   ).pipe(Layer.provideMerge(makeTestDbLayer()))
 
+  // The retry schedule is injected: the suite's TestClock never ticks, so the default backoff would not elapse.
+  const retryImmediately = { retrySchedule: Schedule.recurs(1) }
+
   it.layer(FlakyLayer)("an enqueue failure", (it) => {
-    it.effect("is retried once, reported in failedGrantIds, and the accept still succeeds", () =>
+    it.effect("is retried once, reported in failedGrantIds, audited and announced, and the accept still succeeds", () =>
       Effect.gen(function* () {
         const ids = yield* seedThreeItems
         const sql = yield* SqlClient.SqlClient
         const inv = yield* createThree(ids, "role-inv-b")
 
-        // The suite's TestClock never ticks, so the retry's backoff runs on the real clock.
-        const out = yield* acceptInvitation({ invitationId: inv.id, principalId: ids.inviteeId }).pipe(
-          Effect.withClock(Clock.make()),
-        )
+        const out = yield* acceptInvitation({ invitationId: inv.id, principalId: ids.inviteeId }, retryImmediately)
         expect(out.grantIds.length).toBe(3)
         expect(out.failedGrantIds).toEqual([out.grantIds[0]])
         expect(activationCalls.length).toBe(4)
         expect(activationCalls[0]).toBe(activationCalls[1])
 
+        const failure = auditEvents.find((event) => event.eventType === "access_invitation.grant_activation_failed")
+        expect(failure?.metadata).toMatchObject({ grantId: out.grantIds[0] })
+        expect(discordMessages.some((message) => message.includes("1 grant(s)"))).toBe(true)
+
         const rows = yield* sql`SELECT status FROM access_invitations WHERE id = ${inv.id}`
         expect((rows[0] as any).status).toBe("accepted")
+      }),
+    )
+  })
+
+  const transientCalls: string[] = []
+  const TransientProvisioning = Layer.succeed(ProvisioningService, {
+    // The enqueue fails once, then succeeds: the retry recovers it.
+    onGrantActivated: (grantId: string) => {
+      transientCalls.push(grantId)
+      return transientCalls.length === 1
+        ? Effect.fail(new ProvisioningError({ message: "transient" }))
+        : Effect.succeed([] as string[])
+    },
+    onGrantRevoked: () => Effect.succeed([] as string[]),
+    processNextPending: () => Effect.void,
+    processJob: () => Effect.void,
+  } as any)
+  const TransientLayer = Layer.mergeAll(
+    AccessInvitationRepoLive,
+    GrantRepoLive,
+    MockAudit,
+    MockDiscord,
+    TransientProvisioning,
+    MockPluginHost,
+  ).pipe(Layer.provideMerge(makeTestDbLayer()))
+
+  it.layer(TransientLayer)("a transient enqueue failure", (it) => {
+    it.effect("is recovered by the retry and not reported", () =>
+      Effect.gen(function* () {
+        const ids = yield* seed
+        const inv = yield* createInvitation({ ...ids })
+        const out = yield* acceptInvitation({ invitationId: inv.id, principalId: ids.inviteeId }, retryImmediately)
+        expect(out.failedGrantIds).toEqual([])
+        expect(transientCalls.length).toBe(2)
+        expect(transientCalls[0]).toBe(transientCalls[1])
+      }),
+    )
+  })
+})
+
+describe("an invitation without items", () => {
+  it.layer(TestLayer)("an older pod's legacy row", (it) => {
+    it.effect("is accepted from its legacy role column", () =>
+      Effect.gen(function* () {
+        const ids = yield* seed
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`INSERT INTO access_invitations (id, application_id, role_id, invited_principal_id, invited_by)
+                   VALUES ('inv-legacy', ${ids.appId}, ${ids.roleId}, ${ids.inviteeId}, ${ids.adminId})`
+        const out = yield* acceptInvitation({ invitationId: "inv-legacy", principalId: ids.inviteeId })
+        expect(out.grantIds.length).toBe(1)
+        expect(out.applicationIds).toEqual([ids.appId])
       }),
     )
   })

@@ -59,8 +59,8 @@ describe("/admin/invitations loader", () => {
       entitlementsByApp: {},
     } as never)
 
-    const result = await callLoader(loader)
-    const data = expectData<{ invitations: unknown[]; applications: unknown[]; principals: unknown[] }>(result)
+    const answer = await callLoader(loader)
+    const data = expectData<{ invitations: unknown[]; applications: unknown[]; principals: unknown[] }>(answer)
     expect(data.invitations).toHaveLength(2)
     expect(data.applications).toHaveLength(1)
     expect(data.principals).toHaveLength(1)
@@ -68,9 +68,9 @@ describe("/admin/invitations loader", () => {
 
   it("denies a non-admin (403)", async () => {
     vi.mocked(requireAdmin).mockRejectedValueOnce(new Response("Forbidden", { status: 403 }))
-    const result = await callLoader(loader)
-    expect(result.kind).toBe("response")
-    if (result.kind === "response") expect(result.response.status).toBe(403)
+    const answer = await callLoader(loader)
+    expect(answer.kind).toBe("response")
+    if (answer.kind === "response") expect(answer.response.status).toBe(403)
   })
 })
 
@@ -83,16 +83,16 @@ describe("/admin/invitations action", () => {
 
   it("surfaces the guard's 403 when requireAdminAction rejects", async () => {
     vi.mocked(requireAdminAction).mockRejectedValueOnce(new Response("Forbidden", { status: 403 }))
-    const result = await callAction(action, { formData: { intent: "createInvitation" } })
-    expect(result.kind).toBe("response")
-    if (result.kind === "response") expect(result.response.status).toBe(403)
+    const answer = await callAction(action, { formData: { intent: "createInvitation" } })
+    expect(answer.kind).toBe("response")
+    if (answer.kind === "response") expect(answer.response.status).toBe(403)
   })
 
   it("requires a principal", async () => {
-    const result = await callAction(action, {
+    const answer = await callAction(action, {
       formData: { intent: "createInvitation", invitedPrincipalId: "", item: "app-1|role|role-1" },
     })
-    expect(expectData<{ error?: string }>(result)).toEqual({ error: "principal_required" })
+    expect(expectData<{ error?: string }>(answer)).toEqual({ error: "principal_required" })
   })
 
   it("passes the item validation error through", async () => {
@@ -100,18 +100,18 @@ describe("/admin/invitations action", () => {
     mockRunEffect
       .mockResolvedValueOnce({ id: "p-admin" } as never)
       .mockResolvedValueOnce({ ok: false, error: "items_required" } as never)
-    const result = await callAction(action, { formData: { intent: "createInvitation", invitedPrincipalId: "p-1" } })
-    expect(expectData<{ error?: string }>(result)).toEqual({ error: "items_required" })
+    const answer = await callAction(action, { formData: { intent: "createInvitation", invitedPrincipalId: "p-1" } })
+    expect(expectData<{ error?: string }>(answer)).toEqual({ error: "items_required" })
   })
 
   it("creates an invitation and reports success", async () => {
     // runEffect #1 = admin lookup, #2 = the create effect.
     mockRunEffect.mockReset()
     mockRunEffect.mockResolvedValueOnce({ id: "p-admin" } as never).mockResolvedValueOnce({ ok: true } as never)
-    const result = await callAction(action, {
+    const answer = await callAction(action, {
       formData: { intent: "createInvitation", invitedPrincipalId: "p-1", item: "app-1|role|role-1" },
     })
-    expect(expectData<{ success?: string }>(result)).toEqual({ success: "created" })
+    expect(expectData<{ success?: string }>(answer)).toEqual({ success: "created" })
   })
 })
 

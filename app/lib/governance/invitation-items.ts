@@ -133,8 +133,17 @@ export function buildItemLabels(
   return labels
 }
 
+/** What the repository stores for one item: a role or an entitlement, never both. */
+export type ItemInput = {
+  readonly applicationId: string
+  readonly resourceId?: string
+} & (
+  | { readonly roleId: string; readonly entitlementId?: undefined }
+  | { readonly entitlementId: string; readonly roleId?: undefined }
+)
+
 /** The repository's item input for a parsed item. */
-export const toItemInput = (item: ParsedItem) => ({
-  applicationId: item.applicationId,
-  ...(item.kind === "role" ? { roleId: item.targetId } : { entitlementId: item.targetId }),
-})
+export const toItemInput = (item: ParsedItem): ItemInput =>
+  item.kind === "role"
+    ? { applicationId: item.applicationId, roleId: item.targetId }
+    : { applicationId: item.applicationId, entitlementId: item.targetId }

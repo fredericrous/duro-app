@@ -81,7 +81,7 @@ async function handleCancelRequest(requestId: string | undefined, sub: string) {
   // caught the rejection and read `(e as {_tag}).tag` on what is actually
   // a FiberFailure wrapper — that match never fired in production, so every
   // cancel error fell through to the generic "cancel_failed" outcome.
-  const result = await runEffect(
+  const cancelOutcome = await runEffect(
     Effect.gen(function* () {
       const principal = yield* requirePrincipal(sub)
       yield* cancelOwnAccessRequest({ requestId, requesterId: principal.id })
@@ -97,8 +97,8 @@ async function handleCancelRequest(requestId: string | undefined, sub: string) {
     ),
   )
 
-  if (result._kind === "ok") return { success: true as const, message: "cancelled" as const }
-  return { error: result._kind }
+  if (cancelOutcome._kind === "ok") return { success: true as const, message: "cancelled" as const }
+  return { error: cancelOutcome._kind }
 }
 
 async function handleInvitationIntent(
@@ -108,7 +108,7 @@ async function handleInvitationIntent(
 ) {
   if (!invitationId) return { error: "missing_invitation_id" as const }
 
-  const result = await runEffect(
+  const invitationOutcome = await runEffect(
     Effect.gen(function* () {
       const principal = yield* requirePrincipal(sub)
       if (intent === "acceptInvitation") {
@@ -129,15 +129,17 @@ async function handleInvitationIntent(
     ),
   )
 
-  if (result._kind === "ok") {
+  if (invitationOutcome._kind === "ok") {
     return {
       success: true as const,
       message:
-        result.intent === "acceptInvitation" ? ("invitation_accepted" as const) : ("invitation_declined" as const),
-      ...(result.failedGrantCount > 0 ? { failedGrantCount: result.failedGrantCount } : {}),
+        invitationOutcome.intent === "acceptInvitation"
+          ? ("invitation_accepted" as const)
+          : ("invitation_declined" as const),
+      ...(invitationOutcome.failedGrantCount > 0 ? { failedGrantCount: invitationOutcome.failedGrantCount } : {}),
     }
   }
-  return { error: result._kind }
+  return { error: invitationOutcome._kind }
 }
 
 export async function action({ request }: Route.ActionArgs) {
@@ -242,7 +244,7 @@ export default function MyRequestsPage({ loaderData }: Route.ComponentProps) {
   const user = dashboardData?.user ?? ""
   const isAdmin = dashboardData?.isAdmin ?? false
 
-  const data = (fetcher.data ?? null) as {
+  const actionAnswer = (fetcher.data ?? null) as {
     success?: boolean
     message?: string
     error?: string
@@ -253,23 +255,23 @@ export default function MyRequestsPage({ loaderData }: Route.ComponentProps) {
   return (
     <PageShell maxWidth="lg" header={<Header user={user} isAdmin={isAdmin} />}>
       <Stack gap="md">
-        {(data?.success || data?.error) && (
+        {(actionAnswer?.success || actionAnswer?.error) && (
           <>
-            {data?.success && (
+            {actionAnswer?.success && (
               <Alert variant="success">
-                {t(`requests.success.${data.message}`, { defaultValue: t("requests.cancelled") }) as string}
+                {t(`requests.success.${actionAnswer.message}`, { defaultValue: t("requests.cancelled") }) as string}
               </Alert>
             )}
-            {data?.failedGrantCount ? (
+            {actionAnswer?.failedGrantCount ? (
               <html.div role="status">
                 <Alert variant="warning">
-                  {t("requests.success.partialFailure", { count: data.failedGrantCount })}
+                  {t("requests.success.partialFailure", { count: actionAnswer.failedGrantCount })}
                 </Alert>
               </html.div>
             ) : null}
-            {data?.error && (
+            {actionAnswer?.error && (
               <Alert variant="error">
-                {t(`requests.error.${data.error}`, { defaultValue: t("requests.cancelFailed") }) as string}
+                {t(`requests.error.${actionAnswer.error}`, { defaultValue: t("requests.cancelFailed") }) as string}
               </Alert>
             )}
           </>

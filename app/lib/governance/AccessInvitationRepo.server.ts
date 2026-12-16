@@ -2,7 +2,7 @@ import { Context, Effect, Data, Layer, ParseResult } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import * as SqlError from "@effect/sql/SqlError"
 import { MigrationsRan } from "~/lib/db/client.server"
-import { MAX_ITEMS } from "~/lib/governance/invitation-items"
+import { MAX_ITEMS, type ItemInput } from "~/lib/governance/invitation-items"
 import {
   decodeAccessInvitation,
   decodeAccessInvitationItem,
@@ -18,13 +18,8 @@ export class AccessInvitationRepoError extends Data.TaggedError("AccessInvitatio
 const withErr = <A>(effect: Effect.Effect<A, SqlError.SqlError | ParseResult.ParseError>, message: string) =>
   effect.pipe(Effect.mapError((e) => new AccessInvitationRepoError({ message, cause: e })))
 
-/** What an invitation item grants, as the admin picked it. Exactly one of roleId / entitlementId. */
-export interface AccessInvitationItemInput {
-  readonly applicationId: string
-  readonly roleId?: string
-  readonly entitlementId?: string
-  readonly resourceId?: string
-}
+/** What an invitation item grants, as the admin picked it: a role or an entitlement. */
+export type AccessInvitationItemInput = ItemInput
 
 /** An invitation item resolved to the names a component shows, so it does no lookups. */
 export interface AccessInvitationItemView {

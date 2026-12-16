@@ -177,7 +177,7 @@
       "no_target": "That invitation has nothing to grant.",
       "invitation_failed": "Couldn't complete that action. Please try again.",
       "missing_invitation_id": "Missing invitation.",
-      "db": "Something went wrong. Please try again."
+      "db": "Nothing was changed. Please try again."
     },
     "invitations": {
       "title": "Invitations",
@@ -1380,7 +1380,11 @@
         "creating": "Creating…",
         "submit": "Invite",
         "submitApps_one": "Invite to {{count}} application",
-        "submitApps_other": "Invite to {{count}} applications"
+        "submitApps_other": "Invite to {{count}} applications",
+        "pickedCount_one": "{{count}} selected",
+        "pickedCount_other": "{{count}} selected",
+        "nothingToGrant": "This application has no roles or entitlements to grant.",
+        "cancel": "Cancel"
       },
       "cancelConfirmTitle": "Cancel this invitation?",
       "cancelConfirmBody": "This withdraws the pending invitation — the invitee won't be able to accept it, and you'd need to send a new one."

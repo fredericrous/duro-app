@@ -78,7 +78,7 @@ async function handleCreateInvitation(formData: FormData, adminId: string) {
     ? normalizeDateInput(expiresAtRaw)
     : new Date(Date.now() + DEFAULT_EXPIRY_DAYS * 24 * 60 * 60 * 1000).toISOString()
 
-  const result = await runEffect(
+  const createOutcome = await runEffect(
     Effect.gen(function* () {
       const parsed = parseInvitationItems(rawItems, yield* loadItemCatalog(rawItems))
       if (!parsed.ok) return { ok: false as const, error: parsed.error }
@@ -104,21 +104,21 @@ async function handleCreateInvitation(formData: FormData, adminId: string) {
       }),
     ),
   )
-  return result.ok ? { success: "created" as const } : { error: result.error }
+  return createOutcome.ok ? { success: "created" as const } : { error: createOutcome.error }
 }
 
 async function handleCancelInvitation(formData: FormData, adminId: string) {
   const invitationId = (formData.get("invitationId") as string)?.trim()
   if (!invitationId) return { error: "missing_invitation_id" as const }
 
-  const result = await runEffect(
+  const cancelOutcome = await runEffect(
     cancelInvitation({ invitationId, adminPrincipalId: adminId }).pipe(
       Effect.map(() => ({ ok: true as const })),
       Effect.catchTag("AccessInvitationError", (e) => Effect.succeed({ ok: false as const, code: e.code })),
       Effect.catchAll(() => Effect.succeed({ ok: false as const, code: "db" as const })),
     ),
   )
-  return result.ok ? { success: "cancelled" as const } : { error: result.code }
+  return cancelOutcome.ok ? { success: "cancelled" as const } : { error: cancelOutcome.code }
 }
 
 export async function action({ request }: Route.ActionArgs) {
@@ -252,6 +252,8 @@ export default function AdminInvitationsPage({ loaderData }: Route.ComponentProp
   const { invitations, applications, principals, rolesByApp, entitlementsByApp } = loaderData
   const fetcher = useFetcher<typeof action>()
   const [dialogOpen, setDialogOpen] = useState(false)
+  // A fresh dialog per opening, so a closed dialog's picks and errors never reappear.
+  const [dialogKey, setDialogKey] = useState(0)
   // Cancelling an invitation is consequential (the invitee loses their
   // pending grant), so confirm it instead of firing on a single click.
   const [cancelId, setCancelId] = useState<string | null>(null)
@@ -266,7 +268,14 @@ export default function AdminInvitationsPage({ loaderData }: Route.ComponentProp
       <CardSection
         title={t("admin.invitations.title", { n: invitations.length })}
         action={
-          <Button variant="primary" size="small" onClick={() => setDialogOpen(true)}>
+          <Button
+            variant="primary"
+            size="small"
+            onClick={() => {
+              setDialogKey((key) => key + 1)
+              setDialogOpen(true)
+            }}
+          >
             {t("admin.invitations.create")}
           </Button>
         }
@@ -279,6 +288,7 @@ export default function AdminInvitationsPage({ loaderData }: Route.ComponentProp
       </CardSection>
 
       <CreateInvitationDialog
+        key={dialogKey}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         applications={applications}

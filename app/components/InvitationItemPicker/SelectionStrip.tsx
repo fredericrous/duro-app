@@ -1,3 +1,4 @@
+import { html } from "react-strict-dom"
 import { useTranslation } from "react-i18next"
 import { Cluster, Tag } from "@greenharness/greenrack-ui"
 
@@ -12,12 +13,14 @@ export function SelectionStrip({ selection, labels, onRemove }: SelectionStripPr
   const { t } = useTranslation()
   if (selection.length === 0) return null
   return (
-    <Cluster gap="xs" aria-label={t("admin.invitations.dialog.selected")}>
-      {selection.map((encoded) => (
-        <Tag key={encoded} removable onRemove={() => onRemove(encoded)}>
-          {labels.get(encoded) ?? encoded}
-        </Tag>
-      ))}
-    </Cluster>
+    <html.div role="group" aria-label={t("admin.invitations.dialog.selected")}>
+      <Cluster gap="xs">
+        {selection.map((encoded) => (
+          <Tag key={encoded} removable onRemove={() => onRemove(encoded)}>
+            {labels.get(encoded) ?? encoded}
+          </Tag>
+        ))}
+      </Cluster>
+    </html.div>
   )
 }

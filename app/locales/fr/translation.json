@@ -177,7 +177,7 @@
       "no_target": "Cette invitation n'accorde aucun accès.",
       "invitation_failed": "Action impossible. Veuillez réessayer.",
       "missing_invitation_id": "Invitation manquante.",
-      "db": "Une erreur est survenue. Veuillez réessayer."
+      "db": "Rien n'a été modifié. Réessayez."
     },
     "invitations": {
       "title": "Invitations",
@@ -1380,7 +1380,11 @@
         "creating": "Création…",
         "submit": "Inviter",
         "submitApps_one": "Inviter à {{count}} application",
-        "submitApps_other": "Inviter à {{count}} applications"
+        "submitApps_other": "Inviter à {{count}} applications",
+        "pickedCount_one": "{{count}} sélectionné",
+        "pickedCount_other": "{{count}} sélectionnés",
+        "nothingToGrant": "Cette application n'a ni rôle ni droit à accorder.",
+        "cancel": "Annuler"
       },
       "cancelConfirmTitle": "Annuler cette invitation ?",
       "cancelConfirmBody": "Cela retire l'invitation en attente — la personne invitée ne pourra pas l'accepter et vous devrez en envoyer une nouvelle."

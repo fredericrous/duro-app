@@ -7,6 +7,7 @@ import { DiscordNotifier } from "~/lib/services/DiscordNotifier.server"
 import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
 import { EmailService } from "~/lib/services/EmailService.server"
 import { config } from "~/lib/config.server"
+import type { AccessInvitation, AccessInvitationItem } from "~/lib/governance/types"
 import { activateGrant } from "~/lib/workflows/grant-activation.server"
 
 /** "Immich, Plex +1": the first two names, then how many more. */
@@ -76,6 +77,29 @@ export interface AcceptInput {
 /** One immediate-ish retry (a short jittered backoff) of an enqueue that failed. */
 const retryOnce = Schedule.exponential("100 millis").pipe(Schedule.jittered, Schedule.intersect(Schedule.recurs(1)))
 
+/** What one grant of an accepted invitation is minted from: an item row, or the legacy columns. */
+interface GrantTarget {
+  readonly itemId: string | null
+  readonly applicationId: string
+  readonly roleId: string | null
+  readonly entitlementId: string | null
+  readonly resourceId: string | null
+}
+
+/**
+ * The targets to mint grants for: the items, else the legacy single target of an
+ * invitation an older pod created after migration 0041 had backfilled (it has no
+ * item rows), else none.
+ */
+const grantTargets = (
+  inv: AccessInvitation,
+  items: ReadonlyArray<AccessInvitationItem>,
+): ReadonlyArray<GrantTarget> => {
+  if (items.length > 0) return items.map((item) => ({ ...item, itemId: item.id }))
+  if (inv.roleId === null && inv.entitlementId === null) return []
+  return [{ itemId: null, ...inv }]
+}
+
 /**
  * Accept an invitation: mint one grant per item (all or nothing), mark it
  * accepted, then enqueue provisioning per grant. Only the invited principal may
@@ -84,7 +108,10 @@ const retryOnce = Schedule.exponential("100 millis").pipe(Schedule.jittered, Sch
  * grant the principal already holds is skipped. An enqueue that fails twice is
  * reported in `failedGrantIds`, audited and announced; the accept still succeeds.
  */
-export const acceptInvitation = (input: { invitationId: string; principalId: string }) =>
+export const acceptInvitation = (
+  input: { invitationId: string; principalId: string },
+  options: { readonly retrySchedule?: Schedule.Schedule<unknown, unknown> } = {},
+) =>
   Effect.gen(function* () {
     const invRepo = yield* AccessInvitationRepo
     const grantRepo = yield* GrantRepo
@@ -118,39 +145,36 @@ export const acceptInvitation = (input: { invitationId: string; principalId: str
         if (inv.status !== "pending") return yield* new AccessInvitationError({ code: "not_pending" })
 
         const items = yield* invRepo.listItems(input.invitationId).pipe(Effect.mapError(dbError))
-        if (items.length === 0) return yield* new AccessInvitationError({ code: "no_target" })
+        const targets = grantTargets(inv, items)
+        if (targets.length === 0) return yield* new AccessInvitationError({ code: "no_target" })
 
         const held = yield* grantRepo.findActiveForPrincipal(inv.invitedPrincipalId).pipe(Effect.mapError(dbError))
-        const alreadyHeld = (item: (typeof items)[number]) =>
+        const alreadyHeld = (target: GrantTarget) =>
           held.some(
             (g) =>
-              g.roleId === item.roleId && g.entitlementId === item.entitlementId && g.resourceId === item.resourceId,
+              g.roleId === target.roleId &&
+              g.entitlementId === target.entitlementId &&
+              g.resourceId === target.resourceId,
           )
 
-        const grantIds: string[] = []
-        for (const item of items) {
-          if (alreadyHeld(item)) continue
-          const grant = item.roleId
-            ? yield* grantRepo
-                .grantRole({
-                  principalId: inv.invitedPrincipalId,
-                  roleId: item.roleId,
-                  resourceId: item.resourceId ?? undefined,
-                  grantedBy: inv.invitedBy,
-                  reason: "access invitation accepted",
-                })
-                .pipe(Effect.mapError(dbError))
-            : yield* grantRepo
-                .grantEntitlement({
-                  principalId: inv.invitedPrincipalId,
-                  entitlementId: item.entitlementId as string,
-                  resourceId: item.resourceId ?? undefined,
-                  grantedBy: inv.invitedBy,
-                  reason: "access invitation accepted",
-                })
-                .pipe(Effect.mapError(dbError))
-          yield* invRepo.setItemGrant(item.id, grant.id).pipe(Effect.mapError(dbError))
-          grantIds.push(grant.id)
+        const minted: Array<{ grantId: string; applicationId: string }> = []
+        for (const target of targets) {
+          if (alreadyHeld(target)) continue
+          const grantFields = {
+            principalId: inv.invitedPrincipalId,
+            resourceId: target.resourceId ?? undefined,
+            grantedBy: inv.invitedBy,
+            reason: "access invitation accepted",
+          }
+          const grant = target.roleId
+            ? yield* grantRepo.grantRole({ ...grantFields, roleId: target.roleId }).pipe(Effect.mapError(dbError))
+            : target.entitlementId
+              ? yield* grantRepo
+                  .grantEntitlement({ ...grantFields, entitlementId: target.entitlementId })
+                  .pipe(Effect.mapError(dbError))
+              : yield* new AccessInvitationError({ code: "no_target" })
+          if (target.itemId) yield* invRepo.setItemGrant(target.itemId, grant.id).pipe(Effect.mapError(dbError))
+          minted.push({ grantId: grant.id, applicationId: target.applicationId })
         }
 
         // Conditional accept — 0 rows means a concurrent action already resolved
@@ -158,14 +182,15 @@ export const acceptInvitation = (input: { invitationId: string; principalId: str
         const affected = yield* invRepo.accept(input.invitationId).pipe(Effect.mapError(dbError))
         if (affected === 0) return yield* new AccessInvitationError({ code: "not_pending" })
 
-        const applicationIds = [...new Set(items.map((item) => item.applicationId))]
+        const grantIds = minted.map((grant) => grant.grantId)
+        const applicationIds = [...new Set(targets.map((target) => target.applicationId))]
         yield* audit
           .emit({
             eventType: "access_invitation.accepted",
             actorId: input.principalId,
             targetType: "access_invitation",
             targetId: input.invitationId,
-            applicationId: items[0].applicationId,
+            applicationId: targets[0].applicationId,
             metadata: { grantIds, applicationIds },
           })
           .pipe(
@@ -174,16 +199,20 @@ export const acceptInvitation = (input: { invitationId: string; principalId: str
             ),
           )
 
-        return { grantIds, applicationIds }
+        return { grantIds, applicationIds, minted }
       }),
     )
 
     // Provision outside the transaction (enqueues + forks the jobs). The only
     // failure here is the enqueue itself, which leaves no job row for the
     // worker's stale-retry loop to find, so retry once, then report it.
+    // holds-until: 2027-03-31 — a sweep enqueues jobs for active grants that have none; a crash between the commit above and this loop leaves them unprovisioned
     const failedGrantIds: string[] = []
-    for (const grantId of outcome.grantIds) {
-      const activated = yield* activateGrant(grantId).pipe(Effect.retry(retryOnce), Effect.either)
+    for (const { grantId, applicationId } of outcome.minted) {
+      const activated = yield* activateGrant(grantId).pipe(
+        Effect.retry(options.retrySchedule ?? retryOnce),
+        Effect.either,
+      )
       if (activated._tag === "Left") {
         failedGrantIds.push(grantId)
         yield* audit
@@ -192,7 +221,7 @@ export const acceptInvitation = (input: { invitationId: string; principalId: str
             actorId: input.principalId,
             targetType: "access_invitation",
             targetId: input.invitationId,
-            applicationId: outcome.applicationIds[0],
+            applicationId,
             metadata: { grantId, error: String(activated.left) },
           })
           .pipe(
@@ -211,7 +240,11 @@ export const acceptInvitation = (input: { invitationId: string; principalId: str
           : ""),
     )
 
-    return { ...outcome, failedGrantIds } satisfies AcceptOutcome
+    return {
+      grantIds: outcome.grantIds,
+      applicationIds: outcome.applicationIds,
+      failedGrantIds,
+    } satisfies AcceptOutcome
   }).pipe(Effect.withSpan("acceptInvitation", { attributes: { invitationId: input.invitationId } }))
 
 /** Distinct applications an invitation covers, for its audit record. */

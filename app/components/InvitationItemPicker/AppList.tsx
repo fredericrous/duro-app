@@ -38,7 +38,9 @@ export function AppList({ applications, activeAppId, counts, onActivate }: AppLi
             </List.Content>
             {counts[app.id] ? (
               <List.Actions>
-                <Badge>{counts[app.id]}</Badge>
+                <Badge aria-label={t("admin.invitations.dialog.pickedCount", { count: counts[app.id] })}>
+                  {counts[app.id]}
+                </Badge>
               </List.Actions>
             ) : null}
           </List.Item>

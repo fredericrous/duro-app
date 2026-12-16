@@ -38,8 +38,8 @@ describe("parseItem", () => {
 
 describe("parseInvitationItems", () => {
   it("accepts valid role and entitlement items from several apps", () => {
-    const result = parseInvitationItems(["a1|role|r1", "a1|ent|e1", "a2|role|r3"], catalog)
-    expect(result).toEqual({
+    const parsed = parseInvitationItems(["a1|role|r1", "a1|ent|e1", "a2|role|r3"], catalog)
+    expect(parsed).toEqual({
       ok: true,
       items: [
         { applicationId: "a1", kind: "role", targetId: "r1" },
@@ -58,8 +58,8 @@ describe("parseInvitationItems", () => {
   })
 
   it("collapses duplicates", () => {
-    const result = parseInvitationItems(["a1|role|r1", "a1|role|r1"], catalog)
-    expect(result).toEqual({ ok: true, items: [{ applicationId: "a1", kind: "role", targetId: "r1" }] })
+    const parsed = parseInvitationItems(["a1|role|r1", "a1|role|r1"], catalog)
+    expect(parsed).toEqual({ ok: true, items: [{ applicationId: "a1", kind: "role", targetId: "r1" }] })
   })
 
   it("rejects more than the maximum number of distinct items", () => {

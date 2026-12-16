@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { html } from "react-strict-dom"
 import { useFetcher } from "react-router"
 import { useTranslation } from "react-i18next"
-import { Alert, Button, Dialog, Field, Input, ScrollArea, Select, Stack } from "@greenharness/greenrack-ui"
+import { Alert, Button, Dialog, Field, Inline, Input, ScrollArea, Select, Stack } from "@greenharness/greenrack-ui"
 import { countByApp, MAX_ITEMS } from "~/lib/governance/invitation-items"
 import { useFetcherToast } from "~/lib/useFetcherToast"
 import { InvitationItemPicker, type InvitationItemPickerProps } from "./InvitationItemPicker"
@@ -119,17 +119,19 @@ export function CreateInvitationDialog({
           <fetcher.Form method="post">
             <html.input type="hidden" name="intent" value="createInvitation" />
             <Stack gap="md">
+              {itemsError || otherError ? (
+                <Alert variant="error">
+                  {itemsError
+                    ? t(`admin.invitations.error.${itemsError}`, { max: MAX_ITEMS })
+                    : t(`admin.invitations.error.${otherError}`, {
+                        defaultValue: t("admin.invitations.error.generic"),
+                      })}
+                </Alert>
+              ) : null}
               <ScrollArea.Root>
                 <ScrollArea.Viewport maxHeight="pickerMaxH">
                   <ScrollArea.Content>
                     <Stack gap="md">
-                      {otherError ? (
-                        <Alert variant="error">
-                          {t(`admin.invitations.error.${otherError}`, {
-                            defaultValue: t("admin.invitations.error.generic"),
-                          })}
-                        </Alert>
-                      ) : null}
                       <PrincipalSelect principals={principals} />
                       <InvitationItemPicker
                         applications={applications}
@@ -137,9 +139,6 @@ export function CreateInvitationDialog({
                         entitlementsByApp={entitlementsByApp}
                         selection={selection}
                         onSelectionChange={setSelection}
-                        errorMessage={
-                          itemsError ? t(`admin.invitations.error.${itemsError}`, { max: MAX_ITEMS }) : undefined
-                        }
                       />
                       <MessageAndExpiry expiryDays={expiryDays} />
                     </Stack>
@@ -149,9 +148,14 @@ export function CreateInvitationDialog({
                   <ScrollArea.Thumb orientation="vertical" />
                 </ScrollArea.Scrollbar>
               </ScrollArea.Root>
-              <Button type="submit" variant="primary" disabled={busy}>
-                {busy ? t("admin.invitations.dialog.creating") : submitLabel}
-              </Button>
+              <Inline gap="sm" justify="end">
+                <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+                  {t("admin.invitations.dialog.cancel")}
+                </Button>
+                <Button type="submit" variant="primary" disabled={busy}>
+                  {busy ? t("admin.invitations.dialog.creating") : submitLabel}
+                </Button>
+              </Inline>
             </Stack>
           </fetcher.Form>
         </Dialog.Body>

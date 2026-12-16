@@ -62,6 +62,9 @@ export function AppPanel({ application, roles, entitlements, selection, onGroupC
       <Panel.Header>{application.displayName}</Panel.Header>
       <Panel.Body>
         <Stack gap="md">
+          {roles.length === 0 && entitlements.length === 0 ? (
+            <Text color="muted">{t("admin.invitations.dialog.nothingToGrant")}</Text>
+          ) : null}
           <TargetGroup {...shared} kind="role" label={t("admin.invitations.dialog.roles")} targets={roles} />
           <TargetGroup
             {...shared}

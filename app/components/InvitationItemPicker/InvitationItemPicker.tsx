@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { html } from "react-strict-dom"
 import { useTranslation } from "react-i18next"
-import { Alert, Grid, Stack, Text } from "@greenharness/greenrack-ui"
+import { Grid, Stack, Text } from "@greenharness/greenrack-ui"
 import { buildItemLabels, countByApp, replaceGroup, withoutItem } from "~/lib/governance/invitation-items"
 import { AppList } from "./AppList"
 import { AppPanel } from "./AppPanel"
@@ -19,8 +19,6 @@ export interface InvitationItemPickerProps {
   /** Every pick as an encoded item; the one selection state, owned by the caller. */
   readonly selection: ReadonlyArray<string>
   readonly onSelectionChange: (next: string[]) => void
-  /** The message shown inline in the items region, when the server refused the picks. */
-  readonly errorMessage?: string
 }
 
 /**
@@ -34,7 +32,6 @@ export function InvitationItemPicker({
   entitlementsByApp,
   selection,
   onSelectionChange,
-  errorMessage,
 }: InvitationItemPickerProps) {
   const { t } = useTranslation()
   const [activeAppId, setActiveAppId] = useState("")
@@ -66,7 +63,6 @@ export function InvitationItemPicker({
           onGroupChange={(prefix, picked) => onSelectionChange(replaceGroup(selection, prefix, picked))}
         />
       </Grid>
-      {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
     </Stack>
   )
 }

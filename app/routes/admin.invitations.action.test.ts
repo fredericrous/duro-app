@@ -61,33 +61,33 @@ beforeEach(async () => {
 
 describe("/admin/invitations action: real item validation", () => {
   it("reports items_required for an empty submit, before the missing person", async () => {
-    const result = await callAction(action, { formData: createForm({}) })
-    expect(expectData<{ error?: string }>(result)).toEqual({ error: "items_required" })
+    const answer = await callAction(action, { formData: createForm({}) })
+    expect(expectData<{ error?: string }>(answer)).toEqual({ error: "items_required" })
   })
 
   it("rejects a role that belongs to another application", async () => {
-    const result = await callAction(action, {
+    const answer = await callAction(action, {
       formData: createForm({ invitedPrincipalId: "p-alice", item: "app-wiki|role|role-viewer" }),
     })
-    expect(expectData<{ error?: string }>(result)).toEqual({ error: "items_invalid" })
+    expect(expectData<{ error?: string }>(answer)).toEqual({ error: "items_invalid" })
     expect(await itemCount()).toBe(0)
   })
 
   it("rejects a malformed item", async () => {
-    const result = await callAction(action, {
+    const answer = await callAction(action, {
       formData: createForm({ invitedPrincipalId: "p-alice", item: "not-an-item" }),
     })
-    expect(expectData<{ error?: string }>(result)).toEqual({ error: "items_invalid" })
+    expect(expectData<{ error?: string }>(answer)).toEqual({ error: "items_invalid" })
   })
 
   it("creates one invitation with every item across applications", async () => {
-    const result = await callAction(action, {
+    const answer = await callAction(action, {
       formData: createForm({
         invitedPrincipalId: "p-alice",
         item: ["app-wiki|role|role-editor", "app-tracker|role|role-viewer", "app-wiki|role|role-editor"],
       }),
     })
-    expect(expectData<{ success?: string }>(result)).toEqual({ success: "created" })
+    expect(expectData<{ success?: string }>(answer)).toEqual({ success: "created" })
     expect(await itemCount()).toBe(2)
   })
 })
