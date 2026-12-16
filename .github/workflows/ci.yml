@@ -413,12 +413,12 @@ jobs:
   # failing test labelled new or still failing against the previous main
   # run's list (ci.red-rnd-main-is-fixed-forward), and greensummit/main-tests
   # posted, which the next merging agent reads. Its own job: the suite is
-  # sharded, so no single test job holds every result. `build-and-test` and
-  # `integration` count too: a green suite with either of them red still
-  # posts failure.
+  # sharded, so no single test job holds every result. `build-and-test`,
+  # `integration` and `coverage-gate` count too: a green suite with any of
+  # them not green still posts failure, naming it.
   main-tests:
     name: greensummit/main-tests
-    needs: [mode, build-and-test, test, integration]
+    needs: [mode, build-and-test, test, integration, coverage-gate]
     if: ${{ !cancelled() && needs.mode.outputs.mode == 'rnd' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -432,7 +432,6 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-      packages: read
       statuses: write # greensummit/main-tests
     steps:
       - name: Checkout repository
@@ -543,13 +542,15 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_OUTPUT || "/dev/null", `save=${save ? "true" : "false"}\n`);
           GG_LABEL
           # <<< greengate red-main labels
-      - if: ${{ always() && steps.label.outputs.save == 'true' }}
+      # A green baseline only when main is green: the status below may still
+      # turn red on another job.
+      - if: ${{ always() && steps.label.outputs.save == 'true' && needs.build-and-test.result == 'success' && needs.test.result == 'success' && needs.integration.result == 'success' && needs.coverage-gate.result == 'success' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .ci/baseline
           key: rnd-main-failures-${{ github.sha }}
-      # Posted on every rnd main run: when the labelling step itself failed,
-      # a failure says so, so main never keeps a stale or missing status.
+      # Posted on every rnd main run that is not cancelled: when the labelling
+      # step itself failed, a failure says so.
       - name: greensummit/main-tests
         if: ${{ always() }}
         shell: bash
@@ -557,7 +558,7 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           LABEL_OUTCOME: ${{ steps.label.outcome }}
           JOB_STATUS: ${{ job.status }}
-          NEEDS: build-and-test=${{ needs.build-and-test.result }} test=${{ needs.test.result }} integration=${{ needs.integration.result }}
+          NEEDS: build-and-test=${{ needs.build-and-test.result }} test=${{ needs.test.result }} integration=${{ needs.integration.result }} coverage-gate=${{ needs.coverage-gate.result }}
         run: |
           set -euo pipefail
           red=""
