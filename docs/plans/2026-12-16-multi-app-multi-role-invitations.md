@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 plan-id: p-01M9Z4SJ82HTWP7F0JJ6TMK83Y
 branch: feat/multi-app-invitations
 repos: [duro-app]
@@ -89,13 +89,33 @@ Immich plugin. Bundles are filed as a follow-up ticket.
 
 ## Verification
 
-- `pnpm typecheck`, `pnpm lint`, `pnpm test` before push; migration test that a legacy invitation
-  becomes one item.
-- `browser-check` on the dev seed: invite the dev principal to Immich (viewer) + Plex + Nextcloud,
-  see one row in `/requests`, accept, confirm 3 grants and 3 provisioning jobs; also two roles on
-  one app; screenshot beside the picked artboard for the PR `## Mockup` section.
-- UI tests select by role and accessible name, never test id.
-- Process: worktree from `origin/main`, `prog/` branch, relais per bounded step, `amont agents-md`,
-  merge-when-green. Phases 1 and 2 ship as one PR; Phase 3 follows.
+Each check: input, expected, actual (observed before the push).
+
+- Migration 0041 on a legacy invitation that has a grant: expected one item carrying that `grant_id`; actual: the migration test passes.
+- Accept an invitation with 3 items: expected 3 grants; one grant forced to fail: expected 0 grants and the invitation still pending; actual: workflow tests pass for both. A duplicate item is rejected by the unique constraint and leaves no invitation behind.
+- Enqueue failure: expected one retry, then the grant in `failedGrantIds`, audited per grant and announced; the accept still succeeds. A transient failure that succeeds on the retry is not reported. An older pod's invitation without item rows is accepted from its legacy columns. Actual: all pass (the retry schedule is injected, no real wait).
+- The admin action's real validation, against a seeded database: no items gives `items_required` before the missing person; a role of another application and a malformed item give `items_invalid`; valid items across two applications create one invitation with 2 items (a duplicate collapses). Actual: pass.
+- Static checks: `pnpm typecheck` passes; `eslint --max-warnings 0` passes on every changed file; the invitation, requests, API and governance tests pass. The full `pnpm test` runs in the pre-push gate.
+- Real browser (the repository's dev server, dev admin, 1280x800 and 390x844): invitation to Alice with Uptime Kuma Viewer, Audiobookshelf Listener and Gitea Developer plus access: expected one POST 200 and one table row listing every item; actual: POST 200, toast "Invitation created.", one row with all four items. A second invitation to `dev` shows in `/requests` as one row "Accept all 2"; accepting gave POST 200 and "Invitation accepted — access is being provisioned."; grants went from 8 to 9, because the seed already gave `dev` one of the two (held grants are skipped by design). An empty submit shows "Pick at least one application and role." inside the dialog and it stays open. Typing in the search then Enter posts nothing and keeps the picks. Console clean, no non-local requests.
+- Phone width: the roles panel and the submit button sat below the dialog's bottom edge (a defect); after the fields moved into a 420 px scroll region the submit button is inside the dialog and the viewport, and the roles, message and expiry fields are reachable by scrolling. Actual measured after the fix.
+- UI tests select by role and accessible name, never test id: pass.
+
+## Decision log
+
+- 2026-12-16: the person picked TwoPane, asked to trim the plan to essentials and add an app search, and chose "existing provisioning retry" for failed grants.
+- A review found that retry does not cover an enqueue failure (no job row exists), so an enqueue failure is retried once, then audited and announced; the invitee sees "N accesses could not be set up; the admin has been told". A sweep to enqueue jobs for such grants is not built (`holds-until: 2027-03-31` in the workflow).
+- One PR for all phases (`work.one-implementation-pr-per-repo-per-plan`), not the Phase 1 and 2 split the plan first listed.
+- The items error and the server error render above the scroll region, not inside the items region, so they are visible at any scroll position.
+- Deliberate drift from the artboard: a `Select` for the person (the artboard shows a `Combobox`); the submit sits in the form body with a Cancel beside it (an html form cannot span `Dialog.Body` and `Dialog.Footer`); no "+N" tag overflow (trimmed on request); the whole fields region scrolls inside the dialog.
+- `requests.error.db` now reads "Nothing was changed. Please try again." for a rolled-back accept.
+- Follow-ups, not built: a typed-row pass in the repository (`any` rows), the invitee email text in catalog keys, an admin re-activation action for a failed grant.
+
+## Implementation review
+
+- implementation-review (opus): round 1 approve-with-changes (4 blocking: the plan record, a real-clock retry test, a role-or-entitlement union, placeholder names), all fixed; the Delta and the confirming Delta found nothing new, and the plan record is this commit. 88 s, 54 s.
+- backend: approve-with-changes, then approve on the Delta (legacy-row fallback, transient-failure test, per-grant audit fixed; retry safety verified in `enqueueGrantJobs`). 37 s, 14 s.
+- lang:typescript: approve-with-changes twice, then approve (union input, no cast, explicit mapping); deliberate: `any` rows and `null` returns follow the surrounding style. 19 s, 13 s, 7 s.
+- react: approve-with-changes three times, all fixed or deliberate (fresh dialog per opening, group role, Cancel while busy); the alert's live role rests on the PR's browser evidence. 24 s, 11 s, 8 s.
+- ui-design (interface-review, opus): approve-with-changes, then approve twice; deliberate: `Select` not `Combobox`, submit in the form body, no "+N" overflow. 97 s, 39 s, 19 s.
 
 <!-- panel: repos=duro-app adds=screen reviewers=backend,language,react,ui-design,game-ux,ux-research body-sha=b9c6996ae1cf -->
