@@ -45,3 +45,9 @@ PR 1 (the gate):
 - implementation-review: approve-with-changes; the `pr-image` exception and the merge-waits-for-the-migration-check condition recorded above (1, 2); checks recorded here (3). 78k, 63 s.
 - backend: approve-with-changes; exception recorded (1); curl bounds belong in the greengate template (2); fork PRs and the main-tests gap until PR 2 noted in the Resolution (3, 4). 53k, 34 s.
 - platform: approve-with-changes; exception recorded (1); `DEFERRED_TO_MAIN` wording deliberate: the header comment names `pr-image` (2); checkout pin is greengate's template's (3); fork PRs noted (4). 45k, 34 s.
+
+PR 2 (main's status):
+
+- implementation-review: approve-with-changes, then approve; `coverage-gate` counted (1); the comment says "not cancelled" (2); red jobs beside failing tests are left to the run page (3).
+- backend: approve-with-changes, then approve; the baseline is saved only when every needed job succeeded (1); a failed `mode` leaves no status, recorded (2); `coverage-gate` counted (3); same-sha re-runs noted (4).
+- platform: approve-with-changes, then approve; `coverage-gate` counted (1); cache eviction reads as `no baseline` (2); `packages: read` dropped (3); failed `mode` recorded (4).
