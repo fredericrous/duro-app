@@ -18,6 +18,8 @@ Part of [The JS repositories take the mode job](https://github.com/fredericrous/
 
 ## Verification
 
+PR 2 (main's status) is on branch `prog/rnd-ci-rollout/t05-migrate-js-main-tests`; its results follow PR 1's.
+
 PR 1 (the gate):
 
 - `actionlint .github/workflows/ci.yml` → only the pre-existing SC2034 on `i` → as expected.
