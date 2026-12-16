@@ -281,7 +281,9 @@ jobs:
       - name: Run tests (shard, coverage blob)
         run: pnpm exec vitest run --coverage --reporter=blob --shard=${{ matrix.shard }}/2
 
+      # Uploaded when tests fail too: main-tests reads the failing ids.
       - name: Upload shard report
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: vitest-blob-${{ matrix.shard }}
@@ -406,6 +408,179 @@ jobs:
         # locking in the current floor and forcing future PRs to maintain or
         # raise it.
         run: pnpm exec vitest run --merge-reports --coverage
+
+  # rnd main only: the shards' blob reports merged into one JSON report, each
+  # failing test labelled new or still failing against the previous main
+  # run's list (ci.red-rnd-main-is-fixed-forward), and greensummit/main-tests
+  # posted, which the next merging agent reads. Its own job: the suite is
+  # sharded, so no single test job holds every result. `build-and-test`,
+  # `integration` and `coverage-gate` count too: a green suite with any of
+  # them not green still posts failure, naming it.
+  main-tests:
+    name: greensummit/main-tests
+    needs: [mode, build-and-test, test, integration, coverage-gate]
+    if: ${{ !cancelled() && needs.mode.outputs.mode == 'rnd' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One run per ref at a time: two main runs would race on the red-main
+    # baseline below. holds-until: main merges land further apart than one
+    # run; a run still pending when a newer push arrives is replaced and its
+    # commit gets no greensummit/main-tests
+    # (https://greenharness.github.io/greengate/ci.html).
+    concurrency:
+      group: main-tests-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      statuses: write # greensummit/main-tests
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      # Reads package.json `packageManager` (no `version:`)
+      - uses: pnpm/action-setup@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # A shard that uploaded nothing leaves the merge below short; its
+      # failed `test` result still turns the status red.
+      - name: Download shard reports
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: vitest-blob-*
+          path: .vitest-reports
+          merge-multiple: true
+
+      # Replays the recorded shard results (no test re-runs) into the JSON
+      # report the labelling step reads.
+      - name: Merge shard reports (JSON)
+        id: test
+        run: mkdir -p .ci && pnpm exec vitest run --merge-reports --reporter=default --reporter=json --outputFile=.ci/test-report.json
+
+      - id: baseline
+        if: ${{ always() }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .ci/baseline
+          key: rnd-main-failures-${{ github.sha }}
+          restore-keys: rnd-main-failures-
+      - id: label
+        if: ${{ always() }}
+        shell: bash
+        env:
+          TEST_OUTCOME: ${{ steps.test.outcome }}
+        run: |
+          set -euo pipefail
+          # >>> greengate red-main labels (keep every copy identical)
+          node - <<'GG_LABEL'
+          const fs = require("fs"), path = require("path");
+          const sha = process.env.GITHUB_SHA, outcome = process.env.TEST_OUTCOME || "skipped";
+          const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+          const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+          const report = read(".ci/test-report.json"), base = read(".ci/baseline/failures.json");
+          const lines = [];
+          let state, desc, save = null;
+          const failing = [];
+          for (const f of (report && report.testResults) || []) {
+            const file = path.relative(process.cwd(), f.name || "");
+            const failed = (f.assertionResults || []).filter((a) => a.status === "failed");
+            for (const a of failed) failing.push(clean(`${file} > ${a.fullName}`));
+            if (!failed.length && f.status === "failed") failing.push(clean(file));
+          }
+          if (!report) {
+            state = "failure";
+            desc = `no report (test step ${outcome}); see the run summary`;
+          } else if (!failing.length && outcome === "success") {
+            state = "success";
+            desc = "main green";
+            save = { sha, red_since: null, failing: {} };
+          } else if (!failing.length) {
+            state = "failure";
+            desc = `no failing test id (test step ${outcome}); see the run summary`;
+          } else {
+            const prev = base && base.failing, out = {}, fresh = [], still = [];
+            for (const id of failing) {
+              if (prev && prev[id]) {
+                out[id] = prev[id];
+                still.push(id);
+                lines.push(`still failing since ${prev[id].slice(0, 7)}: ${id}`);
+              } else {
+                out[id] = sha;
+                fresh.push(id);
+                lines.push(base ? `new since ${base.sha.slice(0, 7)}: ${id}` : `new (no baseline): ${id}`);
+              }
+            }
+            const since = (base && base.red_since) || sha;
+            const shown = fresh.length ? fresh : still;
+            let text = `red main since ${since.slice(0, 7)}:`, n = 0;
+            for (const id of shown) {
+              const more = ` +${shown.length - n} more`;
+              if ((text + " " + id).length + (n + 1 < shown.length ? more.length : 0) > 140) {
+                text += more;
+                break;
+              }
+              text += " " + id;
+              n++;
+            }
+            state = "failure";
+            desc = text.slice(0, 140);
+            save = { sha, red_since: since, failing: out };
+          }
+          lines.unshift(`greensummit/main-tests: ${state}: ${desc}`);
+          console.log(lines.join("\n"));
+          if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          fs.mkdirSync(".ci/baseline", { recursive: true });
+          fs.writeFileSync(".ci/status.json", JSON.stringify({ state, context: "greensummit/main-tests", description: desc }));
+          if (save) fs.writeFileSync(".ci/baseline/failures.json", JSON.stringify(save));
+          fs.appendFileSync(process.env.GITHUB_OUTPUT || "/dev/null", `save=${save ? "true" : "false"}\n`);
+          GG_LABEL
+          # <<< greengate red-main labels
+      # A green baseline only when main is green: the status below may still
+      # turn red on another job.
+      - if: ${{ always() && steps.label.outputs.save == 'true' && needs.build-and-test.result == 'success' && needs.test.result == 'success' && needs.integration.result == 'success' && needs.coverage-gate.result == 'success' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .ci/baseline
+          key: rnd-main-failures-${{ github.sha }}
+      # Posted on every rnd main run that is not cancelled: when the labelling
+      # step itself failed, a failure says so.
+      - name: greensummit/main-tests
+        if: ${{ always() }}
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LABEL_OUTCOME: ${{ steps.label.outcome }}
+          JOB_STATUS: ${{ job.status }}
+          NEEDS: build-and-test=${{ needs.build-and-test.result }} test=${{ needs.test.result }} integration=${{ needs.integration.result }} coverage-gate=${{ needs.coverage-gate.result }}
+        run: |
+          set -euo pipefail
+          red=""
+          for n in $NEEDS; do [ "${n#*=}" = success ] || red="$red ${n%%=*}"; done
+          if [ "$LABEL_OUTCOME" != success ] || [ ! -s .ci/status.json ]; then
+            mkdir -p .ci
+            printf '{"state":"failure","context":"greensummit/main-tests","description":"no status computed (label step %s)"}' \
+              "$LABEL_OUTCOME" > .ci/status.json
+          elif { [ -n "$red" ] || [ "$JOB_STATUS" != success ]; } && grep -q '"state":"success"' .ci/status.json; then
+            # The tests passed but another job or step did not: main is not green.
+            printf '{"state":"failure","context":"greensummit/main-tests","description":"tests green, but not:%s"}' \
+              "${red:- this job}" > .ci/status.json
+          fi
+          api="${GITHUB_API_URL:-$GITHUB_SERVER_URL/api/v1}"
+          code=$(printf 'header = "Authorization: token %s"\n' "$TOKEN" | curl -K - -sS --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 2 --retry-connrefused \
+            -o status.out -w '%{http_code}' -X POST \
+            -H "Content-Type: application/json" \
+            --data @.ci/status.json "$api/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA")
+          case "$code" in
+            2*) ;;
+            *) echo "::error::posting greensummit/main-tests failed: HTTP $code"; cat status.out >&2; exit 1 ;;
+          esac
 
   # Pull-based migration check (phase 2, 2026-09-21). The cluster does the
   # work: this job only publishes the artifact and hands the check over. It
