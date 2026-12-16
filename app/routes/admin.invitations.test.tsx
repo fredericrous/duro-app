@@ -60,10 +60,10 @@ describe("/admin/invitations loader", () => {
     } as never)
 
     const answer = await callLoader(loader)
-    const data = expectData<{ invitations: unknown[]; applications: unknown[]; principals: unknown[] }>(answer)
-    expect(data.invitations).toHaveLength(2)
-    expect(data.applications).toHaveLength(1)
-    expect(data.principals).toHaveLength(1)
+    const loaderPayload = expectData<{ invitations: unknown[]; applications: unknown[]; principals: unknown[] }>(answer)
+    expect(loaderPayload.invitations).toHaveLength(2)
+    expect(loaderPayload.applications).toHaveLength(1)
+    expect(loaderPayload.principals).toHaveLength(1)
   })
 
   it("denies a non-admin (403)", async () => {

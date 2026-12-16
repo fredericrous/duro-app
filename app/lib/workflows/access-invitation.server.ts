@@ -68,12 +68,6 @@ export interface AcceptOutcome {
   readonly failedGrantIds: ReadonlyArray<string>
 }
 
-export interface AcceptInput {
-  invitationId: string
-  /** Governance principal id of the caller — must match the invited principal. */
-  principalId: string
-}
-
 /** One immediate-ish retry (a short jittered backoff) of an enqueue that failed. */
 const retryOnce = Schedule.exponential("100 millis").pipe(Schedule.jittered, Schedule.intersect(Schedule.recurs(1)))
 
@@ -95,9 +89,25 @@ const grantTargets = (
   inv: AccessInvitation,
   items: ReadonlyArray<AccessInvitationItem>,
 ): ReadonlyArray<GrantTarget> => {
-  if (items.length > 0) return items.map((item) => ({ ...item, itemId: item.id }))
+  if (items.length > 0) {
+    return items.map((item) => ({
+      itemId: item.id,
+      applicationId: item.applicationId,
+      roleId: item.roleId,
+      entitlementId: item.entitlementId,
+      resourceId: item.resourceId,
+    }))
+  }
   if (inv.roleId === null && inv.entitlementId === null) return []
-  return [{ itemId: null, ...inv }]
+  return [
+    {
+      itemId: null,
+      applicationId: inv.applicationId,
+      roleId: inv.roleId,
+      entitlementId: inv.entitlementId,
+      resourceId: inv.resourceId,
+    },
+  ]
 }
 
 /**
@@ -110,7 +120,8 @@ const grantTargets = (
  */
 export const acceptInvitation = (
   input: { invitationId: string; principalId: string },
-  options: { readonly retrySchedule?: Schedule.Schedule<unknown, unknown> } = {},
+  /** `retrySchedule` is a test seam: it replaces the default one-retry backoff. */
+  options: { readonly retrySchedule?: Schedule.Schedule<unknown, unknown, never> } = {},
 ) =>
   Effect.gen(function* () {
     const invRepo = yield* AccessInvitationRepo

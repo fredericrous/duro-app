@@ -149,7 +149,7 @@ export function CreateInvitationDialog({
                 </ScrollArea.Scrollbar>
               </ScrollArea.Root>
               <Inline gap="sm" justify="end">
-                <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+                <Button type="button" variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>
                   {t("admin.invitations.dialog.cancel")}
                 </Button>
                 <Button type="submit" variant="primary" disabled={busy}>

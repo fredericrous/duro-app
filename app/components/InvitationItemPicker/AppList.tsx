@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Badge, Field, Input, List, Stack } from "@greenharness/greenrack-ui"
+import { html } from "react-strict-dom"
+import { Badge, Field, Input, List, Stack, VisuallyHidden } from "@greenharness/greenrack-ui"
 
 interface AppListProps {
   readonly applications: ReadonlyArray<{ readonly id: string; readonly displayName: string }>
@@ -38,8 +39,11 @@ export function AppList({ applications, activeAppId, counts, onActivate }: AppLi
             </List.Content>
             {counts[app.id] ? (
               <List.Actions>
-                <Badge aria-label={t("admin.invitations.dialog.pickedCount", { count: counts[app.id] })}>
-                  {counts[app.id]}
+                <Badge>
+                  <html.span aria-hidden>{counts[app.id]}</html.span>
+                  <VisuallyHidden>
+                    {t("admin.invitations.dialog.pickedCount", { count: counts[app.id] })}
+                  </VisuallyHidden>
                 </Badge>
               </List.Actions>
             ) : null}
