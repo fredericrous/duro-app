@@ -35,10 +35,10 @@ PR 1 (the gate):
 
 ## Decision log (PR 2)
 
-- The suite is sharded, so `main-tests` is its own job after `build-and-test`, `test` and `integration`. It merges the shards' blob reports into the JSON report (no test re-runs) and runs only on `!cancelled()`, rnd mode, a push and `refs/heads/main`.
+- The suite is sharded, so `main-tests` is its own job after `build-and-test`, `test`, `integration` and `coverage-gate`. It merges the shards' blob reports into the JSON report (no test re-runs) and runs only on `!cancelled()`, rnd mode, a push and `refs/heads/main`.
 - A shard uploads its blob when its tests fail too (`if: ${{ !cancelled() }}`), so the failing ids reach the report. A needed job that is not `success`, or this job itself, turns a green label into failure, naming which.
-- The job has `timeout-minutes: 15`, per-ref `concurrency` with `cancel-in-progress: false`, and `permissions` `contents: read`, `packages: read`, `statuses: write`. The cache actions are pinned to greengate's template sha (v4.3.0) and the POST is bounded (`--connect-timeout 10 --max-time 30`, 3 retries).
-- A commit with no `main-tests` reads as replaced (a pending run superseded) or killed; main is broken when its latest commit has none once its jobs' timeouts have passed.
+- The job has `timeout-minutes: 15`, per-ref `concurrency` with `cancel-in-progress: false`, and `permissions` `contents: read`, `statuses: write`. The baseline is saved only when every needed job succeeded, so a red main never stores a green baseline. The cache actions are pinned to greengate's template sha (v4.3.0) and the POST is bounded (`--connect-timeout 10 --max-time 30`, 3 retries).
+- A commit with no `main-tests` reads as replaced (a pending run superseded) or killed; main is broken when its latest commit has none once its jobs' timeouts have passed. A failed `mode` job also leaves no status.
 
 ## Implementation review
 
