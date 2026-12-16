@@ -53,7 +53,7 @@ export function InvitationItemPicker({
         labels={labels}
         onRemove={(encoded) => onSelectionChange(withoutItem(selection, encoded))}
       />
-      <Grid layout="split" gap="md">
+      <Grid minColumnWidth="gridColSm" gap="md">
         <AppList applications={applications} activeAppId={activeAppId} counts={counts} onActivate={setActiveAppId} />
         <AppPanel
           application={active}
