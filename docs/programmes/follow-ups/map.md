@@ -104,7 +104,7 @@ greengate, filed here as t25 was),
 [t48](t48-embedded-db-test-timeout-under-load.md) (a 30 s timeout under very
 high load, unrelated to t46) and
 [t49](t49-plan-review-dollar-filename.md) (the plan review does not recognise
-a `$` file name). Open and ready: t45, t47, t48, t49.
+a `$` file name). Open and ready: t45, t47, t48, t49, t50 ([t50](t50-launcher-reports-host-overload.md), the launcher reports a loaded host as its own verdict, filed from skills t18).
 
 2026-12-13, boundary: t32 closed (PR #230). Filed
 [t45](t45-sort-headers-keyboard-siblings.md): the same click-only sort on
