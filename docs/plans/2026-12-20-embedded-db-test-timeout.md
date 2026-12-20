@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 plan-id: p-01MA8P525RYFTMSJMXYJ476AVF
 branch: prog/follow-ups/f282-duro-app-embedded-db-test-timeout
 repos: [duro-app]
@@ -39,7 +39,7 @@ Give that one test an explicit 90 s timeout, the suite's `hookTimeout`, with a c
 
 ## Phases
 
-- [ ] Phase 1 — raise the timeout of one test in `app/lib/db/embedded-db.test.ts`
+- [x] Phase 1 — raise the timeout of one test in `app/lib/db/embedded-db.test.ts`
 
 ## Picture
 
@@ -52,6 +52,8 @@ The test does real boot work, so the cap is raised to the suite's `hookTimeout`,
 ## Observed
 
 Baseline on `main`, 12 busy loops on 12 cores, test body from `--reporter=verbose`: 25.0 s and 22.0 s, both pass under the 30 s cap (margin 5 s, which the next host spike eats). The test body, not a hook, is the timed part.
+
+After the edit, 24 busy loops (2x cores): the test body took 32.8 s and passed under the 90 s cap. That is above the old 30 s cap, so `main` would have failed under this load (reproduced the local timeout). Idle, the file took 56 s wall with the snapshot build; the test body alone is 22-25 s.
 
 ## Non-goals
 
