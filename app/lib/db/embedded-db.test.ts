@@ -8,6 +8,11 @@ import { join } from "node:path"
 import { assertUsableDataDir, makeEmbeddedDbLayer } from "./client.server"
 
 describe("makeEmbeddedDbLayer — file-backed PGlite (chart sqlite mode)", () => {
+  // Two cold PGlite boots, each running every migration, are real work with no
+  // ready signal to wait on. With 24 busy loops on a 12-core host this body took
+  // 23-33 s, over the 30 s suite default, so a busy host timed it out. 90 s
+  // mirrors `hookTimeout` in vitest.config.ts (the same PGlite migration work)
+  // and is about 2.7x the slowest loaded run. It grows with the migration count.
   it("runs migrations against a file-backed store and persists across restarts", async () => {
     const dir = mkdtempSync(join(tmpdir(), "duro-embed-"))
     try {
@@ -34,12 +39,6 @@ describe("makeEmbeddedDbLayer — file-backed PGlite (chart sqlite mode)", () =>
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-    // Two cold PGlite boots, each running every migration, are real work with
-    // no ready signal to wait on. Measured 2026-12-20: 22-25 s for this test
-    // body with 12 busy loops on a 12-core host, against the 30 s suite
-    // default, so a busier host timed it out. 90 s mirrors `hookTimeout` in
-    // vitest.config.ts (the same PGlite migration work) and is about 3.6x the
-    // loaded time.
   }, 90_000)
 })
 
