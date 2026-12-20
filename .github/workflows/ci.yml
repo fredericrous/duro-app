@@ -178,6 +178,7 @@ jobs:
     if: needs.mode.outputs.full == 'true'
     name: Build & Test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: read
@@ -246,6 +247,7 @@ jobs:
     if: needs.mode.outputs.full == 'true'
     name: Test (shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: read
@@ -313,6 +315,7 @@ jobs:
     if: needs.mode.outputs.full == 'true'
     name: OPAQUE handshake (real LLDAP)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       packages: read
@@ -377,6 +380,7 @@ jobs:
     needs: [mode, test]
     if: needs.mode.outputs.full == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       packages: read
