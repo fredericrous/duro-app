@@ -34,7 +34,13 @@ describe("makeEmbeddedDbLayer — file-backed PGlite (chart sqlite mode)", () =>
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  }, 30_000)
+    // Two cold PGlite boots, each running every migration, are real work with
+    // no ready signal to wait on. Measured 2026-12-20: 22-25 s for this test
+    // body with 12 busy loops on a 12-core host, against the 30 s suite
+    // default, so a busier host timed it out. 90 s mirrors `hookTimeout` in
+    // vitest.config.ts (the same PGlite migration work) and is about 3.6x the
+    // loaded time.
+  }, 90_000)
 })
 
 describe("assertUsableDataDir", () => {
