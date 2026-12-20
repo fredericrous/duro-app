@@ -191,6 +191,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      # Read by the Type check step below, which it skips when the laptop's
+      # pre-push-run-tests-js gate is attested. Nothing else
+      # in this job reads it.
       - name: Attestation check
         id: attest
         uses: greenharness/greensummit@v2
@@ -259,12 +262,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Attestation check
-        id: attest
-        uses: greenharness/greensummit@v2
-        with:
-          platform: any
-
       # Reads package.json `packageManager` (no `version:`)
       - uses: pnpm/action-setup@v4
       - name: Set up Node.js
@@ -276,10 +273,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Always runs, attested or not. The pre-push attestation proves the tests
-      # passed; it says nothing about coverage, which only the merged shard
-      # blobs below can gate. Skipping here left coverage-gate with no reports
-      # and failed every attested push ("ENOENT .vitest-reports").
+      # Runs on every push. The pre-push attestation proves the tests passed;
+      # it says nothing about coverage, which only the merged shard blobs below
+      # can gate. Skipping here left coverage-gate with no reports and failed
+      # every attested push ("ENOENT .vitest-reports").
       - name: Run tests (shard, coverage blob)
         run: pnpm exec vitest run --coverage --reporter=blob --shard=${{ matrix.shard }}/2
 
