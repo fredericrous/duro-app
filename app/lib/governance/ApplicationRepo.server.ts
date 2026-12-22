@@ -45,6 +45,10 @@ export class ApplicationRepo extends Context.Tag("ApplicationRepo")<
         url: string | null
       }>,
     ) => Effect.Effect<void, ApplicationRepoError>
+    /** Disable an enabled app and mark it as the sync's doing. False: it was not enabled. */
+    readonly disableBySync: (id: string) => Effect.Effect<boolean, ApplicationRepoError>
+    /** Enable an app only if the sync disabled it. False: there was nothing to undo. */
+    readonly reenableIfDisabledBySync: (id: string) => Effect.Effect<boolean, ApplicationRepoError>
   }
 >() {}
 
@@ -141,6 +145,22 @@ export const ApplicationRepoLive = Layer.effect(
             "Failed to update application",
           )
         }),
+
+      disableBySync: (id) =>
+        withErr(
+          sql`UPDATE applications SET enabled = false, disabled_by_sync = true, updated_at = NOW()
+              WHERE id = ${id} AND enabled
+              RETURNING id`.pipe(Effect.map((rows) => rows.length > 0)),
+          "Failed to disable application",
+        ),
+
+      reenableIfDisabledBySync: (id) =>
+        withErr(
+          sql`UPDATE applications SET enabled = true, disabled_by_sync = false, updated_at = NOW()
+              WHERE id = ${id} AND NOT enabled AND disabled_by_sync
+              RETURNING id`.pipe(Effect.map((rows) => rows.length > 0)),
+          "Failed to re-enable application",
+        ),
     }
   }),
 )

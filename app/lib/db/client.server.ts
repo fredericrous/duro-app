@@ -48,6 +48,7 @@ import m0038 from "./migrations/pg/0038_cert_revoke_attempts"
 import m0039 from "./migrations/pg/0039_fail_removed_plugin_jobs"
 import m0040 from "./migrations/pg/0040_provisioning_job_member"
 import m0041 from "./migrations/pg/0041_access_invitation_items"
+import m0042 from "./migrations/pg/0042_application_disabled_by_sync"
 
 const snakeToCamel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())
 
@@ -167,6 +168,7 @@ const migrations: Array<
   [39, "fail_removed_plugin_jobs", m0039],
   [40, "provisioning_job_member", m0040],
   [41, "access_invitation_items", m0041],
+  [42, "application_disabled_by_sync", m0042],
 ]
 
 const runMigrations = Effect.gen(function* () {

@@ -219,4 +219,24 @@ describe("ApplicationRepo", () => {
       }),
     )
   })
+
+  it.layer(TestLayer)("the sync's writes leave a person's change alone", (it) => {
+    it.effect("disable and re-enable only rows in the expected state", () =>
+      Effect.gen(function* () {
+        const repo = yield* ApplicationRepo
+        const sql = yield* SqlClient.SqlClient
+        const { id } = yield* repo.create({ slug: "sonarr", displayName: "Sonarr" })
+        const marker = sql<{ marker: boolean }>`
+          SELECT disabled_by_sync AS marker FROM applications WHERE id = ${id}
+        `.pipe(Effect.map((rows) => rows[0].marker))
+
+        // A person disabled it after the sync read the list.
+        yield* repo.update(id, { enabled: false })
+        expect(yield* repo.disableBySync(id)).toBe(false)
+        expect(yield* marker).toBe(false)
+        expect(yield* repo.reenableIfDisabledBySync(id)).toBe(false)
+        expect((yield* repo.findById(id))?.enabled).toBe(false)
+      }),
+    )
+  })
 })

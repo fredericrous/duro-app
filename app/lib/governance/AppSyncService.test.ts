@@ -7,7 +7,7 @@
 process.env.OPERATOR_API_URL = "http://operator.test:9090"
 
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest"
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, Layer, Logger } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 
 // PGlite migration + truncation takes ~2-3s per test under parallel load.
@@ -586,6 +586,150 @@ describe("AppSyncService — transactional seeding (real DB)", () => {
     expect(new Set(roles.map((r) => r.slug))).toEqual(new Set(["viewer", "editor", "admin"]))
     expect(new Set(ents.map((e) => e.slug))).toEqual(new Set(["read", "write", "manage", "access"]))
     expect(system).not.toBeNull()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Tests: an app the sync disabled comes back when its DashboardApp does
+// ---------------------------------------------------------------------------
+
+/**
+ * One layer, one database, an operator list the test changes between syncs: a
+ * new layer would truncate the database.
+ */
+function returningHarness() {
+  const state = { apps: clusterApps, seedFails: false }
+  const logs: string[] = []
+  const operator: OperatorClientService = {
+    listApps: () => Effect.sync(() => state.apps),
+    listAppsIfChanged: () => Effect.sync(() => ({ changed: true as const, apps: state.apps, etag: "e" })),
+  }
+  const flakyRbac = Layer.effect(
+    RbacRepo,
+    Effect.map(RbacRepo, (real) => ({
+      ...real,
+      ensureEntitlement: (...args: Parameters<RbacRepoService["ensureEntitlement"]>) =>
+        state.seedFails ? Effect.fail(forcedError) : real.ensureEntitlement(...args),
+    })),
+  ).pipe(Layer.provide(RbacRepoLive))
+  const layers = AppSyncServiceLive.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Layer.succeed(OperatorClient, operator),
+        ApplicationRepoLive,
+        flakyRbac,
+        ConnectedSystemRepoLive,
+        ConnectorMappingRepoLive,
+        PluginRegistryLive,
+      ),
+    ),
+    Layer.provideMerge(makeTestDbLayer()),
+    Layer.provideMerge(
+      Logger.replace(
+        Logger.defaultLogger,
+        Logger.make(({ message }) => void logs.push([message].flat().join(" "))),
+      ),
+    ),
+  )
+  const sync = Effect.flatMap(AppSyncService, (s) => s.syncFromCluster())
+  const jellyfin = Effect.flatMap(ApplicationRepo, (r) => r.findBySlug("jellyfin")).pipe(Effect.map((a) => a!))
+  const without = clusterApps.filter((a) => a.id !== "jellyfin")
+  const reenableLogs = () => logs.filter((m) => m.includes("re-enabled jellyfin"))
+  return { state, layers, sync, jellyfin, without, reenableLogs }
+}
+
+describe("AppSyncService — a returning DashboardApp", () => {
+  it("re-enables, once, an app it disabled and that comes back renamed", async () => {
+    const h = returningHarness()
+    const out = await Effect.gen(function* () {
+      yield* h.sync
+      h.state.apps = h.without
+      const gone = yield* h.sync
+      const disabled = yield* h.jellyfin
+      h.state.apps = [...h.without, { ...clusterApps[0], name: "Jellyfin 2" }]
+      const back = yield* h.sync
+      return { gone, disabled, back, app: yield* h.jellyfin }
+    }).pipe(Effect.provide(h.layers), Effect.runPromise)
+
+    expect(out.gone.disabled).toBe(1)
+    expect(out.disabled.enabled).toBe(false)
+    expect(out.back.updated).toBe(1)
+    expect(out.app.enabled).toBe(true)
+    expect(out.app.displayName).toBe("Jellyfin 2")
+    expect(h.reenableLogs()).toHaveLength(1)
+  })
+
+  it("leaves an app a person disabled alone", async () => {
+    const h = returningHarness()
+    const app = await Effect.gen(function* () {
+      yield* h.sync
+      const repo = yield* ApplicationRepo
+      yield* repo.update((yield* h.jellyfin).id, { enabled: false })
+      yield* h.sync
+      return yield* h.jellyfin
+    }).pipe(Effect.provide(h.layers), Effect.runPromise)
+
+    expect(app.enabled).toBe(false)
+    expect(h.reenableLogs()).toHaveLength(0)
+  })
+
+  it("forgets its own disable once a person enables and disables the app", async () => {
+    const h = returningHarness()
+    const app = await Effect.gen(function* () {
+      yield* h.sync
+      h.state.apps = h.without
+      yield* h.sync
+      const repo = yield* ApplicationRepo
+      const { id } = yield* h.jellyfin
+      yield* repo.update(id, { enabled: true })
+      yield* repo.update(id, { enabled: false })
+      h.state.apps = clusterApps
+      yield* h.sync
+      return yield* h.jellyfin
+    }).pipe(Effect.provide(h.layers), Effect.runPromise)
+
+    expect(app.enabled).toBe(false)
+  })
+
+  it("keeps its marker when settings are saved without changing enabled", async () => {
+    const h = returningHarness()
+    const app = await Effect.gen(function* () {
+      yield* h.sync
+      h.state.apps = h.without
+      yield* h.sync
+      const repo = yield* ApplicationRepo
+      yield* repo.update((yield* h.jellyfin).id, { enabled: false, accessMode: "open" })
+      h.state.apps = clusterApps
+      yield* h.sync
+      return yield* h.jellyfin
+    }).pipe(Effect.provide(h.layers), Effect.runPromise)
+
+    expect(app.enabled).toBe(true)
+  })
+
+  it("rolls the re-enable back with a failed sync and applies it on the retry", async () => {
+    const h = returningHarness()
+    const out = await Effect.gen(function* () {
+      yield* h.sync
+      h.state.apps = h.without
+      yield* h.sync
+      h.state.apps = [clusterApps[0]]
+      h.state.seedFails = true
+      const failed = yield* Effect.either(h.sync)
+      const afterFailure = yield* h.jellyfin
+      const logsAfterFailure = h.reenableLogs().length
+      h.state.seedFails = false
+      h.state.apps = clusterApps
+      const retried = yield* h.sync
+      return { failed, afterFailure, logsAfterFailure, retried, app: yield* h.jellyfin }
+    }).pipe(Effect.provide(h.layers), Effect.runPromise)
+
+    expect(out.failed._tag).toBe("Left")
+    expect(out.afterFailure.enabled).toBe(false)
+    expect(out.logsAfterFailure).toBe(0)
+    expect(out.retried.updated).toBe(1)
+    expect(out.app.enabled).toBe(true)
+    expect(h.reenableLogs()).toHaveLength(1)
   })
 })
 
