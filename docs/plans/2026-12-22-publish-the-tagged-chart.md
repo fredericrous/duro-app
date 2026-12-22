@@ -45,7 +45,7 @@ Rejected: `rsync -a --delete`. Its default comparison is size and modification t
 
 ## Phases
 
-- [ ] Phase 1: the two edits in `.github/workflows/update-helm-chart.yaml`; Resolution and `status = "closed"` in `docs/programmes/follow-ups/t54-chart-published-from-main-not-tag.md`
+- [x] Phase 1: the two edits in `.github/workflows/update-helm-chart.yaml`; Resolution and `status = "closed"` in `docs/programmes/follow-ups/t54-chart-published-from-main-not-tag.md`
 
 ## Behaviour
 
@@ -68,13 +68,13 @@ The ticket is done when the next published chart matches its tag, so this sessio
 
 ## Verification
 
-| check                                                                                                                                                                                        | expected                                                | observed |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------- |
-| the sync step's `run` text, extracted from the workflow with `yq`, on a fixture: tagged chart with a `.helmignore` and an edited template; destination with the old template and a stale one | destination equals the tagged chart, `diff -r` is empty |          |
-| the old step on the same fixture                                                                                                                                                             | the stale template stays and `.helmignore` is missing   |          |
-| the same step with no source chart                                                                                                                                                           | exit code is not 0                                      |          |
-| the step on the real charts repository with the chart at `v1.73.5`, then the version edit                                                                                                    | `git status` is empty: 1.73.5 already matches           |          |
-| `actionlint` on the workflow                                                                                                                                                                 | no new finding                                          |          |
+| check                                                                                                                                                                                        | expected                                                | observed                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------- |
+| the sync step's `run` text, extracted from the workflow with `yq`, on a fixture: tagged chart with a `.helmignore` and an edited template; destination with the old template and a stale one | destination equals the tagged chart, `diff -r` is empty | exit 0, `diff -r` empty                           |
+| the old step on the same fixture                                                                                                                                                             | the stale template stays and `.helmignore` is missing   | exit 0; `stale.yaml` stays, `.helmignore` missing |
+| the same step with no source chart                                                                                                                                                           | exit code is not 0                                      | `cp: cannot stat`, exit 1                         |
+| the step on the real charts repository with the chart at `v1.73.5`, then the version edit                                                                                                    | `git status` is empty: 1.73.5 already matches           | `git status` empty                                |
+| `actionlint` on the workflow                                                                                                                                                                 | no new finding                                          | 5 findings before, the same 5 after               |
 
 ## Decision log
 

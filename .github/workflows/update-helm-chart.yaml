@@ -28,9 +28,12 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "Version: $VERSION"
 
+      # The release tag, not main: a chart change merged after the tag belongs
+      # to the next version. A version with no tag fails here.
       - name: Checkout source repository
         uses: actions/checkout@v5
         with:
+          ref: refs/tags/v${{ steps.version.outputs.version }}
           path: source
 
       - name: Checkout charts repository
@@ -45,11 +48,10 @@ jobs:
           CHART_NAME="duro-app"
           CHART_DIR="charts/charts/${CHART_NAME}"
 
-          # Create chart directory if it doesn't exist
-          mkdir -p "${CHART_DIR}"
-
-          # Sync entire chart (templates, values, helpers)
-          cp -rv source/chart/${CHART_NAME}/* "${CHART_DIR}/"
+          # Replace the whole directory: a file deleted from the source chart
+          # must not stay published. Copying the directory takes dotfiles too.
+          rm -rf "${CHART_DIR}"
+          cp -Rv "source/chart/${CHART_NAME}" "${CHART_DIR}"
 
       - name: Update Chart.yaml
         id: update-chart

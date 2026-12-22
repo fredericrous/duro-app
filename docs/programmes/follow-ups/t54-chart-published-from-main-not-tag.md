@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -42,3 +42,26 @@ tag, apart from the two versions in `Chart.yaml`.
 
 Filed 2026-12-22 from t51's leftovers. The 1.73.5 chart was compared by hand
 and matches its tag.
+
+## Resolution
+
+`update-helm-chart.yaml` now checks out `refs/tags/v<version>` as its source,
+so a chart change merged after the tag waits for the next version, and a
+version with no tag fails before the charts repository is touched. The sync
+step replaces `charts/duro-app` as a whole, so a deleted file goes and a
+dotfile comes along. Run on a fixture, the step removes a stale template and
+copies the tag's content; the old step kept the template and dropped
+`.helmignore`. The chart submitted to `fredericrous/charts` is what this
+fixes.
+
+`fredericrous/charts` has the same gap: the release job of its
+`helm-release.yaml` checks out `ref: main`, not the `duro-app-v<version>` tag
+it was started for. A chart edited on that `main` between the tag and the job,
+without a version change, would ship under that tag's version. Not fixed here.
+
+The published 1.73.1 to 1.73.5 charts match their tags apart from
+`Chart.yaml`. The plan is
+`docs/plans/2026-12-22-publish-the-tagged-chart.md`; the check of the first
+chart published this way, 1.73.6, is a comment on this ticket's pull request.
+
+gist: the chart workflow publishes the chart at the release tag and drops files the tag does not have
