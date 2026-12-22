@@ -275,17 +275,19 @@ export const AppSyncServiceLive = Layer.effect(
               )
             created++
           } else {
-            yield* sql
+            const change = yield* sql
               .withTransaction(
                 Effect.gen(function* () {
                   const fields: { displayName?: string; lastSyncedAt: string } = { lastSyncedAt: now }
-                  if (existing.displayName !== app.name) {
-                    fields.displayName = app.name
-                    updated++
-                  }
+                  const renamed = existing.displayName !== app.name
+                  if (renamed) fields.displayName = app.name
                   yield* appRepo
                     .update(existing.id, fields)
                     .pipe(Effect.mapError(wrapAppRepoErr(`Failed to update app ${app.id}`)))
+
+                  const reenabled = yield* appRepo
+                    .reenableIfDisabledBySync(existing.id)
+                    .pipe(Effect.mapError(wrapAppRepoErr(`Failed to re-enable app ${app.id}`)))
 
                   yield* seedDefaultRbac(existing.id).pipe(
                     Effect.mapError(wrapRbacRepoErr(`Failed to ensure starter RBAC for ${app.id}`)),
@@ -295,6 +297,8 @@ export const AppSyncServiceLive = Layer.effect(
                   yield* ensureAdminSeesApp(existing.id, existing.slug)
 
                   yield* ensurePluginProvisioning(existing.id, existing.slug)
+
+                  return { renamed, reenabled }
                 }),
               )
               .pipe(
@@ -304,6 +308,11 @@ export const AppSyncServiceLive = Layer.effect(
                     : new AppSyncError({ message: `Transaction failed for existing ${app.id}`, cause: e }),
                 ),
               )
+            // Counted and logged only once the transaction has committed.
+            if (change.renamed || change.reenabled) updated++
+            if (change.reenabled) {
+              yield* Effect.logInfo(`app sync: re-enabled ${existing.slug}, its DashboardApp is back`)
+            }
           }
         }
 
@@ -334,10 +343,10 @@ export const AppSyncServiceLive = Layer.effect(
           } satisfies SyncResult
         }
         for (const existing of toDisable) {
-          yield* appRepo
-            .update(existing.id, { enabled: false })
+          const changed = yield* appRepo
+            .disableBySync(existing.id)
             .pipe(Effect.mapError(wrapAppRepoErr(`Failed to disable app ${existing.slug}`)))
-          disabled++
+          if (changed) disabled++
         }
 
         return { created, updated, disabled, total: clusterApps.length } satisfies SyncResult
