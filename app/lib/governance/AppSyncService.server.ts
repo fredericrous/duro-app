@@ -7,6 +7,7 @@ import { ConnectedSystemRepo, type ConnectedSystemRepoError } from "./ConnectedS
 import { ConnectorMappingRepo, type ConnectorMappingRepoError } from "./ConnectorMappingRepo.server"
 import { byTileIdPrecedence, slugOfTileId } from "~/lib/tileId"
 import { seedDefaultRbac } from "./defaultRbac.server"
+import type { Application } from "./types"
 import { PluginRegistry, type ProvisioningTemplateRegistration } from "~/lib/plugins/PluginRegistry.server"
 
 // ---------------------------------------------------------------------------
@@ -226,96 +227,79 @@ export const AppSyncServiceLive = Layer.effect(
         }
       })
 
-    const syncApps = (operatorApps: readonly ClusterApp[]) =>
+    const createSyncedApp = (app: ClusterApp, now: string) =>
+      sql
+        .withTransaction(
+          Effect.gen(function* () {
+            const createdApp = yield* appRepo
+              .create({
+                slug: app.id,
+                displayName: app.name,
+                description: app.category,
+                lastSyncedAt: now,
+              })
+              .pipe(Effect.mapError(wrapAppRepoErr(`Failed to create app ${app.id}`)))
+
+            yield* seedDefaultRbac(createdApp.id).pipe(
+              Effect.mapError(wrapRbacRepoErr(`Failed to seed starter RBAC for ${app.id}`)),
+              Effect.provideService(RbacRepo, rbac),
+            )
+
+            yield* ensureAdminSeesApp(createdApp.id, app.id)
+
+            yield* ensurePluginProvisioning(createdApp.id, app.id)
+          }),
+        )
+        .pipe(
+          Effect.mapError((e) =>
+            e instanceof AppSyncError ? e : new AppSyncError({ message: `Transaction failed for ${app.id}`, cause: e }),
+          ),
+        )
+
+    const updateSyncedApp = (existing: Application, app: ClusterApp, now: string) =>
       Effect.gen(function* () {
-        const clusterApps = yield* prepareClusterApps(operatorApps)
+        const change = yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const fields: { displayName?: string; lastSyncedAt: string } = { lastSyncedAt: now }
+              const renamed = existing.displayName !== app.name
+              if (renamed) fields.displayName = app.name
+              yield* appRepo
+                .update(existing.id, fields)
+                .pipe(Effect.mapError(wrapAppRepoErr(`Failed to update app ${app.id}`)))
 
-        const existingApps = yield* appRepo.list().pipe(Effect.mapError(wrapAppRepoErr("Failed to list applications")))
+              const reenabled = yield* appRepo
+                .reenableIfDisabledBySync(existing.id)
+                .pipe(Effect.mapError(wrapAppRepoErr(`Failed to re-enable app ${app.id}`)))
 
-        const existingBySlug = new Map(existingApps.map((a) => [a.slug, a]))
-        const clusterSlugs = new Set(clusterApps.map((a) => a.id))
-
-        let created = 0
-        let updated = 0
-        let disabled = 0
-
-        for (const app of clusterApps) {
-          const existing = existingBySlug.get(app.id)
-          const now = new Date().toISOString()
-
-          if (!existing) {
-            yield* sql
-              .withTransaction(
-                Effect.gen(function* () {
-                  const createdApp = yield* appRepo
-                    .create({
-                      slug: app.id,
-                      displayName: app.name,
-                      description: app.category,
-                      lastSyncedAt: now,
-                    })
-                    .pipe(Effect.mapError(wrapAppRepoErr(`Failed to create app ${app.id}`)))
-
-                  yield* seedDefaultRbac(createdApp.id).pipe(
-                    Effect.mapError(wrapRbacRepoErr(`Failed to seed starter RBAC for ${app.id}`)),
-                    Effect.provideService(RbacRepo, rbac),
-                  )
-
-                  yield* ensureAdminSeesApp(createdApp.id, app.id)
-
-                  yield* ensurePluginProvisioning(createdApp.id, app.id)
-                }),
+              yield* seedDefaultRbac(existing.id).pipe(
+                Effect.mapError(wrapRbacRepoErr(`Failed to ensure starter RBAC for ${app.id}`)),
+                Effect.provideService(RbacRepo, rbac),
               )
-              .pipe(
-                Effect.mapError((e) =>
-                  e instanceof AppSyncError
-                    ? e
-                    : new AppSyncError({ message: `Transaction failed for ${app.id}`, cause: e }),
-                ),
-              )
-            created++
-          } else {
-            const change = yield* sql
-              .withTransaction(
-                Effect.gen(function* () {
-                  const fields: { displayName?: string; lastSyncedAt: string } = { lastSyncedAt: now }
-                  const renamed = existing.displayName !== app.name
-                  if (renamed) fields.displayName = app.name
-                  yield* appRepo
-                    .update(existing.id, fields)
-                    .pipe(Effect.mapError(wrapAppRepoErr(`Failed to update app ${app.id}`)))
 
-                  const reenabled = yield* appRepo
-                    .reenableIfDisabledBySync(existing.id)
-                    .pipe(Effect.mapError(wrapAppRepoErr(`Failed to re-enable app ${app.id}`)))
+              yield* ensureAdminSeesApp(existing.id, existing.slug)
 
-                  yield* seedDefaultRbac(existing.id).pipe(
-                    Effect.mapError(wrapRbacRepoErr(`Failed to ensure starter RBAC for ${app.id}`)),
-                    Effect.provideService(RbacRepo, rbac),
-                  )
+              yield* ensurePluginProvisioning(existing.id, existing.slug)
 
-                  yield* ensureAdminSeesApp(existing.id, existing.slug)
-
-                  yield* ensurePluginProvisioning(existing.id, existing.slug)
-
-                  return { renamed, reenabled }
-                }),
-              )
-              .pipe(
-                Effect.mapError((e) =>
-                  e instanceof AppSyncError
-                    ? e
-                    : new AppSyncError({ message: `Transaction failed for existing ${app.id}`, cause: e }),
-                ),
-              )
-            // Counted and logged only once the transaction has committed.
-            if (change.renamed || change.reenabled) updated++
-            if (change.reenabled) {
-              yield* Effect.logInfo(`app sync: re-enabled ${existing.slug}, its DashboardApp is back`)
-            }
-          }
+              return { renamed, reenabled }
+            }),
+          )
+          .pipe(
+            Effect.mapError((e) =>
+              e instanceof AppSyncError
+                ? e
+                : new AppSyncError({ message: `Transaction failed for existing ${app.id}`, cause: e }),
+            ),
+          )
+        // Logged, and counted by the caller, only once the transaction has committed.
+        if (change.reenabled) {
+          yield* Effect.logInfo(`app sync: re-enabled ${existing.slug}, its DashboardApp is back`)
         }
+        return change.renamed || change.reenabled
+      })
 
+    const disableMissingApps = (existingApps: readonly Application[], clusterSlugs: ReadonlySet<string>) =>
+      Effect.gen(function* () {
         // Only auto-disable apps that were previously discovered from the
         // cluster (last_synced_at set) but are now gone. Never disable an app
         // that never came from a sync (last_synced_at null) — e.g. the
@@ -334,22 +318,44 @@ export const AppSyncServiceLive = Layer.effect(
               `the operator list is more likely wrong than that many apps removed. Missing: ` +
               toDisable.map((a) => a.slug).join(", "),
           )
-          return {
-            created,
-            updated,
-            disabled: 0,
-            total: clusterApps.length,
-            disableRefused: toDisable.length,
-          } satisfies SyncResult
+          return { disabled: 0, disableRefused: toDisable.length } satisfies Partial<SyncResult>
         }
+        let disabled = 0
         for (const existing of toDisable) {
           const changed = yield* appRepo
             .disableBySync(existing.id)
             .pipe(Effect.mapError(wrapAppRepoErr(`Failed to disable app ${existing.slug}`)))
           if (changed) disabled++
         }
+        return { disabled } satisfies Partial<SyncResult>
+      })
 
-        return { created, updated, disabled, total: clusterApps.length } satisfies SyncResult
+    const syncApps = (operatorApps: readonly ClusterApp[]) =>
+      Effect.gen(function* () {
+        const clusterApps = yield* prepareClusterApps(operatorApps)
+
+        const existingApps = yield* appRepo.list().pipe(Effect.mapError(wrapAppRepoErr("Failed to list applications")))
+
+        const existingBySlug = new Map(existingApps.map((a) => [a.slug, a]))
+        const clusterSlugs = new Set(clusterApps.map((a) => a.id))
+
+        let created = 0
+        let updated = 0
+
+        for (const app of clusterApps) {
+          const existing = existingBySlug.get(app.id)
+          const now = new Date().toISOString()
+
+          if (!existing) {
+            yield* createSyncedApp(app, now)
+            created++
+          } else if (yield* updateSyncedApp(existing, app, now)) {
+            updated++
+          }
+        }
+
+        const swept = yield* disableMissingApps(existingApps, clusterSlugs)
+        return { created, updated, total: clusterApps.length, ...swept } satisfies SyncResult
       })
 
     const fromOperator = (e: OperatorClientError) => new AppSyncError({ message: e.message, cause: e.cause })

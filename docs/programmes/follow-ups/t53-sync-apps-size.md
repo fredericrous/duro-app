@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -31,3 +31,13 @@ sync tests unchanged and passing.
 sync tests pass on main.
 
 Filed 2026-12-22 from t50's leftovers (PR #273).
+
+## Resolution
+
+gist: `syncApps` split into create, update and disable-sweep steps, no behaviour change
+
+`createSyncedApp`, `updateSyncedApp` and `disableMissingApps` in
+`AppSyncService.server.ts`; the sync tests are unchanged and pass (30), and
+`greenspotter size --staged` exits 0 on the file. `pnpm lint` never carried this
+signal (it is greenspotter's, not ESLint's), so the size check is the proof.
+Plan: `docs/plans/2026-12-22-split-sync-apps.md`.
