@@ -1,0 +1,18 @@
+greengate-provenance-v1
+commit f57a2e48801ff81474ad1bf2769b2b2586601767
+tree b493ddfd4a004fefbc3990e9425c9dd958fbce9c
+canon 873442818c28429387ae8147baf1fd1421c32701
+patch 8d6b78724d053e2b7fe5734539090a98dacdfaf2
+plan docs/plans/2026-12-22-sync-reenables-what-it-disabled.md df7bb1014663897251857f706d1a38ccb09da5793e83ff3ab903d2dc430defe0
+review reviewed 1904e46823c5e1b65af0796fc8ea773ba3694209bd41fc5f5e69c14cc066f9b2
+code-review backend carried 86ce6c435d49b98bf99142dde575f219436d4ba89c94e3fd62da78acfadd045c
+code-review lang:typescript carried 86ce6c435d49b98bf99142dde575f219436d4ba89c94e3fd62da78acfadd045c
+preview programme
+producer greenbelay 6.35.0
+
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg7UOvJ8myo4dhW907VFty7T/bUV
+RFQerK+MWJ4bjChwcAAAAUZ3JlZW5nYXRlLXByb3ZlbmFuY2UAAAAAAAAABnNoYTUxMgAA
+AFMAAAALc3NoLWVkMjU1MTkAAABAu9jI6K4+xORZKl3o4qRaC07MLMXxhXbITuGylYTmGe
+YzgR1a/xg7gyiTHze1jQW9kpOxVs7Zh2215YefQy34Aw==
+-----END SSH SIGNATURE-----
