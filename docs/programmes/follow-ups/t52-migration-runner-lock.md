@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -37,3 +37,17 @@ The concurrent-runner test passes on main, or the Resolution records why the
 race cannot happen.
 
 Filed 2026-12-22 from t50's leftovers (PR #273). Not checked.
+
+## Resolution
+
+The race was real: web and worker both run `runMigrations` against one
+Postgres, with no lock. `DbLive` now holds a Postgres session advisory lock,
+on a connection of its own, for the whole run. A runner that cannot take it
+retries with backoff for up to an hour, then fails; a failed migration is
+never retried. The PGlite layers (dev,
+test, embedded) have one process and one session, so they take no lock.
+`app/lib/db/migration-lock.integration.test.ts` starts two runners on one
+real database and checks each migration is applied once; the CI
+`integration` job runs it (on `main`, not on pull requests).
+
+gist: web and worker now serialise migrations on a Postgres advisory lock

@@ -28,6 +28,9 @@ export default defineConfig({
       LLDAP_URL: process.env.LLDAP_URL ?? "http://localhost:17170",
       LLDAP_ADMIN_USER: process.env.LLDAP_ADMIN_USER ?? "admin",
       LLDAP_ADMIN_PASS: process.env.LLDAP_ADMIN_PASS ?? "ci-admin-password",
+      // A Postgres whose user may CREATE DATABASE (the migration lock suite).
+      MIGRATION_TEST_DATABASE_URL:
+        process.env.MIGRATION_TEST_DATABASE_URL ?? "postgres://postgres:postgres@127.0.0.1:5432/postgres",
     },
     include: ["app/**/*.integration.test.ts"],
     // A real OPAQUE handshake runs Argon2id (m=19456, t=2) twice, and the
