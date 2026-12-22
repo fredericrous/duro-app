@@ -318,7 +318,7 @@ export const AppSyncServiceLive = Layer.effect(
               `the operator list is more likely wrong than that many apps removed. Missing: ` +
               toDisable.map((a) => a.slug).join(", "),
           )
-          return { disabled: 0, disableRefused: toDisable.length }
+          return { disabled: 0, disableRefused: toDisable.length } satisfies Partial<SyncResult>
         }
         let disabled = 0
         for (const existing of toDisable) {
@@ -327,7 +327,7 @@ export const AppSyncServiceLive = Layer.effect(
             .pipe(Effect.mapError(wrapAppRepoErr(`Failed to disable app ${existing.slug}`)))
           if (changed) disabled++
         }
-        return { disabled }
+        return { disabled } satisfies Partial<SyncResult>
       })
 
     const syncApps = (operatorApps: readonly ClusterApp[]) =>
