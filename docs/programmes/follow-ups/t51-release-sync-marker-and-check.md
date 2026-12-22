@@ -54,8 +54,9 @@ Done: release `v1.73.5` (plan `docs/plans/2026-12-22-release-sync-reenable-and-c
 Results). Homelab branch `prog/follow-ups/t51-release-sync-marker-and-check`
 at `fcc90751a` is pushed and reviewed (implementation and platform: approve).
 
-Next, once the certificate is renewed: merge homelab PR 2429 on green checks,
-then run the plan's Phase 2 and Phase 3.
+Next, once the certificate is renewed: run the plan's Phase 2 from its first
+step (the disabled-rows query and `helm show chart`, then merge homelab PR
+2429 on green checks), then Phase 3.
 
 Baseline on 2026-12-22, before any deploy (`enabled = false`,
 `last_synced_at` set): ddns-updater, garage-webui, gitea, n8n, openclaw;
