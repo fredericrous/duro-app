@@ -92,8 +92,23 @@ or closed as not worth doing. Reached when no ticket here is open.
   header is a real button (Tab, Enter, Space) whose name carries a hidden
   "sorted ascending/descending"; greenrack's HeaderCell takes no
   `aria-sort`, so the cell carries none until it gains one (PR #230).
+- [t50](t50-reenable-returning-synced-app.md): the sync re-enables only
+  the apps it disabled itself (`applications.disabled_by_sync`, migration
+  0042, cleared by a trigger on any other change of `enabled`); an app a
+  person switched off stays off, and apps the sync disabled before 0042
+  stay disabled (PR #273).
 
 ## Handoff
+
+2026-12-22, boundary: t50 closed (PR #273, not released yet). Filed, from
+its leftovers, within the Destination:
+[t51](t51-release-sync-marker-and-check.md) (release #273 and check the
+marker in production, listing the disabled rows nothing will bring back),
+[t52](t52-migration-runner-lock.md) (web and worker pods may run a migration
+at once) and [t53](t53-sync-apps-size.md) (`syncApps` over the size limit).
+The missing `claude-sonnet-5-6` price, which refused t50's relais run
+(`native_unpriced`), is already relais follow-ups f296 (the person's) and
+f295. Open and ready: t45, t48, t51, t52, t53.
 
 2026-12-22, boundary: filed [t50](t50-reenable-returning-synced-app.md)
 from homelab follow-ups t180 (PR #2404), within the Destination: a
