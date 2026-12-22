@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t54-chart-published-from-main-not-tag
 repos: [duro-app]
 adrs: []
@@ -81,5 +81,12 @@ The ticket is done when the next published chart matches its tag, so this sessio
 - 2026-12-22: cut `v1.73.6` as the proof, because the ticket's "Done when" names the next published chart. decided-by: agent (ADR-0080).
 
 ## Outcome
+
+The chart workflow takes the chart at the release tag and replaces the published directory with it. `fredericrous/charts` still packages its own `main`; the ticket's Resolution says so.
+
+## Implementation review
+
+- implementation-review: approve, no finding (opus, 74k, 31 s). It asked whether 1.73.1 to 1.73.4 were compared too: they were, with `diff -rq` against their tags.
+- platform: approve, no finding (sonnet, 52k, 33 s).
 
 <!-- panel: repos=duro-app reviewers=backend,platform,codex body-sha=27726c9a9309 -->
