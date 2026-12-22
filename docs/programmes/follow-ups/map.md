@@ -95,6 +95,11 @@ or closed as not worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
+2026-12-22, boundary: filed [t50](t50-reenable-returning-synced-app.md)
+from homelab follow-ups t180 (PR #2404), within the Destination: a
+sync-disabled app whose DashboardApp comes back is never re-enabled. Open and
+ready: t45, t48, t50.
+
 2026-12-14, boundary: t46 closed (PR #258): a timed-out `waitFor` could leak
 the visibility spy, and the hydration test's `console.error` spy had the same
 shape; both restores now run in `finally`. Filed, from t46's Resolution:
