@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t52-migration-runner-lock
 repos: [duro-app]
 ticket: duro-app:follow-ups/t52-migration-runner-lock
@@ -82,5 +82,39 @@ A second runner now waits for the first, then finds nothing to apply. Nothing ch
 | `Migration check (prod-data clone)` on the pull request, if it runs           | success, the log shows the lock acquired and no migration applied twice |
 | an empty data directory through `makeEmbeddedDbLayer`, built twice            | the first applies each migration once, the second applies nothing       |
 | `integration` job on the push to `main` (pull requests skip it in `rnd` mode) | success, the log names the new test, within `timeout-minutes`           |
+
+## Outcome
+
+Observed on 2026-12-22, local Postgres 17.12 on the final code:
+
+| input                                      | expected               | actual                                                            |
+| ------------------------------------------ | ---------------------- | ----------------------------------------------------------------- |
+| integration test, lock removed             | fails                  | 3 of 3 cases failed                                               |
+| integration test with the lock             | passes                 | 5 of 5 runs passed before the last log-line commit, once after it |
+| retry disabled in `makeLockedMigratorLive` | retry case fails       | that case failed, 2 passed                                        |
+| `pnpm test`                                | pass                   | 192 files, 1924 tests passed                                      |
+| `pnpm typecheck`, `pnpm lint`              | exit 0                 | exit 0, and again by each commit's gate                           |
+| PGlite data directory built twice          | second applies nothing | first `already applied 0`, second `already applied 42`            |
+
+The CI runs are on the pull request and on `main`.
+
+## Decision log
+
+Review changed three points of the Approach, and the code is authoritative:
+
+- the lock client has 2 connections, so the driver can cancel a stalled query;
+- the retry is jittered exponential (1 s to 30 s) for at most an hour
+  (`reliability.retries-are-bounded`), not uncapped;
+- the lock lines go to stderr: `scripts/mint-api-key.ts` owns its stdout.
+
+The Picture shows the first sketch (`pg_advisory_lock`, unlock); nothing
+unlocks by hand.
+
+## Implementation review
+
+- implementation-review: approve-with-changes, then two deltas; stdout, unbounded retry and records fixed. 103k+84k tokens.
+- backend: approve after two deltas; root cause logged, no-retry test added, give-up line. 90k+50k tokens.
+- lang:typescript: approve after delta; decoded row, cancel connection, test cleanup. 68k+25k tokens.
+- platform: approve after delta; job timeout raised to 10 minutes. 77k+16k tokens.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript,platform body-sha=57c49062d23c -->
