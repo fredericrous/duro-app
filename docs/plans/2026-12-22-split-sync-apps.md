@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t53-sync-apps-size
 repos: [duro-app]
 adrs: []
@@ -75,7 +75,7 @@ Kept as is:
 
 ## Phases
 
-- [ ] Phase 1 — extract the three steps: `app/lib/governance/AppSyncService.server.ts`
+- [x] Phase 1 — extract the three steps: `app/lib/governance/AppSyncService.server.ts`
 
 ## Decision log
 
@@ -96,5 +96,25 @@ Kept as is:
 - `git diff --color-moved --color-moved-ws=allow-indentation-change`: the refused
   return still carries `created`, `updated`, `total` and `disableRefused`, and the
   success return has no `disableRefused` key.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes; two plan-text findings fixed here; delta same; 73k+29k, 55 s.
+- backend (sonnet): approve; 50k, 29 s.
+- lang:typescript (sonnet): approve-with-changes; key check fixed with `satisfies Partial<SyncResult>`; delta approve; 64k, 36 s.
+
+## Outcome
+
+Shipped as planned. Observed on the final code, before the push:
+
+- `greenspotter size --staged`: exit 0. Functions over 100: 38 → 37.
+- `AppSyncService.test.ts`, unchanged: 30 passed.
+- `pnpm typecheck`, `pnpm lint`: exit 0; 13 warnings, as before, none in this file.
+- String-literal comparison: prints only `> "./types"`, the new type import (the
+  "prints nothing" expectation above did not allow for it).
+- Diff against `origin/main` read: each error message stays in its branch; the
+  refused sweep returns `disableRefused`, the successful one has no such key.
+
+relais could not price the worker model (`native_unpriced`), so the edit was made by hand.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript body-sha=a5f7f6abe9c4 -->
