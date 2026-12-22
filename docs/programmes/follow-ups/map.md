@@ -100,6 +100,13 @@ or closed as not worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
+2026-12-22, boundary: [t53](t53-sync-apps-size.md) closed (PR #275): `syncApps`
+split into create, update and disable-sweep steps with no behaviour change; the
+size warning is gone and the sync tests pass. Its answer leaves no open step.
+The missing `claude-sonnet-5-6` price that refused its relais run
+(`native_unpriced`) is already filed as relais follow-ups f296 and f295, so
+nothing is filed here. Open and ready: t27, t37.
+
 2026-12-22, boundary: [t51](t51-release-sync-marker-and-check.md) is held on
 the person: `v1.73.5` is released, but the client certificate for
 git.daddyshome.fr has expired, so homelab PR 2429 cannot be merged. The
