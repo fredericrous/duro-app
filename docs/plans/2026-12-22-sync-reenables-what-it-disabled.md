@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/t50-reenable-returning-synced-app
 repos: [duro-app]
 adrs: []
@@ -71,7 +71,7 @@ its existing grants resolve again. An application a person switched off stays of
 
 ## Phases
 
-- [ ] Phase 1: marker column, the two sync writes and their tests:
+- [x] Phase 1: marker column, the two sync writes and their tests:
       `app/lib/db/migrations/pg/0042_application_disabled_by_sync.ts`,
       `app/lib/db/client.server.ts`,
       `app/lib/governance/ApplicationRepo.server.ts`,
@@ -91,23 +91,40 @@ its existing grants resolve again. An application a person switched off stays of
 - 2026-12-22: identity stays the slug, as the sync already defines it: a
   different DashboardApp taking a removed one's slug inherits the row and its
   grants, re-enabled. accepted risk.
+- 2026-12-22: the branch also carries the fleet pack refresh, which every task
+  branch takes when the vendored pack is behind.
+- 2026-12-22: the after-deploy check moved to the pull request and the ticket's
+  leftovers, because no release has run yet.
 
 ## Verification
 
-- Phase 1: sync without a seeded synced app, sync with it back: row is enabled,
-  `updated` counts it once, and the log names its slug. This test fails before
-  the change. Both syncs run in one layer with a changeable, non-empty operator
-  list, since a new layer truncates the database.
-- Phase 1: hand-disable a listed app, sync: stays disabled.
-- Phase 1: sync-disable, hand-enable, hand-disable, sync with it listed: stays
-  disabled.
-- Phase 1: sync-disable, `update({ enabled: false, accessMode })`, sync with it
-  listed: re-enabled.
-- Phase 1: a row already disabled and unmarked, listed: stays disabled.
-- Phase 1: repo tests for stale snapshots: the sync disable on a hand-disabled
-  row changes and marks nothing; the sync re-enable on an unmarked disabled row
-  changes nothing.
-- Phase 1, after deploy: the first forced sync runs on the new release: the
-  column exists, and the worker logs no `app sync failed`.
+Input, expected and observed, 2026-12-22. The two test files: 43 of 43 passed.
+
+- Sync without jellyfin, then with it renamed: enabled and renamed, `updated`
+  is 1, one log line → as expected. On the old service code this test failed.
+- Hand-disabled listed app, sync: stays disabled → as expected.
+- Sync-disable, hand-enable, hand-disable, sync: stays disabled → as expected.
+- Sync-disable, settings save with `enabled` off, sync: re-enabled → as
+  expected.
+- Disabled, unmarked row, listed: the re-enable changes nothing → as expected.
+- Stale snapshot: the sync disable on a hand-disabled row changes and marks
+  nothing; the re-enable on it changes nothing → as expected.
+- Failed seed during the re-enable, then retry: disabled with no log, then
+  enabled with one log → as expected.
+- Migration 0042 on a throwaway Postgres 17, fresh and again on the schema
+  before it with a disabled row: applied, the row stays disabled and unmarked;
+  by psql, a marking disable keeps the marker, an unchanged save keeps it, an
+  enable that does not name it clears it → as expected.
+
+## Implementation review
+
+- implementation-review (opus): round 1 approve-with-changes, delta approve-with-changes; banner and `h` fixed, plan closed; 100k + 90k tokens.
+- backend (sonnet): approve, no finding; 79k, 84 s.
+- lang:typescript (sonnet): approve, no finding; 55k, 42 s.
+
+## Outcome
+
+Shipped: the marker column, its trigger, the two conditional sync writes and
+their tests. Apps disabled before this change stay disabled, by design.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript body-sha=337d41a089ec -->
