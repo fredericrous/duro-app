@@ -43,7 +43,8 @@ Filed 2026-12-22 from t50's leftovers (PR #273). Not checked.
 The race was real: web and worker both run `runMigrations` against one
 Postgres, with no lock. `DbLive` now holds a Postgres session advisory lock,
 on a connection of its own, for the whole run. A runner that cannot take it
-keeps retrying; a failed migration is never retried. The PGlite layers (dev,
+retries with backoff for up to an hour, then fails; a failed migration is
+never retried. The PGlite layers (dev,
 test, embedded) have one process and one session, so they take no lock.
 `app/lib/db/migration-lock.integration.test.ts` starts two runners on one
 real database and checks each migration is applied once; the CI

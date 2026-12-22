@@ -326,6 +326,12 @@ export const makeLockedMigratorLive = (deadline: Duration.Duration = Duration.mi
           schedule: migrationLockRetry,
           while: (e) => e._tag === "MigrationLockError",
         }),
+        // Only the last failure reaches here: the schedule ran out.
+        Effect.tapError((e) =>
+          e._tag === "MigrationLockError"
+            ? Effect.sync(() => console.error(`[migrations] gave up on the lock; restart this process: ${e.message}`))
+            : Effect.void,
+        ),
       )
       return true as const
     }),
