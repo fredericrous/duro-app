@@ -368,8 +368,28 @@ jobs:
           curl -fsS "$LLDAP_URL/health" \
             || { echo "::error::LLDAP did not serve /health within 90s"; docker logs lldap; exit 1; }
 
+      # The migration lock suite needs a real Postgres (PGlite has one session,
+      # so no second runner to lock out). Major version as the cluster's.
+      - name: Start Postgres
+        env:
+          PG_IMAGE: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+        run: |
+          set -euo pipefail
+          docker run -d --name postgres --network host -e POSTGRES_PASSWORD=postgres "$PG_IMAGE"
+          # TCP on purpose: the image's init server listens on the socket only.
+          for _ in $(seq 1 60); do
+            docker exec postgres pg_isready -h 127.0.0.1 >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker exec postgres pg_isready -h 127.0.0.1 \
+            || { echo "::error::Postgres was not ready within 60s"; docker logs postgres; exit 1; }
+
       - name: Integration tests
         run: pnpm run test:integration
+
+      - name: Postgres log (on failure)
+        if: failure()
+        run: docker logs postgres || true
 
       - name: LLDAP log (on failure)
         if: failure()

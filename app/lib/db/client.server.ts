@@ -1,7 +1,7 @@
 import * as PgClient from "@effect/sql-pg/PgClient"
 import * as SqlClient from "@effect/sql/SqlClient"
 import * as SqlError from "@effect/sql/SqlError"
-import { Context, Config, Duration, Effect, Layer, Schedule } from "effect"
+import { Clock, Context, Config, Data, Duration, Effect, Layer, Redacted, Schedule } from "effect"
 import { statSync } from "node:fs"
 
 import { seedDevFixtures } from "./seed-dev.server"
@@ -217,6 +217,103 @@ const runMigrations = Effect.gen(function* () {
 })
 
 // ---------------------------------------------------------------------------
+// Migration lock: one runner at a time across processes
+// ---------------------------------------------------------------------------
+
+/** Key of the Postgres session advisory lock every migration runner takes. */
+export const MIGRATION_LOCK_KEY = 4_815_162_342
+
+/** Any failure before the lock is held. Nothing has migrated, so it is safe to retry. */
+export class MigrationLockError extends Data.TaggedError("MigrationLockError")<{
+  readonly message: string
+  readonly cause?: unknown
+}> {}
+
+/**
+ * Take the advisory lock on a connection of its own, held until the scope
+ * closes: closing ends the session, so there is no unlock to fail and no
+ * locked connection to hand back to a pool.
+ *
+ * A session lock needs a direct or session-pooled connection: a
+ * transaction-mode pooler in front of DATABASE_URL would not keep it. If this
+ * connection drops while its holder lives, the lock is lost undetected.
+ */
+const takeMigrationLock = (url: Redacted.Redacted, deadline: Duration.Duration) =>
+  Effect.gen(function* () {
+    const client = yield* Layer.build(
+      PgClient.layer({
+        url,
+        maxConnections: 1,
+        applicationName: "duro-app-migrator",
+        connectTimeout: Duration.seconds(5),
+      }),
+    )
+    const connection = yield* Context.get(client, SqlClient.SqlClient).reserve.pipe(Effect.timeout(Duration.seconds(5)))
+    const tryLock = connection
+      .execute("SELECT pg_try_advisory_lock($1) AS locked", [MIGRATION_LOCK_KEY], undefined)
+      .pipe(
+        Effect.timeout(Duration.seconds(5)),
+        Effect.map((rows) => (rows[0] as { locked: boolean }).locked),
+      )
+
+    const startedAt = yield* Clock.currentTimeMillis
+    let reportAt = 0
+    while (!(yield* tryLock)) {
+      const waited = (yield* Clock.currentTimeMillis) - startedAt
+      if (waited >= Duration.toMillis(deadline)) {
+        return yield* new MigrationLockError({
+          message: `migration advisory lock ${MIGRATION_LOCK_KEY} still held after ${Math.round(waited / 1000)}s`,
+        })
+      }
+      if (waited >= reportAt) {
+        console.log(
+          `[migrations] waiting for the advisory lock ${MIGRATION_LOCK_KEY} (${Math.round(waited / 1000)}s so far)`,
+        )
+        reportAt += 30_000
+      }
+      yield* Effect.sleep(Duration.seconds(1))
+    }
+    const waited = (yield* Clock.currentTimeMillis) - startedAt
+    console.log(`[migrations] advisory lock acquired after ${Math.round(waited / 1000)}s`)
+  }).pipe(
+    Effect.mapError((cause) =>
+      cause instanceof MigrationLockError
+        ? cause
+        : new MigrationLockError({
+            message: `could not take migration advisory lock ${MIGRATION_LOCK_KEY}: ${String(cause)}`,
+            cause,
+          }),
+    ),
+  )
+
+/**
+ * `MigratorLive` under the advisory lock, for a real Postgres. A lock that
+ * cannot be taken is retried for as long as the process lives: a failed layer
+ * build is memoized, so giving up would be the web pod's permanent answer. A
+ * failed migration is never retried. The lock client is built and closed here;
+ * the migrations themselves run on the main pool.
+ */
+export const makeLockedMigratorLive = (deadline: Duration.Duration = Duration.minutes(5)) =>
+  Layer.effect(
+    MigrationsRan,
+    Effect.gen(function* () {
+      const url = yield* Config.redacted("DATABASE_URL")
+      yield* Effect.scoped(Effect.zipRight(takeMigrationLock(url, deadline), runMigrations)).pipe(
+        Effect.tapError((e) =>
+          e._tag === "MigrationLockError"
+            ? Effect.sync(() => console.warn(`[migrations] ${e.message}; retrying`))
+            : Effect.void,
+        ),
+        Effect.retry({
+          schedule: Schedule.spaced(Duration.seconds(10)),
+          while: (e) => e._tag === "MigrationLockError",
+        }),
+      )
+      return true as const
+    }),
+  )
+
+// ---------------------------------------------------------------------------
 // Combined layer: Client + migrations
 // ---------------------------------------------------------------------------
 
@@ -225,9 +322,11 @@ export const MigratorLive = Layer.effect(MigrationsRan, runMigrations.pipe(Effec
 /**
  * Combined layer: Client + migrations.
  * Provides SqlClient.SqlClient and MigrationsRan.
- * Migrations run before any downstream layer is built.
+ * Migrations run before any downstream layer is built, one process at a time
+ * (web and worker start together on a release). The PGlite layers below have
+ * one process and one session, so they take no lock.
  */
-export const DbLive = MigratorLive.pipe(Layer.provideMerge(PgClientLive))
+export const DbLive = makeLockedMigratorLive().pipe(Layer.provideMerge(PgClientLive))
 
 /**
  * Dev layer: uses an in-memory PGlite instance (no external Postgres needed).
