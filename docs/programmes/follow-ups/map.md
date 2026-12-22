@@ -100,6 +100,17 @@ or closed as not worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
+2026-12-22, boundary: [t51](t51-release-sync-marker-and-check.md) is held on
+the person: `v1.73.5` is released, but the client certificate for
+git.daddyshome.fr has expired, so homelab PR 2429 cannot be merged. The
+renewal is homelab follow-ups t182; t51's Handoff has the resume steps, and
+its plan is on its branch. Filed, within the Destination:
+[t54](t54-chart-published-from-main-not-tag.md) (the chart is published from
+`main`, not from the release tag). The web pod that stays not-ready after
+losing a migration race is answered by t52 (PR #276): it now waits for the
+lock. 1.73.5 predates that fix, so t51's plan still handles the race by hand.
+Open and ready: t45, t48, t54.
+
 2026-12-22, boundary: t50 closed (PR #273, not released yet). Filed, from
 its leftovers, within the Destination:
 [t51](t51-release-sync-marker-and-check.md) (release #273 and check the
