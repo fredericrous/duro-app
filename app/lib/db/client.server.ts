@@ -1,7 +1,7 @@
 import * as PgClient from "@effect/sql-pg/PgClient"
 import * as SqlClient from "@effect/sql/SqlClient"
 import * as SqlError from "@effect/sql/SqlError"
-import { Clock, Context, Config, Data, Duration, Effect, Layer, Redacted, Schedule } from "effect"
+import { Clock, Context, Config, Data, Duration, Effect, Layer, Redacted, Schedule, Schema } from "effect"
 import { statSync } from "node:fs"
 
 import { seedDevFixtures } from "./seed-dev.server"
@@ -225,6 +225,25 @@ export class MigrationLockError extends Data.TaggedError("MigrationLockError")<{
   readonly cause?: unknown
 }> {}
 
+const TryLockRows = Schema.Tuple(Schema.Struct({ locked: Schema.Boolean }))
+
+/**
+ * An error and what it wraps, by message only: a driver error object can carry
+ * the connection string, and `SqlError` alone says just that something failed.
+ */
+const describe = (error: unknown): string =>
+  error instanceof Error && error.cause instanceof Error ? `${error.message}: ${error.cause.message}` : String(error)
+
+/**
+ * Between attempts at the lock. The hour outlasts any release's migrations;
+ * past it the fault is not contention, and the build fails.
+ */
+const migrationLockRetry = Schedule.exponential(Duration.seconds(1), 2).pipe(
+  Schedule.union(Schedule.spaced(Duration.seconds(30))),
+  Schedule.jittered,
+  Schedule.upTo(Duration.hours(1)),
+)
+
 /**
  * Take the advisory lock on a connection of its own, held until the scope
  * closes: closing ends the session, so there is no unlock to fail and no
@@ -239,7 +258,8 @@ const takeMigrationLock = (url: Redacted.Redacted, deadline: Duration.Duration) 
     const client = yield* Layer.build(
       PgClient.layer({
         url,
-        maxConnections: 1,
+        // One for the lock, one for the driver to cancel a stalled query on.
+        maxConnections: 2,
         applicationName: "duro-app-migrator",
         connectTimeout: Duration.seconds(5),
       }),
@@ -249,7 +269,8 @@ const takeMigrationLock = (url: Redacted.Redacted, deadline: Duration.Duration) 
       .execute("SELECT pg_try_advisory_lock($1) AS locked", [MIGRATION_LOCK_KEY], undefined)
       .pipe(
         Effect.timeout(Duration.seconds(5)),
-        Effect.map((rows) => (rows[0] as { locked: boolean }).locked),
+        Effect.flatMap(Schema.decodeUnknown(TryLockRows)),
+        Effect.map(([row]) => row.locked),
       )
 
     const startedAt = yield* Clock.currentTimeMillis
@@ -262,7 +283,8 @@ const takeMigrationLock = (url: Redacted.Redacted, deadline: Duration.Duration) 
         })
       }
       if (waited >= reportAt) {
-        console.log(
+        // stderr: a script that migrates on boot owns its stdout.
+        console.warn(
           `[migrations] waiting for the advisory lock ${MIGRATION_LOCK_KEY} (${Math.round(waited / 1000)}s so far)`,
         )
         reportAt += 30_000
@@ -270,13 +292,13 @@ const takeMigrationLock = (url: Redacted.Redacted, deadline: Duration.Duration) 
       yield* Effect.sleep(Duration.seconds(1))
     }
     const waited = (yield* Clock.currentTimeMillis) - startedAt
-    console.log(`[migrations] advisory lock acquired after ${Math.round(waited / 1000)}s`)
+    console.warn(`[migrations] advisory lock acquired after ${Math.round(waited / 1000)}s`)
   }).pipe(
     Effect.mapError((cause) =>
       cause instanceof MigrationLockError
         ? cause
         : new MigrationLockError({
-            message: `could not take migration advisory lock ${MIGRATION_LOCK_KEY}: ${String(cause)}`,
+            message: `could not take migration advisory lock ${MIGRATION_LOCK_KEY}: ${describe(cause)}`,
             cause,
           }),
     ),
@@ -284,8 +306,8 @@ const takeMigrationLock = (url: Redacted.Redacted, deadline: Duration.Duration) 
 
 /**
  * `MigratorLive` under the advisory lock, for a real Postgres. A lock that
- * cannot be taken is retried for as long as the process lives: a failed layer
- * build is memoized, so giving up would be the web pod's permanent answer. A
+ * cannot be taken is retried on `migrationLockRetry`: a failed layer build is
+ * memoized, so giving up early would be the web pod's permanent answer. A
  * failed migration is never retried. The lock client is built and closed here;
  * the migrations themselves run on the main pool.
  */
@@ -301,7 +323,7 @@ export const makeLockedMigratorLive = (deadline: Duration.Duration = Duration.mi
             : Effect.void,
         ),
         Effect.retry({
-          schedule: Schedule.spaced(Duration.seconds(10)),
+          schedule: migrationLockRetry,
           while: (e) => e._tag === "MigrationLockError",
         }),
       )

@@ -68,6 +68,7 @@ describe("migration runners on one database", () => {
     const runners = [ManagedRuntime.make(DbLive), ManagedRuntime.make(DbLive)]
     try {
       const started = Promise.all(runners.map((runner) => runner.runPromise(Effect.void)))
+      started.catch(() => {}) // awaited below; a failure before then must not be unhandled
       await vi.waitFor(() => expect(logged(WAITING)).toHaveLength(2), { timeout: 20_000 })
       expect((await migrationsTable())[0]!.found).toBeNull()
 
@@ -80,8 +81,9 @@ describe("migration runners on one database", () => {
       expect(applied).toHaveLength(rows.length)
       expect(new Set(applied).size).toBe(rows.length)
       // The runners' pools are still open: the lock is gone all the same.
-      await vi.waitFor(async () => expect((await advisoryLocks())[0]!.held).toBe(0))
+      await vi.waitFor(async () => expect((await advisoryLocks())[0]!.held).toBe(0), { timeout: 20_000 })
     } finally {
+      await release()
       await Promise.all(runners.map((runner) => runner.dispose()))
     }
   })
@@ -100,6 +102,21 @@ describe("migration runners on one database", () => {
       await started
 
       expect((await migrationsTable())[0]!.found).toBe("_migrations")
+    } finally {
+      await release()
+      await runner.dispose()
+    }
+  })
+
+  it("does not retry a failed migration, and lets go of the lock", async () => {
+    // A `_migrations` of the wrong shape: the runner's first read of it fails.
+    await withClient(url, (sql) => sql`CREATE TABLE _migrations (unexpected INTEGER)`)
+    const runner = ManagedRuntime.make(DbLive)
+    try {
+      await expect(runner.runPromise(Effect.void)).rejects.toThrow()
+      expect(logged("advisory lock acquired")).toHaveLength(1)
+      expect(logged("retrying")).toHaveLength(0)
+      await vi.waitFor(async () => expect((await advisoryLocks())[0]!.held).toBe(0), { timeout: 20_000 })
     } finally {
       await runner.dispose()
     }
