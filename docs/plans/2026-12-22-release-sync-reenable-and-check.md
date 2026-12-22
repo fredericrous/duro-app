@@ -53,7 +53,7 @@ records its three checks and lists the apps that stay disabled.
 
 ## Phases
 
-- [ ] Phase 1: tag and publish, with `.github/workflows/release.yml`
+- [x] Phase 1: tag and publish, with `.github/workflows/release.yml`
   - Tag `v1.73.5` on the current `origin/main` commit, which must contain
     `fde21020`; record its SHA and `git log v1.73.4..<sha>` in the
     Resolution, and stop if it holds unexpected code changes (t52's migration
@@ -115,6 +115,15 @@ AND last_synced_at IS NOT NULL`, compared with the baseline. For each
   - Every database query runs with `default_transaction_read_only=on`.
   - Write the Resolution, `status = "closed"` and `gist:`; PR in duro-app,
     merged on green.
+
+## Results
+
+- Phase 1, 2026-12-22: `v1.73.5` is tagged at `28ea2ead`. The code commits
+  since `v1.73.4` are the sync fix (#273) and a test timeout. Release run
+  51103325386 and charts run 51104849182 succeeded; charts PR 556 merged. The
+  chart pulled from the mirror (digest `sha256:d12a1d62…eed2`) matches
+  `chart/duro-app` at the tag, and both its versions are 1.73.5.
+- Phase 2: homelab PR 2429 is open and not merged (see the ticket's Handoff).
 
 ## Verification
 
