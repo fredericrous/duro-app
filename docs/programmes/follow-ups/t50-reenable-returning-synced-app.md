@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -42,3 +42,18 @@ re-enabling is wrong.
 Filed 2026-12-22 from homelab follow-ups t180's leftovers (homelab PR #2404):
 t180 decided to keep a deleted DashboardApp's row, disabled, and found this
 gap in the sync's existing-app branch. Not checked live.
+
+## Resolution
+
+gist: the sync re-enables only the apps it disabled itself; a person's disable stays.
+
+Yes, it should re-enable them. Migration 0042 adds
+`applications.disabled_by_sync`. The disable sweep sets it, and a later sync
+that lists the slug again enables the row and clears it. A database trigger
+clears it on any other change of `enabled`, including writes from the previous
+release during a rollout, so an app a person switched off stays off.
+
+Apps the sync had disabled before this change carry no marker and stay disabled
+until an admin enables them: nothing recorded who disabled them.
+
+Plan: `docs/plans/2026-12-22-sync-reenables-what-it-disabled.md`.
