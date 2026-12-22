@@ -99,7 +99,7 @@ Kept as is:
 
 ## Implementation review
 
-- implementation-review (opus): approve-with-changes; two plan-text findings fixed here; delta same; 73k+29k, 55 s.
+- implementation-review (opus): approve-with-changes; two plan-text findings fixed here; two deltas approve-with-changes, both resolved; map line deliberate: the fold writes it.
 - backend (sonnet): approve; 50k, 29 s.
 - lang:typescript (sonnet): approve-with-changes; key check fixed with `satisfies Partial<SyncResult>`; delta approve; 64k, 36 s.
 
