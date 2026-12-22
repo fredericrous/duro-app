@@ -216,10 +216,6 @@ const runMigrations = Effect.gen(function* () {
   }
 })
 
-// ---------------------------------------------------------------------------
-// Migration lock: one runner at a time across processes
-// ---------------------------------------------------------------------------
-
 /** Key of the Postgres session advisory lock every migration runner takes. */
 export const MIGRATION_LOCK_KEY = 4_815_162_342
 
