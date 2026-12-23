@@ -62,7 +62,7 @@ which this plan decides; every screen looks as before on a first load.
 
 ## Phases
 
-- [ ] Phase 1 — `app/routes/` (the application page `admin.applications.$id.tsx`; `$` in a path
+- [x] Phase 1 — `app/routes/` (the application page `admin.applications.$id.tsx`; `$` in a path
       is not parsed, t49) and `app/test/tab-param.test.tsx`:
       the mount-only effect becomes an effect on `location.key` and the search params (not the params alone,
       which do not change when the same URL is followed while the replace is still loading) that applies
@@ -80,7 +80,7 @@ which this plan decides; every screen looks as before on a first load.
 ## Verification
 
 - Phase 1, tests (links and a location readout come from `renderRoute`'s `parentComponent`; select by
-  role and accessible name) → pending:
+  role and accessible name) → observed 2026-12-23: `app/test/tab-param.test.tsx`, 5 of 5 passed:
   - from `?tab=roles`, follow `?tab=grants` → Grants is selected, the search is empty; click Roles,
     follow it again → Grants is selected;
   - from Roles, follow `?grant=open` → the dialog opens, Roles stays selected, no `grant` remains; close
@@ -92,17 +92,24 @@ which this plan decides; every screen looks as before on a first load.
   - the first commit of a `?tab=roles` load already has Roles selected.
 - Phase 1, browser: on the dev server, load an application and run
   `window.__reactRouterDataRouter.navigate(location.pathname + "?tab=grants")` → Grants is selected and
-  the URL has no `tab`; repeat at 390 px → the Grants tab is wholly visible in the tab row → pending.
+  the URL has no `tab`; repeat at 390 px → the Grants tab is wholly visible in the tab row → observed
+  2026-12-23 (tree e2b9adb9804c): Grants selected and search empty, also after a click on Roles;
+  `?grant=open` opened "Grant access" with Roles still selected and search empty; at 390 px the Grants
+  tab ended 0.2 px past the row's right edge (366.2 of 366), Settings wholly inside, no page scroll;
+  no console error.
 
 ## Handoff
 
 2026-12-23: relais run `run-6634a3278f85f-8b32` ended `budget_exhausted` (wall
-time, mostly the host-slot queue and the install) after its worker finished; the
-ticket is held for that. Its candidate is committed on this branch after this
-plan, unverified by relais. The five tests of `app/test/tab-param.test.tsx` passed
-alone, and typecheck and lint passed. Left: browser check (with 390 px), record
-the observed results, tick Phase 1, Resolution, F4b closing record, PR (with a
+time, mostly the host-slot queue and the install) after its worker finished, so
+the ticket is held. Its candidate is committed on this branch, reviewed and
+checked (Verification). Left: Resolution, the F4b closing record, PR (with a
 `Mockup: none` line), merge.
+
+## Implementation review
+
+- implementation-review: approve-with-changes, fixed (test timeout, catalog strings, comment); confirming delta approve.
+- react: approve. lang:typescript: approve; low, unnarrowed `tab` string, deliberate: the plan's non-goal.
 
 ## Outcome
 
