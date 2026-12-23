@@ -1,5 +1,6 @@
 import { Context, Effect, Data, Layer } from "effect"
 import * as crypto from "node:crypto"
+import forge from "node-forge"
 
 export class CertManagerError extends Data.TaggedError("CertManagerError")<{
   readonly message: string
@@ -26,6 +27,25 @@ export class CertManager extends Context.Tag("CertManager")<
   }
 >() {}
 
+/** A certificate and its private key as PEM, handed to the holder once. */
+export interface IssuedPem {
+  readonly certificate: string
+  readonly privateKey: string
+  readonly caChain: ReadonlyArray<string>
+  readonly serialNumber: string
+  readonly notAfter: Date
+}
+
+/**
+ * The PEM side of certificate issuance, for renewal by possession: unlike
+ * `issueCertAndP12` it stores nothing in the secret store. A capability of its
+ * own, so that only the caller that hands out a private key can ask for one.
+ */
+export class CertPemIssuer extends Context.Tag("CertPemIssuer")<
+  CertPemIssuer,
+  { readonly issuePem: (email: string) => Effect.Effect<IssuedPem, CertManagerError> }
+>() {}
+
 // ---------------------------------------------------------------------------
 // Dev fake — in-memory cert store, no Vault needed
 // ---------------------------------------------------------------------------
@@ -33,7 +53,45 @@ export class CertManager extends Context.Tag("CertManager")<
 const devCertStore = new Map<string, { password: string | null; serialNumber: string; email: string; p12: Buffer }>()
 const devRevokedSerials = new Set<string>()
 
-export const CertManagerDev = Layer.succeed(CertManager, {
+const DEV_CERT_LIFETIME_MS = 90 * 24 * 60 * 60 * 1000
+
+/**
+ * A real, self-signed certificate: the renewal flow reads the successor back
+ * out of an XFCC header, so a placeholder string would not do.
+ */
+function devIssuePem(email: string): IssuedPem {
+  const keys = crypto.generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  })
+  const bytes = crypto.randomBytes(8)
+  // A serial is a positive integer: clear the sign bit, keep the first byte non-zero.
+  bytes[0] = (bytes[0] & 0x7f) | 0x01
+  const cert = forge.pki.createCertificate()
+  cert.publicKey = forge.pki.publicKeyFromPem(keys.publicKey)
+  cert.serialNumber = bytes.toString("hex")
+  cert.validity.notBefore = new Date(Date.now() - 60_000)
+  cert.validity.notAfter = new Date(Date.now() + DEV_CERT_LIFETIME_MS)
+  const name = [{ name: "commonName", value: email }]
+  cert.setSubject(name)
+  cert.setIssuer(name)
+  cert.sign(forge.pki.privateKeyFromPem(keys.privateKey), forge.md.sha256.create())
+  const certificate = forge.pki.certificateToPem(cert)
+  return {
+    certificate,
+    privateKey: keys.privateKey,
+    caChain: [certificate],
+    serialNumber: cert.serialNumber.match(/.{2}/g)!.join(":"),
+    notAfter: cert.validity.notAfter,
+  }
+}
+
+const CertPemIssuerDev = Layer.succeed(CertPemIssuer, {
+  issuePem: (email) => Effect.sync(() => devIssuePem(email)),
+})
+
+const CertStoreDev = Layer.succeed(CertManager, {
   issueCertAndP12: (email, inviteId) => {
     const serialNumber = crypto.randomBytes(8).toString("hex").match(/.{2}/g)!.join(":")
     const password = crypto.randomBytes(12).toString("base64url")
@@ -79,3 +137,5 @@ export const CertManagerDev = Layer.succeed(CertManager, {
     return Effect.log(`[DEV] Revoked cert serial=${serialNumber}`)
   },
 })
+
+export const CertManagerDev = Layer.mergeAll(CertStoreDev, CertPemIssuerDev)

@@ -506,3 +506,53 @@ describe("VaultPki — issueCertAndP12", () => {
     await rt.dispose()
   })
 })
+
+describe("VaultPki — issuePem", () => {
+  it("returns the PEM and writes nothing to Vault KV", async () => {
+    const kvWrites: Array<unknown> = []
+    server.use(
+      http.post(`${VAULT_URL}/v1/pki-client/issue/client-cert`, () =>
+        HttpResponse.json({
+          data: {
+            certificate: "CERT",
+            private_key: "KEY",
+            ca_chain: ["CA"],
+            serial_number: "0a:0b",
+            not_after: "2026-06-01T00:00:00.000Z",
+          },
+        }),
+      ),
+      http.post(`${VAULT_URL}/v1/secret/data/*`, async ({ request }) => {
+        kvWrites.push(await request.json())
+        return HttpResponse.json({})
+      }),
+    )
+
+    const rt = makeRuntime()
+    const issued = await rt.runPromise(Effect.flatMap(VaultPki, (v) => v.issuePem("a@example.com")))
+
+    expect(issued).toEqual({
+      certificate: "CERT",
+      privateKey: "KEY",
+      caChain: ["CA"],
+      serialNumber: "0a:0b",
+      notAfter: new Date("2026-06-01T00:00:00.000Z"),
+    })
+    expect(kvWrites).toHaveLength(0)
+    await rt.dispose()
+  })
+
+  it("keeps the response body out of the error when it cannot be decoded", async () => {
+    server.use(
+      http.post(`${VAULT_URL}/v1/pki-client/issue/client-cert`, () =>
+        HttpResponse.json({ data: { private_key: "TOP-SECRET" } }),
+      ),
+    )
+
+    const rt = makeRuntime()
+    const error = await rt.runPromise(Effect.flatMap(VaultPki, (v) => v.issuePem("a@example.com")).pipe(Effect.flip))
+
+    expect(JSON.stringify(error)).not.toContain("TOP-SECRET")
+    await rt.dispose()
+  })
+})

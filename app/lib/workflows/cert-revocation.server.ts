@@ -4,13 +4,16 @@ import { CertificateRepo, MAX_REVOKE_ATTEMPTS, type RevokeState } from "~/lib/se
 import { AuditService } from "~/lib/governance/AuditService.server"
 
 /** Which route led to a revocation; recorded in the `cert.revoked` audit metadata. */
-export type RevokePath = "admin" | "self" | "recovery" | "reveal" | "user-revoke" | "sweeper"
+export type RevokePath = "admin" | "self" | "recovery" | "reveal" | "user-revoke" | "sweeper" | "api-renewal"
 
 export interface RevokeSerialOptions {
   /** Owner of the cert, when known; recorded in the audit metadata. */
   readonly auditUsername?: string
-  /** Who acted (a username, or a `system` actor); recorded as the audit actor. */
-  readonly actorId: string
+  /**
+   * Who acted; recorded as the audit actor. `audit_events.actor_id` references
+   * `principals(id)`, so a caller that has no principal id leaves it out.
+   */
+  readonly actorId?: string
   readonly path: RevokePath
 }
 
@@ -37,8 +40,9 @@ const { Revoked, RevokeFailed } = Data.taggedEnum<RevokeOutcome>()
  *
  * Called by the admin handlers (`revokeAdminSerial` in admin-users.ts), the
  * revokeInvite and revokeUser workflows (invite.server.ts), recovery approval
- * (recovery.server.ts), `revokeSupersededCert` below, the settings self-revoke
- * and the duro-worker revocation sweep.
+ * (recovery.server.ts), `revokeSupersededCert` below, the settings self-revoke,
+ * the renewal confirm (cert-renew-by-possession.server.ts) and the duro-worker
+ * revocation sweep.
  */
 export const revokeSerialForUser = (serial: string, opts: RevokeSerialOptions) =>
   Effect.gen(function* () {

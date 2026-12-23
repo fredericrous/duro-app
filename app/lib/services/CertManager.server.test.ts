@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
 import { Effect, ManagedRuntime } from "effect"
-import { CertManager, CertManagerDev } from "./CertManager.server"
+import { X509Certificate } from "node:crypto"
+import { CertManager, CertManagerDev, CertPemIssuer } from "./CertManager.server"
 
 describe("CertManager (Dev) — in-memory store", () => {
   const rt = ManagedRuntime.make(CertManagerDev)
@@ -98,5 +99,20 @@ describe("CertManager (Dev) — in-memory store", () => {
       }),
     )
     // No assertion needed — surviving the runPromise is the assertion.
+  })
+})
+
+describe("CertPemIssuer (Dev)", () => {
+  it("issues a certificate whose serial and expiry match what it reports", async () => {
+    const issued = await Effect.runPromise(
+      Effect.flatMap(CertPemIssuer, (issuer) => issuer.issuePem("alice@example.com")).pipe(
+        Effect.provide(CertManagerDev),
+      ),
+    )
+
+    const parsed = new X509Certificate(issued.certificate)
+    expect(parsed.serialNumber.toLowerCase()).toBe(issued.serialNumber.replace(/:/g, ""))
+    expect(new Date(parsed.validTo).getTime()).toBeLessThanOrEqual(issued.notAfter.getTime())
+    expect(issued.privateKey).toContain("PRIVATE KEY")
   })
 })

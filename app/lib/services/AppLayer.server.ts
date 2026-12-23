@@ -10,6 +10,7 @@ import { UserManagerDev } from "./UserManager.server"
 import { InviteRepoLive } from "./InviteRepo.server"
 import { PreferencesRepoLive } from "./PreferencesRepo.server"
 import { CertificateRepoLive } from "./CertificateRepo.server"
+import { CertRenewalRequestRepoLive } from "./CertRenewalRequestRepo.server"
 import { CertRevealRepoLive } from "./CertRevealRepo.server"
 import { RecoveryRepoLive } from "./RecoveryRepo.server"
 import { DiscordNotifierLive } from "./DiscordNotifier.server"
@@ -105,6 +106,7 @@ export const AppLayer = Layer.mergeAll(
   InviteRepoLive,
   PreferencesRepoLive,
   CertificateRepoLive,
+  CertRenewalRequestRepoLive,
   CertRevealRepoLive,
   RecoveryRepoLive,
   DiscordNotifierLive,
