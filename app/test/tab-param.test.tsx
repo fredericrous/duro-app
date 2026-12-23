@@ -8,9 +8,7 @@ vi.mock("~/lib/runtime.server", () => ({ runEffect: vi.fn() }))
 
 import AdminApplicationDetailPage from "~/routes/admin.applications.$id"
 import { renderRoute } from "~/test/render-route"
-
-// The dialog tests mount a focus-trapped Dialog under a data router.
-vi.setConfig({ testTimeout: 15_000 })
+import { t } from "~/test/test-utils"
 
 const PATH = "/admin/applications/app-1"
 const LINKS = ["?tab=grants", "?grant=open", "?other=1", "?tab=grants&x=1"]
@@ -67,34 +65,37 @@ const expectSelected = (name: RegExp) => waitFor(() => expect(tab(name)).toHaveA
 const expectSearch = (search: string) =>
   waitFor(() => expect(screen.getByRole("status", { name: "search", hidden: true }).textContent).toBe(search))
 const follow = (search: string) => fireEvent.click(screen.getByRole("link", { name: `follow ${search}` }))
+const ROLES = new RegExp(`^${t("admin.applications.tabs.roles")}`)
+const GRANTS = new RegExp(`^${t("admin.applications.tabs.grants")}`)
+// The dialog's title is literal in QuickGrantDialog; the catalog has no entry for it.
 const dialogHeading = () => screen.queryByRole("heading", { name: "Grant access" })
 
 describe("application page tab and grant params", () => {
   it("applies ?tab= on a later navigation, also after another tab was clicked", async () => {
     renderAt("?tab=roles")
-    await screen.findByRole("tab", { name: /^Roles/ })
+    await screen.findByRole("tab", { name: ROLES })
     await expectSearch("")
 
     follow("?tab=grants")
-    await expectSelected(/^Grants/)
+    await expectSelected(GRANTS)
     await expectSearch("")
 
-    fireEvent.click(tab(/^Roles/))
-    await expectSelected(/^Roles/)
+    fireEvent.click(tab(ROLES))
+    await expectSelected(ROLES)
     follow("?tab=grants")
-    await expectSelected(/^Grants/)
+    await expectSelected(GRANTS)
     await expectSearch("")
   })
 
   it("opens the quick-grant dialog on each ?grant=open navigation and consumes it", async () => {
     renderAt("?tab=roles")
-    await screen.findByRole("tab", { name: /^Roles/ })
+    await screen.findByRole("tab", { name: ROLES })
     await expectSearch("")
 
     for (let arrival = 0; arrival < 2; arrival++) {
       follow("?grant=open")
       await waitFor(() => expect(dialogHeading()).toBeInTheDocument())
-      await expectSelected(/^Roles/)
+      await expectSelected(ROLES)
       await expectSearch("")
 
       fireEvent.click(screen.getByRole("button", { name: "Close" }))
@@ -104,15 +105,15 @@ describe("application page tab and grant params", () => {
 
   it("leaves other params and the tab alone, and consumes tab with a replace", async () => {
     renderAt("?tab=roles")
-    await screen.findByRole("tab", { name: /^Roles/ })
+    await screen.findByRole("tab", { name: ROLES })
     await expectSearch("")
 
     follow("?other=1")
     await expectSearch("?other=1")
-    await expectSelected(/^Roles/)
+    await expectSelected(ROLES)
 
     follow("?tab=grants&x=1")
-    await expectSelected(/^Grants/)
+    await expectSelected(GRANTS)
     await expectSearch("?x=1")
     expect(screen.getByRole("status", { name: "navigation type" })).toHaveTextContent("REPLACE")
   })
@@ -128,30 +129,30 @@ describe("application page tab and grant params", () => {
         release = () => resolve(loaderData())
       })
     })
-    await screen.findByRole("tab", { name: /^Roles/ })
+    await screen.findByRole("tab", { name: ROLES })
 
     follow("?tab=grants")
     await waitFor(() => expect(release).toBeDefined())
-    await expectSelected(/^Grants/)
+    await expectSelected(GRANTS)
 
-    fireEvent.click(tab(/^Roles/))
-    await expectSelected(/^Roles/)
+    fireEvent.click(tab(ROLES))
+    await expectSelected(ROLES)
     follow("?tab=grants")
     release!()
 
-    await expectSelected(/^Grants/)
+    await expectSelected(GRANTS)
     await expectSearch("")
   })
 
   it("has the ?tab= tab selected in the first commit", async () => {
     const commits: boolean[] = []
     const Profiled = (props: Parameters<typeof AdminApplicationDetailPage>[0]) => (
-      <Profiler id="page" onRender={() => commits.push(tab(/^Roles/).getAttribute("aria-selected") === "true")}>
+      <Profiler id="page" onRender={() => commits.push(tab(ROLES).getAttribute("aria-selected") === "true")}>
         <AdminApplicationDetailPage {...props} />
       </Profiler>
     )
     renderAt("?tab=roles", loaderData, Profiled)
-    await screen.findByRole("tab", { name: /^Roles/ })
+    await screen.findByRole("tab", { name: ROLES })
 
     expect(commits[0]).toBe(true)
   })
