@@ -1,4 +1,4 @@
-import { Clock, Effect } from "effect"
+import { Cause, Clock, Effect } from "effect"
 import type { CertErrorCode } from "~/lib/cert-errors"
 import { errorMessage } from "~/lib/error-message"
 import { PreferencesRepo, type PreferencesError } from "~/lib/services/PreferencesRepo.server"
@@ -61,9 +61,16 @@ export type SettingsResult =
 
 const certFailure = (code: CertErrorCode) => ({ certError: code })
 
-/** An unexpected failure: the page only gets the code, so the cause is logged here. */
-const unexpectedCertFailure = (code: CertErrorCode) => (cause: unknown) =>
-  Effect.logError(`settings: ${code}`).pipe(Effect.annotateLogs({ cause: String(cause) }), Effect.as(certFailure(code)))
+/**
+ * An unexpected failure: the page only gets the code, so the error is logged
+ * here with its nested cause (the SQL or SMTP error a service wrapped).
+ */
+const unexpectedCertFailure =
+  (code: CertErrorCode, subject: { user: string | null; serialNumber?: string }) => (error: unknown) =>
+    Effect.logError(`settings: ${code}`).pipe(
+      Effect.annotateLogs({ ...subject, cause: Cause.pretty(Cause.fail(error), { renderErrorCause: true }) }),
+      Effect.as(certFailure(code)),
+    )
 
 function handleIssueCert(auth: AuthInfo, delivery: "email" | "link") {
   return Effect.gen(function* () {
@@ -94,7 +101,7 @@ function handleIssueCert(auth: AuthInfo, delivery: "email" | "link") {
       }
     }
     return { certSent: true as const }
-  }).pipe(Effect.catchAll(unexpectedCertFailure("issueFailed")))
+  }).pipe(Effect.catchAll(unexpectedCertFailure("issueFailed", { user: auth.user })))
 }
 
 /**
@@ -114,7 +121,7 @@ function handleEmailRevealLink(revealToken: string, auth: AuthInfo) {
     const locale = yield* prefs.getLocale(auth.user!)
     yield* emailService.sendCertRenewalEmail(row.email, locale, revealToken)
     return { certSent: true as const }
-  }).pipe(Effect.catchAll(unexpectedCertFailure("sendLinkFailed")))
+  }).pipe(Effect.catchAll(unexpectedCertFailure("sendLinkFailed", { user: auth.user })))
 }
 
 /** One renewal per device per day. */
@@ -189,7 +196,7 @@ function handleRenewCert(serialNumber: string, auth: AuthInfo, delivery: "email"
       }
     }
     return { certSent: true as const }
-  }).pipe(Effect.catchAll(unexpectedCertFailure("renewFailed")))
+  }).pipe(Effect.catchAll(unexpectedCertFailure("renewFailed", { user: auth.user, serialNumber })))
 }
 
 /**
@@ -237,7 +244,7 @@ function handleShowClaimLink(auth: AuthInfo, delivery: "email" | "link") {
       expiresAt: pending.expiresAt,
       claimUrl: `${config.inviteBaseUrl}/cert/${pending.token}`,
     }
-  }).pipe(Effect.catchAll(unexpectedCertFailure("showLinkFailed")))
+  }).pipe(Effect.catchAll(unexpectedCertFailure("showLinkFailed", { user: auth.user })))
 }
 
 function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
@@ -288,7 +295,7 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
         return unhandled
       }
     }
-  }).pipe(Effect.catchAll(unexpectedCertFailure("revokeFailed")))
+  }).pipe(Effect.catchAll(unexpectedCertFailure("revokeFailed", { user: auth.user, serialNumber })))
 }
 
 function handleRenameCert(serialNumber: string, label: string | null, auth: AuthInfo) {
@@ -299,7 +306,7 @@ function handleRenameCert(serialNumber: string, label: string | null, auth: Auth
       return certFailure("notFound")
     }
     return { certRenamed: true as const }
-  }).pipe(Effect.catchAll(unexpectedCertFailure("renameFailed")))
+  }).pipe(Effect.catchAll(unexpectedCertFailure("renameFailed", { user: auth.user, serialNumber })))
 }
 
 function handleSaveDisplayPrefs(timezone: string | null, timeFormat: string | null, auth: AuthInfo) {

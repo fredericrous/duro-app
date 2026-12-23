@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from "vitest"
 import { Effect, HashMap, Logger, LogLevel } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import { emailOnlyWhileRevoked, parseSettingsMutation, handleSettingsMutation, type SettingsMutation } from "./settings"
-import { CertificateRepo, type UserCertificate } from "~/lib/services/CertificateRepo.server"
+import { CertificateRepo, CertificateRepoError, type UserCertificate } from "~/lib/services/CertificateRepo.server"
 import { CertRevealRepo } from "~/lib/services/CertRevealRepo.server"
 import { EmailService } from "~/lib/services/EmailService.server"
 import type { AuthInfo } from "~/lib/auth.server"
@@ -830,10 +830,6 @@ describe("handleSettingsMutation — renewCert", () => {
   })
 })
 
-// ---------------------------------------------------------------------------
-// Certificate error codes
-// ---------------------------------------------------------------------------
-
 /** Runs a mutation and keeps every error-level log line, annotations included. */
 const runCapturingErrors = async <R>(
   mutation: SettingsMutation,
@@ -896,8 +892,9 @@ describe("handleSettingsMutation — refusals", () => {
 
 describe("handleSettingsMutation — unexpected failures", () => {
   const RAW = "pg: connection refused at 10.0.0.5"
-  /** A repository whose every call fails with the raw text. */
-  const broken = new Proxy({}, { get: () => () => Effect.fail(new Error(RAW)) }) as never
+  /** A service whose every call fails the way the real ones do: the raw error wrapped as the cause. */
+  const wrapped = new CertificateRepoError({ message: "query failed", cause: new Error(RAW) })
+  const broken = new Proxy({}, { get: () => () => Effect.fail(wrapped) }) as never
   const brokenCertificates = (effect: Effect.Effect<unknown, unknown, unknown>) =>
     effect.pipe(Effect.provideService(CertificateRepo, broken))
   const brokenEmail = (effect: Effect.Effect<unknown, unknown, unknown>) =>
@@ -918,5 +915,6 @@ describe("handleSettingsMutation — unexpected failures", () => {
     expect(answer).toEqual({ certError: code })
     expect(errorLogs).toHaveLength(1)
     expect(errorLogs[0]).toContain(RAW)
+    expect(errorLogs[0]).toContain(auth.user)
   })
 })

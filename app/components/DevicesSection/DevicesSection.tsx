@@ -82,8 +82,7 @@ type ClaimState =
   | { kind: "pending" }
   | { kind: "ready"; revealToken: string; expiresAt: string; claimUrl: string }
   | { kind: "cooldown"; nextAvailable: string }
-  /** `value` is the answer as received: the dialog words it (certErrorKey). */
-  | { kind: "error"; value: string }
+  | { kind: "error"; answeredError: string }
   /** The link went to the mailbox only (a device presenting a revoked
    *  certificate never gets it on screen: see emailOnlyWhileRevoked). */
   | { kind: "emailed" }
@@ -229,7 +228,7 @@ function ClaimLinkDialog({
 
           {state?.kind === "error" && (
             <Stack gap="md">
-              <Alert variant="error">{t(certErrorKey(state.value))}</Alert>
+              <Alert variant="error">{t(certErrorKey(state.answeredError))}</Alert>
               <Inline gap="sm" align="center">
                 <Button variant="secondary" size="small" onClick={onRetry}>
                   {t("devices.qr.retry")}
@@ -632,8 +631,8 @@ function claimStateFrom(
   }
   if ("rateLimited" in answer) return { kind: "cooldown", nextAvailable: answer.nextAvailable }
   if ("certSent" in answer) return { kind: "emailed" }
-  if ("certError" in answer) return { kind: "error", value: answer.certError }
-  if ("error" in answer) return { kind: "error", value: answer.error }
+  if ("certError" in answer) return { kind: "error", answeredError: answer.certError }
+  if ("error" in answer) return { kind: "error", answeredError: answer.error }
   return { kind: "pending" }
 }
 

@@ -289,17 +289,17 @@
       "action": "Add a device"
     },
     "errors": {
-      "noEmail": "No email address is associated with your account.",
-      "linkNotFound": "This link no longer exists or has expired.",
+      "noEmail": "No email address is associated with your account. Contact an administrator to add one.",
+      "linkNotFound": "This link no longer exists or has expired. Reload the page to see your current devices.",
       "notFound": "Certificate not found. Reload the page to see your current devices.",
       "revoking": "A revocation was requested for this certificate, so it can’t be renewed. Add a new device instead.",
       "resendTooSoon": "Please wait a minute before sending the link again.",
       "noPendingSetup": "No device setup is waiting. Add a device to start one.",
-      "issueFailed": "The certificate couldn’t be created. Try again later.",
-      "renewFailed": "The device couldn’t be renewed. Try again later.",
+      "issueFailed": "The device setup couldn’t be completed. Reload the page: if a setup is waiting, use its link. Otherwise, try again later.",
+      "renewFailed": "The renewal couldn’t be completed. Reload the page: if a setup is waiting, use its link. Otherwise, try again later.",
       "sendLinkFailed": "The link couldn’t be sent. Try again later.",
       "showLinkFailed": "The device link couldn’t be prepared or sent. Try again later.",
-      "revokeFailed": "The certificate couldn’t be revoked. Try again later.",
+      "revokeFailed": "The revocation couldn’t be completed. Reload the page to see its status.",
       "renameFailed": "The device couldn’t be renamed. Try again later.",
       "unknown": "Something went wrong. Reload the page and try again."
     }

@@ -36,13 +36,14 @@ const CERT_ERROR_KEYS: Record<CertErrorCode, string> = {
   renameFailed: "devices.errors.renameFailed",
 }
 
-const isCertErrorCode = (value: string): value is CertErrorCode => Object.hasOwn(CERT_ERROR_KEYS, value)
+const isCertErrorCode = (answeredError: string): answeredError is CertErrorCode =>
+  Object.hasOwn(CERT_ERROR_KEYS, answeredError)
 
 /**
  * The catalog key for an error answer. A value that is not a code (the previous
  * release's English sentence during a rollout, or a parser's `error`) gets the
  * generic message, so it is never shown as is.
  */
-export function certErrorKey(value: string): string {
-  return isCertErrorCode(value) ? CERT_ERROR_KEYS[value] : "devices.errors.unknown"
+export function certErrorKey(answeredError: string): string {
+  return isCertErrorCode(answeredError) ? CERT_ERROR_KEYS[answeredError] : "devices.errors.unknown"
 }
