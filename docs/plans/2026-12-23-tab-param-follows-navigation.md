@@ -99,8 +99,10 @@ which this plan decides; every screen looks as before on a first load.
 2026-12-23: relais run `run-6634a3278f85f-8b32` ended `budget_exhausted` (wall
 time, mostly the host-slot queue and the install) after its worker finished; the
 ticket is held for that. Its candidate is committed on this branch after this
-plan, unverified by relais. Left: browser check (with 390 px), Resolution, F4b,
-PR, merge.
+plan, unverified by relais. The five tests of `app/test/tab-param.test.tsx` passed
+alone, and typecheck and lint passed. Left: browser check (with 390 px), record
+the observed results, tick Phase 1, Resolution, F4b closing record, PR (with a
+`Mockup: none` line), merge.
 
 ## Outcome
 

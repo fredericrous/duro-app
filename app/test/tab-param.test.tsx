@@ -67,7 +67,7 @@ const expectSearch = (search: string) =>
 const follow = (search: string) => fireEvent.click(screen.getByRole("link", { name: `follow ${search}` }))
 const ROLES = new RegExp(`^${t("admin.applications.tabs.roles")}`)
 const GRANTS = new RegExp(`^${t("admin.applications.tabs.grants")}`)
-// The dialog's title is literal in QuickGrantDialog; the catalog has no entry for it.
+// QuickGrantDialog renders its title as a literal, not through the catalog.
 const dialogHeading = () => screen.queryByRole("heading", { name: "Grant access" })
 
 describe("application page tab and grant params", () => {
