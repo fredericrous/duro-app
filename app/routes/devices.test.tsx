@@ -357,7 +357,7 @@ describe("DevicesPage: the presented certificate is revoked", () => {
         action: async ({ request }) => {
           const form = await request.formData()
           asked.push(`${form.get("intent")}:${form.get("delivery")}`)
-          return { certError: "Please wait a minute before sending the link again." }
+          return { certError: "resendTooSoon" }
         },
       },
       url: "/devices",

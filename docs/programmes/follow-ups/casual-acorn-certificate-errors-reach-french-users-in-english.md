@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -28,22 +28,15 @@ No `certError` shown to the user is an untranslated literal, pinned by a test.
 
 Filed 2026-12-23 from the inbox line of 2026-12-05 (session 5b16f7d3). From t26's interface review.
 
-## Handoff
+## Resolution
 
-2026-12-23, stopped mid-phase: the person asked every session to stop before a
-Mac restart.
+gist: certError is now a code from a closed union, worded on the page in English and French; raw causes go to the server log only.
 
-- Done: the plan (`docs/plans/2026-12-23-certificate-errors-in-the-readers-language.md`)
-  is reviewed and committed. Phase 1 is written in full, 9 files, as the relais
-  candidate `run-6634b4fc2a25c-304`/1: commit `fd4826e9`, ref
-  `refs/relais/candidates/run-6634b4fc2a25c-304/1`, local to this Mac.
-- That run ended `cancelled`: its worker hit the wall time in a loaded queue.
-  Its successor `run-6634c799149fc-e48a` was verifying the candidate when it was
-  cancelled for the restart. No check has a verdict on the candidate yet. The
-  session read its diff except the last edit to `settings.test.ts`, and found
-  nothing to change against the plan.
-- Next: a relais `verify` run with `candidate: {run: "run-6634b4fc2a25c-304"}`
-  from this worktree. Then the plan's two typecheck probes, the browser check of
-  `/devices` in French, the Resolution, the implementation review with the
-  declared profiles (backend, lang:typescript, react, ui-design), the land and
-  the merge. The pull request body needs a `Mockup: none` line.
+The settings mutation answers one of 14 codes (`app/lib/cert-errors.ts`), and
+the toast and the claim dialog on `/devices` both word it through
+`certErrorKey`. A value that is not a code gets a generic text and is never
+shown as is. `cert-errors.test.ts` pins an English and a different French text
+for every code, and a raw string put in `certError` fails `typecheck`.
+
+The plan is
+[Certificate errors in the reader's language](../../plans/2026-12-23-certificate-errors-in-the-readers-language.md).

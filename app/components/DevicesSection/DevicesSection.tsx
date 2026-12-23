@@ -7,6 +7,7 @@ import { NEW_DEVICE_LIMIT, type DeviceBudget } from "~/lib/device-budget"
 import type { SettingsResult } from "~/lib/mutations/settings"
 import { useFetcherToast } from "~/lib/useFetcherToast"
 import { useDisplayFormat } from "~/hooks/useDisplayFormat"
+import { certErrorKey } from "~/lib/cert-errors"
 import { canRetryRevocation, daysUntil, expiryStatus, isRevocationInFlight } from "~/lib/cert-status"
 import { buildDeviceRows, renewalCooldownUntil, sortDeviceRows, type DeviceSort } from "~/lib/devices"
 import { CardSection } from "~/components/CardSection/CardSection"
@@ -46,11 +47,9 @@ function certToast(raw: unknown, t: TranslateFn): ToastOptions | null {
   // A row's renew button has no inline cooldown text to fall back on the way
   // the section's "add a device" button does, so this has to be announced.
   if ("rateLimited" in d) return { variant: "error", message: t("devices.renewTooSoon") }
-  if ("reason" in d && d.reason === "expired") return { variant: "error", message: t("devices.list.revokeExpired") }
-  if ("reason" in d && d.reason === "abandoned") return { variant: "error", message: t("devices.list.revokeAbandoned") }
   if ("retrying" in d) return { variant: "error", message: t("devices.list.revokeFailedRetrying") }
-  if ("certError" in d) return { variant: "error", message: d.certError }
-  if ("error" in d) return { variant: "error", message: d.error }
+  if ("certError" in d) return { variant: "error", message: t(certErrorKey(d.certError)) }
+  if ("error" in d) return { variant: "error", message: t(certErrorKey(d.error)) }
   return null
 }
 
@@ -83,7 +82,8 @@ type ClaimState =
   | { kind: "pending" }
   | { kind: "ready"; revealToken: string; expiresAt: string; claimUrl: string }
   | { kind: "cooldown"; nextAvailable: string }
-  | { kind: "error"; message: string }
+  /** `value` is the answer as received: the dialog words it (certErrorKey). */
+  | { kind: "error"; value: string }
   /** The link went to the mailbox only (a device presenting a revoked
    *  certificate never gets it on screen: see emailOnlyWhileRevoked). */
   | { kind: "emailed" }
@@ -229,7 +229,7 @@ function ClaimLinkDialog({
 
           {state?.kind === "error" && (
             <Stack gap="md">
-              <Alert variant="error">{state.message}</Alert>
+              <Alert variant="error">{t(certErrorKey(state.value))}</Alert>
               <Inline gap="sm" align="center">
                 <Button variant="secondary" size="small" onClick={onRetry}>
                   {t("devices.qr.retry")}
@@ -632,8 +632,8 @@ function claimStateFrom(
   }
   if ("rateLimited" in answer) return { kind: "cooldown", nextAvailable: answer.nextAvailable }
   if ("certSent" in answer) return { kind: "emailed" }
-  if ("certError" in answer) return { kind: "error", message: answer.certError }
-  if ("error" in answer) return { kind: "error", message: answer.error }
+  if ("certError" in answer) return { kind: "error", value: answer.certError }
+  if ("error" in answer) return { kind: "error", value: answer.error }
   return { kind: "pending" }
 }
 
