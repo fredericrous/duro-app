@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import i18next from "i18next"
 import { useLoaderData } from "react-router"
-import { screen, waitFor, fireEvent } from "@testing-library/react"
+import { screen, waitFor, fireEvent, within } from "@testing-library/react"
 import { DevicesSection } from "./DevicesSection"
 import { renderRoute } from "~/test/render-route"
 import { t } from "~/test/test-utils"
@@ -156,10 +157,10 @@ describe("DevicesSection", () => {
     }
 
     it("surfaces a failure inline, next to the button that produced it", async () => {
-      renderSection({}, { certError: "Vault unreachable" })
+      renderSection({}, { certError: "issueFailed" })
       await submit()
       const toast = await waitFor(() => screen.getByRole("alert"))
-      expect(toast).toHaveTextContent("Vault unreachable")
+      expect(toast).toHaveTextContent(t("devices.errors.issueFailed"))
       // ...and no claim dialog opens on failure.
       expect(screen.queryByText(t("devices.qr.title"))).not.toBeInTheDocument()
     })
@@ -232,7 +233,7 @@ describe("DevicesSection", () => {
         ],
         action: async () => {
           expired = true
-          return { certError: "expired", reason: "expired" }
+          return { certError: "expired" }
         },
       },
       url: "/devices",
@@ -250,7 +251,7 @@ describe("DevicesSection", () => {
   })
 
   it("a permanent CA refusal promises no retry", async () => {
-    renderSection({ certificates: [certExpiringIn(60)] }, { certError: "vault 400", reason: "abandoned" })
+    renderSection({ certificates: [certExpiringIn(60)] }, { certError: "abandoned" })
     fireEvent.click(await screen.findByRole("button", { name: t("devices.list.revoke") }))
     fireEvent.click(await screen.findByRole("button", { name: t("devices.list.revokeYes") }))
 
@@ -358,12 +359,10 @@ describe("DevicesSection", () => {
 
     it("shows the server's refusal inside the dialog when a stale page renews a cert being revoked", async () => {
       // Any certError reaches the dialog; this one is the server's refusal.
-      const refusal =
-        "A revocation was requested for this certificate, so it can’t be renewed. Add a new device instead."
-      renderSection({ certificates: [certExpiringIn(5, "STALE001")] }, { certError: refusal })
+      renderSection({ certificates: [certExpiringIn(5, "STALE001")] }, { certError: "revoking" })
       fireEvent.click(await screen.findByRole("button", { name: t("devices.renew") }))
       expect(await screen.findByText(t("devices.qr.errorTitle"))).toBeInTheDocument()
-      expect(screen.getByText(refusal)).toBeInTheDocument()
+      expect(screen.getByText(t("devices.errors.revoking"))).toBeInTheDocument()
     })
   })
 })
@@ -420,11 +419,11 @@ describe("the QR claim-link flow", () => {
   })
 
   it("offers a retry inside the dialog when issuing fails", async () => {
-    renderSection({}, { certError: "Vault unreachable" })
+    renderSection({}, { certError: "issueFailed" })
     fireEvent.click(await screen.findByRole("button", { name: t("devices.newCert") }))
 
     expect(await screen.findByText(t("devices.qr.errorTitle"))).toBeInTheDocument()
-    expect(screen.getByText("Vault unreachable")).toBeInTheDocument()
+    expect(screen.getByText(t("devices.errors.issueFailed"))).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: t("devices.qr.retry") }))
     await waitFor(() => expect(submitted.length).toBeGreaterThan(1))
   })
@@ -524,4 +523,54 @@ describe("the claimed-platform column", () => {
     expect(issueButtons).toHaveLength(2)
     for (const button of issueButtons) expect(button).toBeDisabled()
   })
+})
+
+describe("certificate errors in the reader's language", () => {
+  beforeEach(async () => {
+    await i18next.changeLanguage("fr")
+  })
+  afterEach(async () => {
+    await i18next.changeLanguage("en")
+  })
+
+  const openDialog = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: t("devices.newCert") }))
+    return screen.findByRole("dialog")
+  }
+  const revoke = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: t("devices.list.revoke") }))
+    fireEvent.click(await screen.findByRole("button", { name: t("devices.list.revokeYes") }))
+  }
+
+  it("words a code in French in the claim dialog", async () => {
+    renderSection({}, { certError: "notFound" })
+    const dialog = await openDialog()
+    expect(await within(dialog).findByText(t("devices.errors.notFound"))).toBeInTheDocument()
+  })
+
+  it("words a code in French in a toast", async () => {
+    renderSection({ certificates: [certExpiringIn(60)] }, { certError: "revokeFailed" })
+    await revoke()
+    expect(await screen.findByText(t("devices.errors.revokeFailed"))).toBeInTheDocument()
+  })
+
+  it.each([{ certError: "Certificate not found" }, { error: "Invalid origin" }])(
+    "shows the generic text, never the value, in the claim dialog for %j",
+    async (answer) => {
+      renderSection({}, answer)
+      const dialog = await openDialog()
+      expect(await within(dialog).findByText(t("devices.errors.unknown"))).toBeInTheDocument()
+      expect(screen.queryByText(Object.values(answer)[0]!)).toBeNull()
+    },
+  )
+
+  it.each([{ certError: "Certificate not found" }, { error: "Missing serial number" }])(
+    "shows the generic text, never the value, in a toast for %j",
+    async (answer) => {
+      renderSection({ certificates: [certExpiringIn(60)] }, answer)
+      await revoke()
+      expect(await screen.findByText(t("devices.errors.unknown"))).toBeInTheDocument()
+      expect(screen.queryByText(Object.values(answer)[0]!)).toBeNull()
+    },
+  )
 })

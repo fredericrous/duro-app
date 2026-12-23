@@ -287,6 +287,21 @@
       "bodyLabelled": "The certificate this device presented, “{{label}}”, was revoked on {{date}}. Add a device to get a new one. If your browser still offers the old certificate, remove it, then choose the new one when your browser asks.",
       "bodyPending": "The certificate this device presented was revoked on {{date}}. To get a new one, use “Email the link again” in the device setup below. If your browser still offers the old certificate, remove it, then choose the new one when your browser asks.",
       "action": "Add a device"
+    },
+    "errors": {
+      "noEmail": "No email address is associated with your account. Contact an administrator to add one.",
+      "linkNotFound": "This link no longer exists or has expired. Reload the page to see your current devices.",
+      "notFound": "Certificate not found. Reload the page to see your current devices.",
+      "revoking": "A revocation was requested for this certificate, so it can’t be renewed. Add a new device instead.",
+      "resendTooSoon": "Please wait a minute before sending the link again.",
+      "noPendingSetup": "No device setup is waiting. Add a device to start one.",
+      "issueFailed": "The device setup couldn’t be completed. Reload the page: if a setup is waiting, use its link. Otherwise, try again later.",
+      "renewFailed": "The renewal couldn’t be completed. Reload the page: if a setup is waiting, use its link. Otherwise, try again later.",
+      "sendLinkFailed": "The link couldn’t be sent. Try again later.",
+      "showLinkFailed": "The device link couldn’t be prepared or sent. Try again later.",
+      "revokeFailed": "The revocation couldn’t be completed. Reload the page to see its status.",
+      "renameFailed": "The device couldn’t be renamed. Try again later.",
+      "unknown": "Something went wrong. Reload the page and try again."
     }
   },
   "categories": {

@@ -287,6 +287,21 @@
       "bodyLabelled": "Le certificat présenté par cet appareil, « {{label}} », a été révoqué le {{date}}. Ajoutez un appareil pour en obtenir un nouveau. Si votre navigateur propose encore l’ancien certificat, supprimez-le, puis choisissez le nouveau quand votre navigateur le demande.",
       "bodyPending": "Le certificat présenté par cet appareil a été révoqué le {{date}}. Pour en obtenir un nouveau, utilisez « Renvoyer le lien par e-mail » dans la configuration d’appareil ci-dessous. Si votre navigateur propose encore l’ancien certificat, supprimez-le, puis choisissez le nouveau quand votre navigateur le demande.",
       "action": "Ajouter un appareil"
+    },
+    "errors": {
+      "noEmail": "Aucune adresse e-mail n’est associée à votre compte. Contactez un administrateur pour en ajouter une.",
+      "linkNotFound": "Ce lien n’existe plus ou a expiré. Rechargez la page pour voir vos appareils actuels.",
+      "notFound": "Certificat introuvable. Rechargez la page pour voir vos appareils actuels.",
+      "revoking": "Une révocation a été demandée pour ce certificat, il ne peut donc pas être renouvelé. Ajoutez plutôt un nouvel appareil.",
+      "resendTooSoon": "Patientez une minute avant de renvoyer le lien.",
+      "noPendingSetup": "Aucune configuration d’appareil n’est en attente. Ajoutez un appareil pour en commencer une.",
+      "issueFailed": "La configuration de l’appareil n’a pas pu être terminée. Rechargez la page : si une configuration est en attente, utilisez son lien. Sinon, réessayez plus tard.",
+      "renewFailed": "Le renouvellement n’a pas pu être terminé. Rechargez la page : si une configuration est en attente, utilisez son lien. Sinon, réessayez plus tard.",
+      "sendLinkFailed": "Impossible d’envoyer le lien. Réessayez plus tard.",
+      "showLinkFailed": "Impossible de préparer ou d’envoyer le lien de l’appareil. Réessayez plus tard.",
+      "revokeFailed": "La révocation n’a pas pu être terminée. Rechargez la page pour voir où elle en est.",
+      "renameFailed": "Impossible de renommer l’appareil. Réessayez plus tard.",
+      "unknown": "Une erreur s’est produite. Rechargez la page et réessayez."
     }
   },
   "categories": {

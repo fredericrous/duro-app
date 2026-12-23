@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach } from "vitest"
-import { Effect } from "effect"
+import { Effect, HashMap, Logger, LogLevel } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
-import { emailOnlyWhileRevoked, parseSettingsMutation, handleSettingsMutation, RENEW_WHILE_REVOKING } from "./settings"
-import { CertificateRepo, type UserCertificate } from "~/lib/services/CertificateRepo.server"
+import { emailOnlyWhileRevoked, parseSettingsMutation, handleSettingsMutation, type SettingsMutation } from "./settings"
+import { CertificateRepo, CertificateRepoError, type UserCertificate } from "~/lib/services/CertificateRepo.server"
+import { CertRevealRepo } from "~/lib/services/CertRevealRepo.server"
+import { EmailService } from "~/lib/services/EmailService.server"
 import type { AuthInfo } from "~/lib/auth.server"
 import { truncateAll, testRunEffect } from "~/test/test-runtime"
 import { AuditServiceLive } from "~/lib/governance/AuditService.server"
@@ -373,7 +375,7 @@ describe("handleSettingsMutation", () => {
     )
 
     // The sweeper skips an abandoned row, so "it will be retried" would be false.
-    expect(refusal).toMatchObject({ reason: "abandoned" })
+    expect(refusal).toEqual({ certError: "abandoned" })
     expect(refusal).not.toHaveProperty("retrying")
   })
 
@@ -407,7 +409,7 @@ describe("handleSettingsMutation", () => {
       ).pipe(Effect.provideService(CertManager, vault), Effect.provide(AuditServiceLive)),
     )
 
-    expect(refusal).toMatchObject({ certError: "Certificate has expired", reason: "expired" })
+    expect(refusal).toEqual({ certError: "expired" })
     expect(revokeCalls).toEqual([])
     const events = await testRunEffect(
       Effect.gen(function* () {
@@ -448,7 +450,7 @@ describe("handleSettingsMutation", () => {
       ).pipe(Effect.provideService(CertManager, vault), Effect.provide(AuditServiceLive)),
     )
 
-    expect(refusal).toMatchObject({ certError: "Certificate has expired", reason: "expired" })
+    expect(refusal).toEqual({ certError: "expired" })
     expect(revokeCalls).toEqual([])
     const events = await testRunEffect(
       Effect.gen(function* () {
@@ -490,22 +492,8 @@ describe("handleSettingsMutation", () => {
       ).pipe(Effect.provideService(CertManager, vault), Effect.provide(AuditServiceLive)),
     )
 
-    expect(unknownSerialAnswer).toMatchObject({ certError: "Certificate not found" })
-    expect(unknownSerialAnswer).not.toHaveProperty("reason")
+    expect(unknownSerialAnswer).toEqual({ certError: "notFound" })
     expect(revokeCalls).toEqual([])
-  })
-
-  it("revokeCert returns 'Certificate not found' when the serial doesn't match a row", async () => {
-    await seedPrincipal()
-    const result = await testRunEffect(
-      handleSettingsMutation({
-        intent: "revokeCert",
-        serialNumber: "no-such-serial",
-        auth,
-      }) as unknown as Effect.Effect<unknown, unknown, never>,
-    )
-    // The handler swallows the error into a `certError` shape.
-    expect(result).toMatchObject({ certError: "Certificate not found" })
   })
 })
 
@@ -658,7 +646,7 @@ describe("handleSettingsMutation — renewCert", () => {
     it("mints and mails no other link within a minute: a repeat is told to wait, never that it was sent", async () => {
       await run({ intent: "issueCert", delivery: "link", auth })
       const tooSoon = await run({ intent: "showClaimLink", delivery: "email", auth })
-      expect(tooSoon).toMatchObject({ certError: expect.stringContaining("wait a minute") })
+      expect(tooSoon).toEqual({ certError: "resendTooSoon" })
       expect(tooSoon).not.toHaveProperty("certSent")
       const count = () =>
         testRunEffect(
@@ -676,7 +664,7 @@ describe("handleSettingsMutation — renewCert", () => {
       await ageRevealRows()
       const noEmail = { ...auth, email: null }
       const shown = await run({ intent: "showClaimLink", delivery: "email", auth: noEmail })
-      expect(shown).toMatchObject({ certError: expect.stringContaining("No email") })
+      expect(shown).toEqual({ certError: "noEmail" })
       const rows = await testRunEffect(
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient
@@ -780,13 +768,13 @@ describe("handleSettingsMutation — renewCert", () => {
   })
 
   it("refuses an unknown serial", async () => {
-    expect(await renew("SN-NOPE")).toMatchObject({ certError: "Certificate not found" })
+    expect(await renew("SN-NOPE")).toEqual({ certError: "notFound" })
   })
 
   it("refuses another user's serial without issuing anything", async () => {
     await seedCert({ serialNumber: "SN-MALLORY", username: "mallory" })
 
-    expect(await renew("SN-MALLORY")).toMatchObject({ certError: "Certificate not found" })
+    expect(await renew("SN-MALLORY")).toEqual({ certError: "notFound" })
     // No existence oracle, and no cert minted for the caller either.
     expect(await certsFor(auth.user!)).toHaveLength(0)
     expect(await certsFor("mallory")).toHaveLength(1)
@@ -801,11 +789,10 @@ describe("handleSettingsMutation — renewCert", () => {
       }) as Effect.Effect<void, never, never>,
     )
 
-    expect(await renew("SN-DEAD")).toMatchObject({ certError: "Certificate not found" })
+    expect(await renew("SN-DEAD")).toEqual({ certError: "notFound" })
   })
 
   describe("a certificate whose revocation is under way", () => {
-    const REFUSAL = RENEW_WHILE_REVOKING
     const mark = (serialNumber: string, state: "pending" | "failed", username?: string) =>
       testRunEffect(
         Effect.gen(function* () {
@@ -821,7 +808,7 @@ describe("handleSettingsMutation — renewCert", () => {
           await seedCert({ serialNumber: "SN-GOING" })
           await mark("SN-GOING", state)
 
-          expect(await renew("SN-GOING", delivery)).toEqual({ certError: REFUSAL })
+          expect(await renew("SN-GOING", delivery)).toEqual({ certError: "revoking" })
           expect(await certsFor(auth.user!)).toHaveLength(1)
         })
       }
@@ -831,14 +818,105 @@ describe("handleSettingsMutation — renewCert", () => {
       await seedCert({ serialNumber: "SN-FRESHGOING", issuedAt: new Date(Date.now() - 60 * 60 * 1000) })
       await mark("SN-FRESHGOING", "pending")
 
-      expect(await renew("SN-FRESHGOING")).toEqual({ certError: REFUSAL })
+      expect(await renew("SN-FRESHGOING")).toEqual({ certError: "revoking" })
     })
 
-    it("still answers 'Certificate not found' for another user's cert being revoked", async () => {
+    it("still answers notFound for another user's cert being revoked", async () => {
       await seedCert({ serialNumber: "SN-MALLORY-GOING", username: "mallory" })
       await mark("SN-MALLORY-GOING", "pending", "mallory")
 
-      expect(await renew("SN-MALLORY-GOING")).toMatchObject({ certError: "Certificate not found" })
+      expect(await renew("SN-MALLORY-GOING")).toEqual({ certError: "notFound" })
     })
+  })
+})
+
+/** Runs a mutation and keeps every error-level log line, annotations included. */
+const runCapturingErrors = async <R>(
+  mutation: SettingsMutation,
+  provide: (effect: Effect.Effect<unknown, unknown, unknown>) => Effect.Effect<unknown, unknown, R> = (effect) =>
+    effect as Effect.Effect<unknown, unknown, R>,
+) => {
+  const errorLogs: string[] = []
+  const capture = Logger.replace(
+    Logger.defaultLogger,
+    Logger.make(({ logLevel, message, annotations }) => {
+      if (logLevel === LogLevel.Error) errorLogs.push(`${String(message)} ${[...HashMap.values(annotations)]}`)
+    }),
+  )
+  const answer = await testRunEffect(
+    provide(handleSettingsMutation(mutation)).pipe(Effect.provide(capture), Effect.provide(AuditServiceLive)),
+  )
+  return { answer, errorLogs }
+}
+
+describe("handleSettingsMutation — refusals", () => {
+  const noEmail = { ...auth, email: null }
+
+  it.each<[string, SettingsMutation, string]>([
+    ["issuing with no address", { intent: "issueCert", delivery: "email", auth: noEmail }, "noEmail"],
+    [
+      "renewing with no address",
+      { intent: "renewCert", serialNumber: "SN", delivery: "email", auth: noEmail },
+      "noEmail",
+    ],
+    ["mailing an unknown link", { intent: "emailRevealLink", revealToken: "nope", auth }, "linkNotFound"],
+    ["showing a link with none waiting", { intent: "showClaimLink", delivery: "link", auth }, "noPendingSetup"],
+    ["renaming an unknown serial", { intent: "renameCert", serialNumber: "SN-NOPE", label: "x", auth }, "notFound"],
+  ])("%s answers its code", async (_name, mutation, code) => {
+    const { answer } = await runCapturingErrors(mutation)
+    expect(answer).toEqual({ certError: code })
+  })
+
+  it.each([
+    ["an unknown serial", "SN-NOPE"],
+    ["another user's serial", "SN-FOREIGN"],
+  ])("revoking %s answers notFound and logs no error", async (_name, serialNumber) => {
+    await seedPrincipal()
+    await testRunEffect(
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        yield* repo.store({
+          username: "someone-else",
+          email: "someone-else@example.com",
+          serialNumber: "SN-FOREIGN",
+          issuedAt: new Date(),
+          expiresAt: new Date(Date.now() + 86_400_000),
+        })
+      }),
+    )
+    const { answer, errorLogs } = await runCapturingErrors({ intent: "revokeCert", serialNumber, auth })
+    expect(answer).toEqual({ certError: "notFound" })
+    expect(errorLogs).toEqual([])
+  })
+})
+
+describe("handleSettingsMutation — unexpected failures", () => {
+  const RAW = "pg: connection refused at 10.0.0.5"
+  const SERIAL = "SN-LOGGED-1"
+  /** A service whose every call fails the way the real ones do: the raw error wrapped as the cause. */
+  const wrapped = new CertificateRepoError({ message: "query failed", cause: new Error(RAW) })
+  const broken = new Proxy({}, { get: () => () => Effect.fail(wrapped) }) as never
+  const brokenCertificates = (effect: Effect.Effect<unknown, unknown, unknown>) =>
+    effect.pipe(Effect.provideService(CertificateRepo, broken))
+  const brokenEmail = (effect: Effect.Effect<unknown, unknown, unknown>) =>
+    effect.pipe(Effect.provideService(EmailService, broken))
+  const brokenReveals = (effect: Effect.Effect<unknown, unknown, unknown>) =>
+    effect.pipe(Effect.provideService(CertRevealRepo, broken))
+
+  it.each<[string, SettingsMutation, typeof brokenCertificates]>([
+    ["issueFailed", { intent: "issueCert", delivery: "email", auth }, brokenEmail],
+    ["sendLinkFailed", { intent: "emailRevealLink", revealToken: "tok", auth }, brokenReveals],
+    ["showLinkFailed", { intent: "showClaimLink", delivery: "link", auth }, brokenReveals],
+    ["renewFailed", { intent: "renewCert", serialNumber: SERIAL, delivery: "email", auth }, brokenCertificates],
+    ["revokeFailed", { intent: "revokeCert", serialNumber: SERIAL, auth }, brokenCertificates],
+    ["renameFailed", { intent: "renameCert", serialNumber: SERIAL, label: "x", auth }, brokenCertificates],
+  ])("answers %s without the raw text and logs the cause once", async (code, mutation, provide) => {
+    await seedPrincipal()
+    const { answer, errorLogs } = await runCapturingErrors(mutation, provide)
+    expect(answer).toEqual({ certError: code })
+    expect(errorLogs).toHaveLength(1)
+    expect(errorLogs[0]).toContain(RAW)
+    expect(errorLogs[0]).toContain(auth.user)
+    if ("serialNumber" in mutation) expect(errorLogs[0]).toContain(mutation.serialNumber)
   })
 })

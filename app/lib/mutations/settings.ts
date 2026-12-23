@@ -1,4 +1,5 @@
-import { Clock, Effect } from "effect"
+import { Cause, Clock, Effect } from "effect"
+import type { CertErrorCode } from "~/lib/cert-errors"
 import { errorMessage } from "~/lib/error-message"
 import { PreferencesRepo, type PreferencesError } from "~/lib/services/PreferencesRepo.server"
 import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
@@ -41,9 +42,8 @@ export type SettingsMutation =
 export type SettingsResult =
   | { certSent: true }
   | { certLinkReady: true; revealToken: string; expiresAt: string; claimUrl: string }
-  // `reason` names a refusal the page words itself: an expired row, or a
-  // permanent CA refusal that only the person's Retry re-arms.
-  | { certError: string; reason?: "expired" | "abandoned" }
+  // A code the page words in the reader's language: build it with certFailure.
+  | { certError: CertErrorCode }
   // The CA refused and the row is pending: the sweeper retries it, so the
   // device page says so instead of showing the CA's raw error.
   | { retrying: true }
@@ -59,10 +59,23 @@ export type SettingsResult =
 // Handlers
 // ---------------------------------------------------------------------------
 
+const certFailure = (code: CertErrorCode) => ({ certError: code })
+
+/**
+ * An unexpected failure: the page only gets the code, so the error is logged
+ * here with its nested cause (the SQL or SMTP error a service wrapped).
+ */
+const unexpectedCertFailure =
+  (code: CertErrorCode, subject: { user: string | null; serialNumber?: string }) => (error: unknown) =>
+    Effect.logError(`settings: ${code}`).pipe(
+      Effect.annotateLogs({ ...subject, cause: Cause.pretty(Cause.fail(error), { renderErrorCause: true }) }),
+      Effect.as(certFailure(code)),
+    )
+
 function handleIssueCert(auth: AuthInfo, delivery: "email" | "link") {
   return Effect.gen(function* () {
     if (!auth.email) {
-      return { certError: "No email associated with your account." } as SettingsResult
+      return certFailure("noEmail")
     }
 
     // The budget is the certificates themselves — see ~/lib/device-budget.
@@ -88,12 +101,7 @@ function handleIssueCert(auth: AuthInfo, delivery: "email" | "link") {
       }
     }
     return { certSent: true as const }
-  }).pipe(
-    Effect.catchAll((e) => {
-      const message = errorMessage(e, "Failed to send certificate")
-      return Effect.succeed({ certError: message } as SettingsResult)
-    }),
-  )
+  }).pipe(Effect.catchAll(unexpectedCertFailure("issueFailed", { user: auth.user })))
 }
 
 /**
@@ -108,22 +116,16 @@ function handleEmailRevealLink(revealToken: string, auth: AuthInfo) {
     const prefs = yield* PreferencesRepo
     const row = yield* revealRepo.findByTokenHash(hashToken(revealToken))
     if (!row || row.username !== auth.user || new Date(row.expiresAt) < new Date()) {
-      return { certError: "Link not found" } as SettingsResult
+      return certFailure("linkNotFound")
     }
     const locale = yield* prefs.getLocale(auth.user!)
     yield* emailService.sendCertRenewalEmail(row.email, locale, revealToken)
-    return { certSent: true as const } as SettingsResult
-  }).pipe(
-    Effect.catchAll((e) => Effect.succeed({ certError: errorMessage(e, "Failed to send the link") } as SettingsResult)),
-  )
+    return { certSent: true as const }
+  }).pipe(Effect.catchAll(unexpectedCertFailure("sendLinkFailed", { user: auth.user })))
 }
 
 /** One renewal per device per day. */
 const RENEW_COOLDOWN_MS = 24 * 60 * 60 * 1000
-
-/** Renew refused: true for a pending and a failed revocation alike. */
-export const RENEW_WHILE_REVOKING =
-  "A revocation was requested for this certificate, so it can’t be renewed. Add a new device instead."
 
 /**
  * Renew one device's certificate.
@@ -144,7 +146,7 @@ export const RENEW_WHILE_REVOKING =
 function handleRenewCert(serialNumber: string, auth: AuthInfo, delivery: "email" | "link" = "email") {
   return Effect.gen(function* () {
     if (!auth.email) {
-      return { certError: "No email associated with your account." } as SettingsResult
+      return certFailure("noEmail")
     }
 
     const certRepo = yield* CertificateRepo
@@ -152,7 +154,7 @@ function handleRenewCert(serialNumber: string, auth: AuthInfo, delivery: "email"
     // One answer for missing, not-yours, and already-revoked: never confirm the
     // existence of someone else's serial.
     if (!existing || existing.username !== auth.user || existing.revokedAt) {
-      return { certError: "Certificate not found" } as SettingsResult
+      return certFailure("notFound")
     }
     // A revocation under way (pending, or failed and retried) forbids a
     // replacement. Ownership is proven, so saying why is no oracle; checked
@@ -161,7 +163,7 @@ function handleRenewCert(serialNumber: string, auth: AuthInfo, delivery: "email"
     // still yields a replacement. That holds while a renewal is a person's
     // click; an automated renewal would need the check inside the issue.
     if (isRevocationInFlight(existing)) {
-      return { certError: RENEW_WHILE_REVOKING } as SettingsResult
+      return certFailure("revoking")
     }
 
     const successor = yield* certRepo.findLatestRenewalOf(serialNumber)
@@ -191,15 +193,10 @@ function handleRenewCert(serialNumber: string, auth: AuthInfo, delivery: "email"
         revealToken: replacement.reveal.token,
         expiresAt: replacement.reveal.expiresAt,
         claimUrl: `${config.inviteBaseUrl}/cert/${replacement.reveal.token}`,
-      } as SettingsResult
+      }
     }
     return { certSent: true as const }
-  }).pipe(
-    Effect.catchAll((e) => {
-      const message = errorMessage(e, "Failed to send certificate")
-      return Effect.succeed({ certError: message } as SettingsResult)
-    }),
-  )
+  }).pipe(Effect.catchAll(unexpectedCertFailure("renewFailed", { user: auth.user, serialNumber })))
 }
 
 /**
@@ -222,16 +219,16 @@ function handleShowClaimLink(auth: AuthInfo, delivery: "email" | "link") {
     // waiting link must not be replaced for nothing.
     const email = delivery === "email" ? auth.email : null
     if (delivery === "email") {
-      if (!email) return { certError: "No email associated with your account." } as SettingsResult
+      if (!email) return certFailure("noEmail")
       const latest = yield* (yield* CertRevealRepo).findLatestLive(auth.user!)
       const now = yield* Clock.currentTimeMillis
       if (latest && now - new Date(latest.createdAt).getTime() < EMAIL_RESEND_INTERVAL_MS) {
-        return { certError: "Please wait a minute before sending the link again." } as SettingsResult
+        return certFailure("resendTooSoon")
       }
     }
     const pending = yield* reissueClaimLink(auth.user!)
     if (!pending) {
-      return { certError: "No device setup is waiting." } as SettingsResult
+      return certFailure("noPendingSetup")
     }
     if (email) {
       // The fresh link goes to the mailbox only: it never rides the response.
@@ -239,20 +236,15 @@ function handleShowClaimLink(auth: AuthInfo, delivery: "email" | "link") {
       const prefs = yield* PreferencesRepo
       const locale = yield* prefs.getLocale(auth.user!)
       yield* emailService.sendCertRenewalEmail(email, locale, pending.token)
-      return { certSent: true as const } as SettingsResult
+      return { certSent: true as const }
     }
     return {
       certLinkReady: true as const,
       revealToken: pending.token,
       expiresAt: pending.expiresAt,
       claimUrl: `${config.inviteBaseUrl}/cert/${pending.token}`,
-    } as SettingsResult
-  }).pipe(
-    Effect.catchAll((e) => {
-      const message = errorMessage(e, "Failed to show the device link")
-      return Effect.succeed({ certError: message } as SettingsResult)
-    }),
-  )
+    }
+  }).pipe(Effect.catchAll(unexpectedCertFailure("showLinkFailed", { user: auth.user })))
 }
 
 function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
@@ -263,7 +255,7 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
       ? yield* requirePrincipal(auth.sub).pipe(Effect.catchTag("PrincipalNotFound", () => Effect.succeed(null)))
       : null
     if (!principal) {
-      return new Response("Forbidden", { status: 403 }) as SettingsResult
+      return new Response("Forbidden", { status: 403 })
     }
     const certRepo = yield* CertificateRepo
     // Read before the mark: a row that was `failed` is a re-arm. The mark's
@@ -274,13 +266,13 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
     const now = new Date(yield* Clock.currentTimeMillis)
     if (existing && !existing.revokedAt && new Date(existing.expiresAt) < now) {
       if (existing.username === auth.user) {
-        return { certError: "Certificate has expired", reason: "expired" as const }
+        return certFailure("expired")
       }
-      return yield* Effect.fail(new Error("Certificate not found"))
+      return certFailure("notFound")
     }
     const affected = yield* certRepo.markRevokePending(serialNumber, auth.user!)
     if (affected === 0) {
-      return yield* Effect.fail(new Error("Certificate not found"))
+      return certFailure("notFound")
     }
     yield* auditRevocationRearm(existing, { actorId: principal.id, path: "self" })
     const outcome = yield* revokeSerialForUser(serialNumber, {
@@ -292,9 +284,7 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
       case "RevokeFailed":
         // Only a failure the sweeper will retry may promise a retry; an
         // abandoned one (a permanent CA refusal) waits for the person's Retry.
-        return outcome.abandoned
-          ? ({ certError: outcome.error, reason: "abandoned" } as const)
-          : ({ retrying: true } as const)
+        return outcome.abandoned ? certFailure("abandoned") : ({ retrying: true } as const)
       case "Revoked":
         // No budget bookkeeping to undo: the revoked cert simply stops counting
         // toward the rolling window, which frees its slot immediately.
@@ -305,12 +295,7 @@ function handleRevokeCert(serialNumber: string, auth: AuthInfo) {
         return unhandled
       }
     }
-  }).pipe(
-    Effect.catchAll((e) => {
-      const message = errorMessage(e, "Failed to revoke certificate")
-      return Effect.succeed({ certError: message } as SettingsResult)
-    }),
-  )
+  }).pipe(Effect.catchAll(unexpectedCertFailure("revokeFailed", { user: auth.user, serialNumber })))
 }
 
 function handleRenameCert(serialNumber: string, label: string | null, auth: AuthInfo) {
@@ -318,14 +303,10 @@ function handleRenameCert(serialNumber: string, label: string | null, auth: Auth
     const certRepo = yield* CertificateRepo
     const affected = yield* certRepo.setLabel(serialNumber, auth.user!, label)
     if (affected === 0) {
-      return { certError: "Certificate not found" } as SettingsResult
+      return certFailure("notFound")
     }
-    return { certRenamed: true as const } as SettingsResult
-  }).pipe(
-    Effect.catchAll((e) =>
-      Effect.succeed({ certError: e instanceof Error ? e.message : "Failed to rename device" } as SettingsResult),
-    ),
-  )
+    return { certRenamed: true as const }
+  }).pipe(Effect.catchAll(unexpectedCertFailure("renameFailed", { user: auth.user, serialNumber })))
 }
 
 function handleSaveDisplayPrefs(timezone: string | null, timeFormat: string | null, auth: AuthInfo) {
@@ -403,17 +384,37 @@ export function handleSettingsMutation(
 ): Effect.Effect<any, PreferencesError, SettingsServices> {
   switch (mutation.intent) {
     case "issueCert":
-      return handleIssueCert(mutation.auth, mutation.delivery)
+      return handleIssueCert(mutation.auth, mutation.delivery) satisfies Effect.Effect<SettingsResult, unknown, unknown>
     case "emailRevealLink":
-      return handleEmailRevealLink(mutation.revealToken, mutation.auth)
+      return handleEmailRevealLink(mutation.revealToken, mutation.auth) satisfies Effect.Effect<
+        SettingsResult,
+        unknown,
+        unknown
+      >
     case "showClaimLink":
-      return handleShowClaimLink(mutation.auth, mutation.delivery)
+      return handleShowClaimLink(mutation.auth, mutation.delivery) satisfies Effect.Effect<
+        SettingsResult,
+        unknown,
+        unknown
+      >
     case "renewCert":
-      return handleRenewCert(mutation.serialNumber, mutation.auth, mutation.delivery)
+      return handleRenewCert(mutation.serialNumber, mutation.auth, mutation.delivery) satisfies Effect.Effect<
+        SettingsResult,
+        unknown,
+        unknown
+      >
     case "revokeCert":
-      return handleRevokeCert(mutation.serialNumber, mutation.auth)
+      return handleRevokeCert(mutation.serialNumber, mutation.auth) satisfies Effect.Effect<
+        SettingsResult,
+        unknown,
+        unknown
+      >
     case "renameCert":
-      return handleRenameCert(mutation.serialNumber, mutation.label, mutation.auth)
+      return handleRenameCert(mutation.serialNumber, mutation.label, mutation.auth) satisfies Effect.Effect<
+        SettingsResult,
+        unknown,
+        unknown
+      >
     case "saveLocale":
       return handleSaveLocale(mutation.locale, mutation.auth)
     case "saveDisplayPrefs":
