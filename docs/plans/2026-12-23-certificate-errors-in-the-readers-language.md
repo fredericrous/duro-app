@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/casual-acorn-certificate-errors-reach-french-users-in-english
 repos: [duro-app]
 adrs: []
@@ -79,23 +79,23 @@ page any more.
 - `RENEW_WHILE_REVOKING` is removed.
 - Copy for `devices.errors.*` (en / fr); each says what failed and, where there is
   one, the next step:
-  - `noEmail`: No email address is associated with your account. / Aucune adresse e-mail n’est associée à votre compte.
-  - `linkNotFound`: This link no longer exists or has expired. / Ce lien n’existe plus ou a expiré.
+  - `noEmail`: No email address is associated with your account. Contact an administrator to add one. / Aucune adresse e-mail n’est associée à votre compte. Contactez un administrateur pour en ajouter une.
+  - `linkNotFound`: This link no longer exists or has expired. Reload the page to see your current devices. / Ce lien n’existe plus ou a expiré. Rechargez la page pour voir vos appareils actuels.
   - `notFound`: Certificate not found. Reload the page to see your current devices. / Certificat introuvable. Rechargez la page pour voir vos appareils actuels.
   - `revoking`: A revocation was requested for this certificate, so it can’t be renewed. Add a new device instead. / Une révocation a été demandée pour ce certificat, il ne peut donc pas être renouvelé. Ajoutez plutôt un nouvel appareil.
   - `resendTooSoon`: Please wait a minute before sending the link again. / Patientez une minute avant de renvoyer le lien.
   - `noPendingSetup`: No device setup is waiting. Add a device to start one. / Aucune configuration d’appareil n’est en attente. Ajoutez un appareil pour en commencer une.
-  - `issueFailed`: The certificate couldn’t be created. Try again later. / Impossible de créer le certificat. Réessayez plus tard.
-  - `renewFailed`: The device couldn’t be renewed. Try again later. / Impossible de renouveler l’appareil. Réessayez plus tard.
+  - `issueFailed`: The device setup couldn’t be completed. Reload the page: if a setup is waiting, use its link. Otherwise, try again later. / La configuration de l’appareil n’a pas pu être terminée. Rechargez la page : si une configuration est en attente, utilisez son lien. Sinon, réessayez plus tard.
+  - `renewFailed`: The renewal couldn’t be completed. Reload the page: if a setup is waiting, use its link. Otherwise, try again later. / Le renouvellement n’a pas pu être terminé. Rechargez la page : si une configuration est en attente, utilisez son lien. Sinon, réessayez plus tard.
   - `sendLinkFailed`: The link couldn’t be sent. Try again later. / Impossible d’envoyer le lien. Réessayez plus tard.
   - `showLinkFailed`: The device link couldn’t be prepared or sent. Try again later. / Impossible de préparer ou d’envoyer le lien de l’appareil. Réessayez plus tard.
-  - `revokeFailed`: The certificate couldn’t be revoked. Try again later. / Impossible de révoquer le certificat. Réessayez plus tard.
+  - `revokeFailed`: The revocation couldn’t be completed. Reload the page to see its status. / La révocation n’a pas pu être terminée. Rechargez la page pour voir où elle en est.
   - `renameFailed`: The device couldn’t be renamed. Try again later. / Impossible de renommer l’appareil. Réessayez plus tard.
   - `unknown`: Something went wrong. Reload the page and try again. / Une erreur s’est produite. Rechargez la page et réessayez.
 
 ## Phases
 
-- [ ] Phase 1: codes, map, texts, rendering and tests:
+- [x] Phase 1: codes, map, texts, rendering and tests:
       `app/lib/cert-errors.ts`, `app/lib/cert-errors.test.ts`,
       `app/lib/mutations/settings.ts`, `app/lib/mutations/settings.test.ts`,
       `app/components/DevicesSection/DevicesSection.tsx`,
@@ -109,6 +109,12 @@ page any more.
   depend on where the page keeps its text. decided-by: agent (ADR-0080).
 - 2026-12-23: a tab still running the previous release's bundle shows the bare
   code until it is reloaded. Accepted: the window is one rollout.
+- 2026-12-23: five texts changed after the implementation review. `issueFailed`,
+  `renewFailed` and `revokeFailed` no longer claim that nothing happened, since
+  the mail or the CA can fail after the row was written; `noEmail` and
+  `linkNotFound` gained a next step. decided-by: agent (ADR-0080).
+- 2026-12-23: the log carries the nested cause (`Cause.pretty`), the user and the
+  serial. The outer message alone hid the SQL or SMTP error.
 
 ## Verification
 
@@ -126,8 +132,32 @@ page any more.
 - Browser, `/devices` in French, a device revoked behind a stale page, then its
   renew button → the dialog shows the French `notFound` or `revoking` text.
 
+### Observed, 2026-12-23
+
+- Four test files (`cert-errors`, `settings`, `DevicesSection`, `devices`) → all
+  pass → 171 of 171 passed. They cover the first three checks above.
+- Both raw strings put back in a scratch copy of `settings.ts` → `typecheck`
+  fails → TS1360 on the revoke and the rename `satisfies` lines. No `certError`
+  is cast.
+- Browser, French, 1280 px, device revoked in a second tab, then renewed from the
+  stale tab → French text → the dialog shows « Certificat introuvable. Rechargez
+  la page pour voir vos appareils actuels. », no overflow. The tab's clock was
+  moved two days ahead, since the page disables renewal on the day of issue.
+- Browser, 390 px, revoke confirmed from the stale tab → a French toast → no toast:
+  the row leaves the list before its toast is raised. The hook is unchanged here;
+  the toast's French text is pinned by the component test. The error dialog was
+  not measured at 390 px.
+
+## Implementation review
+
+- implementation-review: approve-with-changes, three passes; nested cause, banner, names fixed; plan closed here.
+- backend: approve after three passes; cause, user and serial logged and asserted.
+- lang:typescript: approve on the second pass; nested cause fixed. react: approve on the first.
+- ui-design: approve after three passes; texts fixed. deliberate: the retry button on unretryable refusals predates this, reported as a leftover.
+
 ## Outcome
 
-Pending.
+Certificate errors on `/devices` are worded in English or French from a code, and
+their causes go to the server log only.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript,react,ui-design body-sha=9810098969e7 -->
