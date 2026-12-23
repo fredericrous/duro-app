@@ -94,6 +94,14 @@ which this plan decides; every screen looks as before on a first load.
   `window.__reactRouterDataRouter.navigate(location.pathname + "?tab=grants")` → Grants is selected and
   the URL has no `tab`; repeat at 390 px → the Grants tab is wholly visible in the tab row → pending.
 
+## Handoff
+
+2026-12-23: relais run `run-6634a3278f85f-8b32` ended `budget_exhausted` (wall
+time, mostly the host-slot queue and the install) after its worker finished; the
+ticket is held for that. Its candidate is committed on this branch after this
+plan, unverified by relais. Left: browser check (with 390 px), Resolution, F4b,
+PR, merge.
+
 ## Outcome
 
 ## Full reviews (reference)

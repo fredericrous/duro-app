@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Link, useFetcher, useSearchParams } from "react-router"
+import { Link, useFetcher, useLocation, useSearchParams } from "react-router"
 import { useTranslation } from "react-i18next"
 import type { TFunction } from "i18next"
 import { Effect } from "effect"
@@ -322,6 +322,7 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
   } = loaderData
   const fetcher = useFetcher<typeof action>()
   const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
   const initialTab = searchParams.get("tab") ?? "overview"
   const [activeTab, setActiveTab] = useState(initialTab)
   const settingsFetcher = useFetcher<typeof action>()
@@ -330,17 +331,21 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
   const [resourceDialogOpen, setResourceDialogOpen] = useState(false)
   const [quickGrantOpen, setQuickGrantOpen] = useState(searchParams.get("grant") === "open")
 
-  // If we landed here from /admin/grants → "Create Grant", clear the deep-link
-  // params so the dialog state isn't replayed on reload or back-navigation.
+  // Deep links (`?tab=`, `?grant=open`) are applied on every arrival, then
+  // consumed so they aren't replayed on reload or back-navigation.
+  // `location.key` is a dependency because following the same URL again while
+  // the replace is still loading leaves the params unchanged.
   useEffect(() => {
-    if (searchParams.get("grant") || searchParams.get("tab")) {
-      const next = new URLSearchParams(searchParams)
-      next.delete("grant")
-      next.delete("tab")
-      setSearchParams(next, { replace: true })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount to consume the grant/tab params; re-running on dep changes would clear them again
-  }, [])
+    const tab = searchParams.get("tab")
+    const grant = searchParams.get("grant")
+    if (tab === null && grant === null) return
+    if (tab !== null) setActiveTab(tab)
+    if (grant === "open") setQuickGrantOpen(true)
+    const next = new URLSearchParams(searchParams)
+    next.delete("grant")
+    next.delete("tab")
+    setSearchParams(next, { replace: true })
+  }, [location.key, searchParams, setSearchParams])
 
   // Surface action results (create role/entitlement/resource, settings save) as
   // transient toasts instead of layout-shifting inline alerts.
