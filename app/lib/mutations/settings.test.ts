@@ -892,6 +892,7 @@ describe("handleSettingsMutation — refusals", () => {
 
 describe("handleSettingsMutation — unexpected failures", () => {
   const RAW = "pg: connection refused at 10.0.0.5"
+  const SERIAL = "SN-LOGGED-1"
   /** A service whose every call fails the way the real ones do: the raw error wrapped as the cause. */
   const wrapped = new CertificateRepoError({ message: "query failed", cause: new Error(RAW) })
   const broken = new Proxy({}, { get: () => () => Effect.fail(wrapped) }) as never
@@ -906,9 +907,9 @@ describe("handleSettingsMutation — unexpected failures", () => {
     ["issueFailed", { intent: "issueCert", delivery: "email", auth }, brokenEmail],
     ["sendLinkFailed", { intent: "emailRevealLink", revealToken: "tok", auth }, brokenReveals],
     ["showLinkFailed", { intent: "showClaimLink", delivery: "link", auth }, brokenReveals],
-    ["renewFailed", { intent: "renewCert", serialNumber: "SN", delivery: "email", auth }, brokenCertificates],
-    ["revokeFailed", { intent: "revokeCert", serialNumber: "SN", auth }, brokenCertificates],
-    ["renameFailed", { intent: "renameCert", serialNumber: "SN", label: "x", auth }, brokenCertificates],
+    ["renewFailed", { intent: "renewCert", serialNumber: SERIAL, delivery: "email", auth }, brokenCertificates],
+    ["revokeFailed", { intent: "revokeCert", serialNumber: SERIAL, auth }, brokenCertificates],
+    ["renameFailed", { intent: "renameCert", serialNumber: SERIAL, label: "x", auth }, brokenCertificates],
   ])("answers %s without the raw text and logs the cause once", async (code, mutation, provide) => {
     await seedPrincipal()
     const { answer, errorLogs } = await runCapturingErrors(mutation, provide)
@@ -916,5 +917,6 @@ describe("handleSettingsMutation — unexpected failures", () => {
     expect(errorLogs).toHaveLength(1)
     expect(errorLogs[0]).toContain(RAW)
     expect(errorLogs[0]).toContain(auth.user)
+    if ("serialNumber" in mutation) expect(errorLogs[0]).toContain(mutation.serialNumber)
   })
 })
