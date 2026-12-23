@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/alert-bunny-a-client-side-tab-change-does-not-switch-tabs
 repos: [duro-app]
 adrs: []
@@ -98,20 +98,17 @@ which this plan decides; every screen looks as before on a first load.
   tab ended 0.2 px past the row's right edge (366.2 of 366), Settings wholly inside, no page scroll;
   no console error.
 
-## Handoff
-
-2026-12-23: relais run `run-6634a3278f85f-8b32` ended `budget_exhausted` (wall
-time, mostly the host-slot queue and the install) after its worker finished, so
-the ticket is held. Its candidate is committed on this branch, reviewed and
-checked (Verification). Left: Resolution, the F4b closing record, PR (with a
-`Mockup: none` line), merge.
-
 ## Implementation review
 
 - implementation-review: approve-with-changes, fixed (test timeout, catalog strings, comment); confirming delta approve.
 - react: approve. lang:typescript: approve; low, unnarrowed `tab` string, deliberate: the plan's non-goal.
 
 ## Outcome
+
+A later navigation with `?tab=` or `?grant=open` now applies, then the param is
+removed. relais run `run-6634a3278f85f-8b32` ended `budget_exhausted` (wall time)
+after its worker finished; its candidate was reviewed and checked here instead,
+and the 5 tests passed again on 2026-12-23 before the closing commit.
 
 ## Full reviews (reference)
 
