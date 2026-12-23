@@ -300,5 +300,13 @@ routes then refuse every request.
   that way and the response travels over the verified mTLS connection.
 - 2026-12-23 — The predecessor is revoked only after the new cert is proven, because a
   failed install must not leave the person with no working certificate.
+- 2026-12-23 — Approval page direction picked: `docs/mockups/cert-approve/canvas.html · direction CodeFirst` (committed `b28cf1e7`).
+- 2026-12-23 — Authelia v4.39.15 docs confirm `auth_time` and `amr` are default ID-token claims; second factor shows as `mfa` (or `otp`, `pop`, `hwk`, `swk`, `sms`). Not yet verified live: that `prompt=login` / `max_age=0` force a fresh second factor (needs the person's login after the break-glass).
+
+## Handoff
+
+Stopped 2026-12-23 for a Mac restart, asked by the person. Done: plan (`56ba7309`), mockup (`b28cf1e7`). Phase 1 backend relais run (task `.relais/tasks/6e6e499a25164f86.json`) was cancelled before it wrote anything; the worktree was clean.
+
+Next: re-launch that contract (`mcp__relais__run` with the same task file) for the Phase 1 backend, then a second run for the approval page and fresh-2FA login (`auth.server.ts`, `session.server.ts`, `OidcClient.server.ts`, `auth.callback.tsx`, `cert.approve.$id.tsx`, locales) from the CodeFirst artboard. Outside this branch: the person's break-glass mint and new certificate, then finishing trade-agents' PR (branch `docs/file-inbox-2026-12-23`, pushed at `78325317`; take file `trade-agents/.git/greenharness/inbox.a38b8d85.74408.filing`).
 
 <!-- panel: repos=duro-app,homelab adds=screen reviewers=backend,lang:typescript,platform,tui,unix,react,ui-design,ux-research,game-ux,codex body-sha=7cf440f09f9d -->
