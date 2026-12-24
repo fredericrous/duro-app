@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: feat/cert-renew-by-possession
 repos: [duro-app, homelab]
 adrs: []
@@ -243,10 +243,10 @@ Any other failure is 401 with no detail about which check failed. Each refusal i
       (`refreshInterval: "0"`) with two keys of the same value: `credential` (read by the filter) and
       `DURO_GATEWAY_KEY` (read by duro through an optional `envFrom` secretRef). No other traffic changes. Files: `kubernetes/homelab/apps/duro/gateway-key.yaml`,
       `httproute.yaml`, `helm-release.yaml`, `kustomization.yaml`
-- [ ] Phase 4 — release duro through its existing release flow, bump the pinned chart
+- [x] Phase 4 — release duro through its existing release flow, bump the pinned chart
       `version` in homelab `kubernetes/homelab/apps/duro/helm-release.yaml`, then run the
       production check below: `CHANGELOG.md` (or a `changes/` fragment)
-- [ ] Phase 5 — the dated note: replace homelab `t182` with a ticket due 14 days before the
+- [x] Phase 5 — the dated note: replace homelab `t182` with a ticket due 14 days before the
       new cert's `notAfter`, saying "run `duro_renew_cert`", and a memory line under "Due soon".
       Each renewal moves both to the next `nextDueDate`:
       `docs/programmes/follow-ups/t182-renew-daddyshome-client-certificate.md` (homelab)
@@ -314,7 +314,15 @@ approval code as the artboard does` (36-48 px mono, wide spacing, inset panel).
   `/api/authz/check` 400 without parameters. Deviation: the key reaches the web container only, through a
   `secretKeyRef` postRenderer patch, not `envFrom` (platform review: the worker serves no route, and `envFrom`
   would expose the `credential` twin). The forged-XFCC 401 check waits for Phase 4's chart.
-- Not yet run: the live Authelia check, the Phase 3 forged-XFCC check and the production checks of Phase 4.
+- Phase 4 production checks (v1.73.6, homelab #2488) passed earlier on 2026-12-24, including the Phase 3 forged-XFCC 401 check and `DURO_GATEWAY_KEY` in the web pod.
+
+### Observed (2026-12-24, Phase 4 real renewal)
+
+- Live Authelia check, first run (12:26 UTC, override #2489 live) → the approval login re-asks the second factor and returns to duro → the password was accepted, then Authelia ended on "Failed to confirm your identity" and never returned. Cause: [authelia#13827](https://github.com/authelia/authelia/issues/13827), `max_age=0` can never be satisfied in v4.39.15; reproduced on a scratch stock v4.39.15 through Authelia's API. Nothing was issued; the request expired and the tool cleared its marker.
+- Fix: homelab built and deployed Authelia `v4.39.28-duro3` with upstream PR #13828 applied (homelab #2493, #2494, plan `docs/plans/2026-12-24-sync-authelia-build-upstream.md`). On the repro, `max_age=0` then completes.
+- Second run (17:22 UTC) → `awaiting_approval`, code `TBK-ZDZ` → the person re-entered the password, approved, and the second call returned `renewed`: serial `49D7CD95…1E`, `notAfter` 2027-03-24 17:25:16 UTC, old `6FBC473E…07DB` revoked. The `.crt` and `.pem` hold the new serial, the Keychain holds it, and the Forgejo API answers 200 with it.
+- Authelia re-asked the password only, not the second factor; the person accepted that (Decision log). `nextDueDate` read 2026-12-14 while the override was live; homelab #2495 reverted it (merged), so the next due date is 2027-03-10.
+- Phase 5: homelab follow-up `slim-goat-renew-client-certificate-with-duro-renew-cert`, due 2027-03-10 (homelab #2496); t182 was already closed.
 
 ## Implementation review
 
@@ -342,10 +350,12 @@ approval code as the artboard does` (36-48 px mono, wide spacing, inset panel).
 - 2026-12-24 — No `aria-disabled` on the decision buttons for now: greenrack-ui 7.15.0's `Button` has no such prop and drops it, so it never reached the page. The form's `onSubmit` guard blocks a second decision; restoring `aria-disabled` waits for a greenrack-ui whose `Button` forwards it (filed as a follow-up).
 - 2026-12-24 — The live Authelia check gates Phase 4: before the first production renewal, log in once with `prompt=login`/`max_age=0` and see the second factor asked again and `auth_time`/`amr` in the session. If Authelia ignores either parameter, stop and ask the person.
 - 2026-12-24 — Kept from review: rows are mapped as the other repos map theirs (`toRequest(r: any)`), which follow-up t50 already covers; a "revoke all" racing a collect can miss the successor, filed as a follow-up (one per-user lock for both paths).
+- 2026-12-24 — A fresh password re-login is enough to approve a renewal; no forced logout to make Authelia ask the second factor again (the person: "i don't think we need the log out"). The approval page's `amr` check passes on the session's earlier second factor.
+- 2026-12-24 — Fix Authelia by syncing the homelab build to upstream v4.39.28 plus PR #13828, instead of patching v4.39.15 (the person). The patch is dropped once v4.39.29 ships (homelab follow-up `fair-donkey`).
 - 2026-12-23 — Authelia v4.39.15 docs confirm `auth_time` and `amr` are default ID-token claims; second factor shows as `mfa` (or `otp`, `pop`, `hwk`, `swk`, `sms`). Not yet verified live: that `prompt=login` / `max_age=0` force a fresh second factor (needs the person's login after the break-glass).
 
 ## Handoff
 
-2026-12-24: Phases 1 and 2 merged (duro-app #286); Phase 3 merged (homelab #2486) and live. The person's new certificate is valid to 2027-03-23. Next: the live Authelia check (the person logs in once), then Phase 4: release duro, bump the homelab chart from 1.73.4, run the production checks, including the Phase 3 forged-XFCC 401 check and `DURO_GATEWAY_KEY` present in the web pod. Phase 5: homelab t182 is already closed (#2435), so Phase 5 files a new dated ticket instead of replacing t182.
+2026-12-24: all phases done. The person's certificate was renewed through `duro_renew_cert` (serial `49D7CD95…1E`, valid to 2027-03-24) and the window override is reverted (homelab #2495). Next renewal: homelab follow-up `slim-goat`, due 2027-03-10.
 
 <!-- panel: repos=duro-app,homelab adds=screen reviewers=backend,lang:typescript,platform,tui,unix,react,ui-design,ux-research,game-ux,codex body-sha=7cf440f09f9d -->
