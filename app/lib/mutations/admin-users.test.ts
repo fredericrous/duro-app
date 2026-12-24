@@ -38,7 +38,14 @@ const mockCertManager = Layer.succeed(CertManager, {
   consumeP12Password: () => Effect.void,
 } as any)
 
-const mockCertRepo = (certs: Map<string, UserCertificate> = new Map()) =>
+/**
+ * The mark judges expiry by the database's clock, as `expires_at > NOW()`
+ * does: `dbSkewMs` puts that clock ahead of the test's. `revokeDuringMark`
+ * names serials a concurrent revoke completes just before the mark reads them.
+ */
+type MockDb = { dbSkewMs?: number; revokeDuringMark?: ReadonlySet<string> }
+
+const mockCertRepo = (certs: Map<string, UserCertificate> = new Map(), db: MockDb = {}) =>
   Layer.succeed(CertificateRepo, {
     store: () => Effect.void,
     setLabel: () => Effect.succeed(1),
@@ -46,8 +53,13 @@ const mockCertRepo = (certs: Map<string, UserCertificate> = new Map()) =>
     listAllByUsernames: () => Effect.succeed({}),
     findBySerial: (sn: string) => Effect.succeed(certs.get(sn) ?? null),
     markRevokePending: (sn: string) => {
+      const before = certs.get(sn)
+      if (before && db.revokeDuringMark?.has(sn)) {
+        certs.set(sn, { ...before, revokedAt: new Date().toISOString(), revokeState: "completed" })
+      }
       const cert = certs.get(sn)
       if (!cert || cert.revokedAt) return Effect.succeed(0)
+      if (Date.parse(cert.expiresAt) <= Date.now() + (db.dbSkewMs ?? 0)) return Effect.succeed(0)
       certs.set(sn, { ...cert, revokeState: "pending" })
       return Effect.succeed(1)
     },
@@ -326,11 +338,12 @@ describe("handleAdminUsersMutation", () => {
       mutation: AdminUsersMutation,
       certs: Map<string, UserCertificate>,
       revokeCert: () => Effect.Effect<void, unknown> = vaultDown,
+      db: MockDb = {},
     ) => {
       const events: Array<{ eventType: string; actorId?: string; targetId?: string; metadata?: unknown }> = []
       const layer = Layer.mergeAll(
         Layer.succeed(CertManager, { revokeCert } as any),
-        mockCertRepo(certs),
+        mockCertRepo(certs, db),
         mockInviteRepo,
         mockUserManager,
         mockEmailService,
@@ -398,6 +411,57 @@ describe("handleAdminUsersMutation", () => {
       expect(result).toMatchObject({ error: "Certificate has expired", reason: "expired" })
       expect(rearms).toEqual([])
       expect(certs.get("sn-plain")).toBe(expired)
+    })
+
+    // A certificate one minute from expiry by the app's clock, already expired by
+    // the database's (its clock two minutes ahead): the mark refuses it.
+    const expiresInAMinute = (sn: string) => ({
+      ...cert(sn, "failed"),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    })
+    const dbAhead: MockDb = { dbSkewMs: 120_000 }
+
+    it("revokeCert on a row the database's clock holds expired answers expired, with no re-arm audit", async () => {
+      const row = expiresInAMinute("sn-edge")
+      const certs = new Map([["sn-edge", row]])
+      const { result, rearms } = await run({ intent: "revokeCert", serialNumber: "sn-edge" }, certs, vaultDown, dbAhead)
+      expect(result).toEqual({ error: "Certificate has expired", reason: "expired" })
+      expect(rearms).toEqual([])
+      expect(certs.get("sn-edge")).toBe(row)
+    })
+
+    it("revokeCertsBatch counts a row the database's clock holds expired as expired", async () => {
+      const certs = new Map([["sn-edge", expiresInAMinute("sn-edge")]])
+      const { result, rearms } = await run(
+        { intent: "revokeCertsBatch", serialNumbers: ["sn-edge"] },
+        certs,
+        vaultDown,
+        dbAhead,
+      )
+      expect(result).toEqual({ certsRevoked: true, count: 0, failed: 0, expired: 1, skipped: 0 })
+      expect(rearms).toEqual([])
+    })
+
+    it("revokeCert on a row the app's clock holds expired but the database's does not revokes it", async () => {
+      // The database's clock alone decides: with it a minute behind, the row still stands.
+      const lapsed = { ...cert("sn-lag", null), expiresAt: new Date(Date.now() - 30_000).toISOString() }
+      const { result } = await run(
+        { intent: "revokeCert", serialNumber: "sn-lag" },
+        new Map([["sn-lag", lapsed]]),
+        () => Effect.void,
+        { dbSkewMs: -60_000 },
+      )
+      expect(result).toEqual({ certRevoked: true, serialNumber: "sn-lag" })
+    })
+
+    it("revokeCert on a row revoked while it is marked answers not found, not expired", async () => {
+      const { result } = await run(
+        { intent: "revokeCert", serialNumber: "sn-race" },
+        new Map([["sn-race", cert("sn-race", "pending")]]),
+        vaultDown,
+        { revokeDuringMark: new Set(["sn-race"]) },
+      )
+      expect(result).toEqual({ error: "Certificate not found or already revoked" })
     })
 
     it("revokeCert on an active row is a first request, not a re-arm", async () => {
