@@ -1649,5 +1649,43 @@
     "title": "La connexion n'a pas pu être finalisée",
     "message": "Une erreur est survenue lors de la finalisation de votre connexion. Cela peut arriver si la page est restée ouverte trop longtemps. Veuillez réessayer.",
     "retry": "Réessayer de se connecter"
+  },
+  "certApprove": {
+    "title": "Approuver le renouvellement du certificat ?",
+    "warning": "N’approuvez que si vous avez lancé ce renouvellement et si ce code correspond à celui de votre session d’agent. Sinon, refusez.",
+    "device": "Appareil",
+    "unnamedDevice": "Appareil sans nom",
+    "currentCertificate": "Certificat actuel",
+    "certificateExpires_one": "expire le {{date}}, dans {{count}} jour",
+    "certificateExpires_other": "expire le {{date}}, dans {{count}} jours",
+    "requestedFrom": "Demandé depuis",
+    "unknownAddress": "Adresse inconnue",
+    "expiresIn": "Expire dans {{count}} min",
+    "approve": "Approuver le renouvellement",
+    "deny": "Refuser la demande",
+    "signedInAgain": "Vous vous êtes reconnecté. Choisissez Approuver ou Refuser.",
+    "failed": "L’opération a échoué. La demande est toujours en attente ; réessayez.",
+    "approved": {
+      "title": "Approuvé",
+      "message": "Retournez à votre session d’agent ; elle termine le renouvellement."
+    },
+    "denied": {
+      "title": "Refusé",
+      "message": "Rien n’a été émis."
+    },
+    "collected": {
+      "title": "Récupéré",
+      "message": "Le certificat a été remis."
+    },
+    "expired": {
+      "title": "Cette demande a expiré",
+      "message": "Relancez duro_renew_cert dans votre session d'agent. Rien n'a été émis."
+    },
+    "closeTab": "Il n’y a plus rien à faire ici. Vous pouvez fermer cet onglet.",
+    "stale": {
+      "title": "Connexion non confirmée",
+      "message": "Duro n’a pas pu confirmer une nouvelle connexion à deux facteurs ; rien n’a changé.",
+      "retry": "Se reconnecter"
+    }
   }
 }

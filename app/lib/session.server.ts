@@ -17,6 +17,10 @@ export interface SessionData {
   name: string
   email: string
   groups: string[]
+  /** ID token `auth_time`, seconds since the epoch. Absent on sessions that carry none. */
+  authTime?: number
+  /** ID token `amr`. Absent on sessions that carry none. */
+  amr?: string[]
 }
 
 export async function createSessionCookie(data: SessionData): Promise<string> {

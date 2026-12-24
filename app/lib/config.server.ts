@@ -1,9 +1,18 @@
 const isDevServer = process.env.NODE_ENV === "development" && process.env.VITEST !== "true"
 
+/** A positive integer, or `fallback` when unset or anything else. */
+export function positiveIntOr(raw: string | undefined, fallback: number): number {
+  return raw !== undefined && /^[1-9][0-9]*$/.test(raw) ? Number(raw) : fallback
+}
+
 export const config = {
   appName: process.env.APP_NAME ?? (isDevServer ? "Duro" : "Daddyshome"),
   allowedOriginSuffix: process.env.ALLOWED_ORIGIN_SUFFIX ?? (isDevServer ? "localhost" : "daddyshome.fr"),
   homeUrl: process.env.HOME_URL ?? "https://home.daddyshome.fr",
+  /** A certificate may be renewed by possession this many days before it expires. */
+  certRenewDueDays: positiveIntOr(process.env.CERT_RENEW_DUE_DAYS, 14),
+  /** Shared with the gateway, which injects it on the renew API paths. Unset refuses every request. */
+  gatewayKey: process.env.DURO_GATEWAY_KEY || null,
   inviteBaseUrl: process.env.INVITE_BASE_URL ?? "https://join.daddyshome.fr",
   adminGroupName: process.env.ADMIN_GROUP_NAME ?? "lldap_admin",
   /** Where admin notifications (e.g. device-recovery requests) are sent. */

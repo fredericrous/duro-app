@@ -6,6 +6,7 @@ import { statSync } from "node:fs"
 
 import { seedDevFixtures } from "./seed-dev.server"
 import { seedDevAbandonedRevocation } from "./seed-dev-revocations.server"
+import { seedDevRenewalRequests } from "./seed-dev-renewals.server"
 
 import m0001 from "./migrations/pg/0001_create_schema"
 import m0002 from "./migrations/pg/0002_create_user_revocations"
@@ -49,6 +50,7 @@ import m0039 from "./migrations/pg/0039_fail_removed_plugin_jobs"
 import m0040 from "./migrations/pg/0040_provisioning_job_member"
 import m0041 from "./migrations/pg/0041_access_invitation_items"
 import m0042 from "./migrations/pg/0042_application_disabled_by_sync"
+import m0043 from "./migrations/pg/0043_create_cert_renewal_requests"
 
 const snakeToCamel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())
 
@@ -169,6 +171,7 @@ const migrations: Array<
   [40, "provisioning_job_member", m0040],
   [41, "access_invitation_items", m0041],
   [42, "application_disabled_by_sync", m0042],
+  [43, "create_cert_renewal_requests", m0043],
 ]
 
 const runMigrations = Effect.gen(function* () {
@@ -373,6 +376,7 @@ const seedDevData = Effect.gen(function* () {
   yield* Effect.log("seeding dev data")
   yield* seedDevFixtures(sql)
   yield* seedDevAbandonedRevocation(sql)
+  yield* seedDevRenewalRequests(sql)
 }).pipe(Effect.as(true as const))
 
 export const DbDevLive = Layer.effect(MigrationsRan, seedDevData).pipe(Layer.provideMerge(PgLiteClientLayer))

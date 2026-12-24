@@ -1,27 +1,29 @@
 #!/usr/bin/env node
 /**
- * Duro MCP server — exposes admin operations to Claude CLI via stdio.
+ * Duro MCP server — exposes duro operations to Claude CLI via stdio.
  *
  * Wires Claude → `duro_list_groups` / `duro_invite_user` → HTTPS calls to
- * https://join.daddyshome.fr/api/admin/* (skip-mtls HTTPRoute, Bearer-key auth).
+ * https://join.daddyshome.fr/api/admin/* (skip-mtls HTTPRoute, Bearer-key auth),
+ * and `duro_renew_cert` → mTLS calls to https://home.daddyshome.fr (renew.mjs).
  *
- * Required env:
- *   DURO_BASE_URL   e.g. https://join.daddyshome.fr
- *   DURO_API_KEY    a `duro_…` key minted via scripts/mint-api-key.ts
+ * Env:
+ *   DURO_BASE_URL   admin tools only, e.g. https://join.daddyshome.fr
+ *   DURO_API_KEY    admin tools only, a `duro_…` key minted via scripts/mint-api-key.ts
+ *   DURO_HOME_URL   duro_renew_cert only, default https://home.daddyshome.fr
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
-
-const baseUrl = process.env.DURO_BASE_URL
-const apiKey = process.env.DURO_API_KEY
-if (!baseUrl || !apiKey) {
-  console.error("Missing DURO_BASE_URL or DURO_API_KEY env var")
-  process.exit(1)
-}
+import { DEFAULT_HOME_URL, renewClientCertificate } from "./renew.mjs"
 
 async function duroFetch(path, init = {}) {
+  const baseUrl = process.env.DURO_BASE_URL
+  const apiKey = process.env.DURO_API_KEY
+  if (!baseUrl || !apiKey) {
+    throw new Error("Missing DURO_BASE_URL or DURO_API_KEY env var")
+  }
   const res = await fetch(`${baseUrl}${path}`, {
+    signal: AbortSignal.timeout(30_000),
     ...init,
     headers: {
       "content-type": "application/json",
@@ -87,6 +89,26 @@ server.registerTool(
       content: [{ type: "text", text: JSON.stringify(r.body, null, 2) }],
       isError: !r.ok,
     }
+  },
+)
+
+server.registerTool(
+  "duro_renew_cert",
+  {
+    title: "Renew the mTLS client certificate",
+    description:
+      "Renews the client certificate by presenting the current, still valid one. The person must approve in a browser with a fresh 2FA login: on awaiting_approval, ask them to, then call this tool again. Installs the new files (and the Keychain identity on macOS), then revokes the old certificate.",
+    inputSchema: {
+      certPath: z.string().optional().describe("Certificate PEM. Defaults to ~/.config/mtls/daddyshome-client.crt."),
+      keyPath: z.string().optional().describe("Private key PEM. Defaults to ~/.config/mtls/daddyshome-client.key."),
+      keychain: z.boolean().optional().describe("macOS: also replace the Keychain identity. Defaults to true."),
+    },
+  },
+  async (args) => {
+    const { isError = false, ...result } = await renewClientCertificate(args, {
+      baseUrl: process.env.DURO_HOME_URL || DEFAULT_HOME_URL,
+    })
+    return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }], isError }
   },
 )
 

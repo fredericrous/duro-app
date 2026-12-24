@@ -1,5 +1,5 @@
 import { Context, Effect, Data, Layer, Config, Redacted, Schema, pipe } from "effect"
-import { CertManager, CertManagerError } from "./CertManager.server"
+import { CertManager, CertManagerError, CertPemIssuer, type IssuedPem } from "./CertManager.server"
 import * as HttpClient from "@effect/platform/HttpClient"
 import * as crypto from "node:crypto"
 import forge from "node-forge"
@@ -19,6 +19,9 @@ const TRANSIENT_CLIENT_STATUSES = new Set([401, 403, 408, 429])
 
 const isPermanentStatus = (status: number | undefined): boolean =>
   status !== undefined && status >= 400 && status < 500 && !TRANSIENT_CLIENT_STATUSES.has(status)
+
+/** The PEM issue runs while a database row is locked, so it must end. */
+export const ISSUE_PEM_TIMEOUT = "15 seconds"
 
 // --- Vault response schemas ---
 
@@ -55,6 +58,8 @@ export class VaultPki extends Context.Tag("VaultPki")<
       email: string,
       inviteId: string,
     ) => Effect.Effect<{ p12Buffer: Buffer; password: string; serialNumber: string; notAfter: Date }, VaultPkiError>
+    /** Issue from `pki-client` and return the PEM; writes nothing to Vault KV. */
+    readonly issuePem: (email: string) => Effect.Effect<IssuedPem, VaultPkiError>
     readonly getP12Password: (inviteId: string) => Effect.Effect<string | null, VaultPkiError>
     readonly getP12: (inviteId: string) => Effect.Effect<Buffer | null, VaultPkiError>
     readonly consumeP12Password: (inviteId: string) => Effect.Effect<string | null, VaultPkiError>
@@ -159,6 +164,29 @@ export const VaultPkiLive = Layer.effect(
           return { p12Buffer, password, serialNumber: certData.serial_number, notAfter }
         }),
 
+      issuePem: (email: string) =>
+        vault.post(`/pki-client/issue/client-cert`, { common_name: email, ttl: "2160h" }).pipe(
+          Effect.flatMap((body) =>
+            decodeCertIssue(body).pipe(
+              // No cause: a parse error quotes the body, which holds the private key.
+              Effect.mapError(() => new VaultPkiError({ message: "Invalid certificate response from Vault PKI" })),
+            ),
+          ),
+          Effect.timeoutFail({
+            duration: ISSUE_PEM_TIMEOUT,
+            onTimeout: () => new VaultPkiError({ message: `Vault PKI did not answer within ${ISSUE_PEM_TIMEOUT}` }),
+          }),
+          Effect.map(({ data }) => ({
+            certificate: data.certificate,
+            privateKey: data.private_key,
+            caChain: data.ca_chain,
+            serialNumber: data.serial_number,
+            notAfter: data.not_after
+              ? new Date(data.not_after)
+              : forge.pki.certificateFromPem(data.certificate).validity.notAfter,
+          })),
+        ),
+
       getP12Password: (inviteId: string) =>
         Effect.gen(function* () {
           const res = yield* vault.get(`/secret/data/pki/clients/${inviteId}`).pipe(
@@ -262,7 +290,15 @@ export const VaultPkiLive = Layer.effect(
 const mapVaultError = (e: VaultPkiError) =>
   new CertManagerError({ message: e.message, cause: e.cause, permanent: e.permanent })
 
-export const VaultCertManagerLive = Layer.effect(
+const VaultCertPemIssuerLive = Layer.effect(
+  CertPemIssuer,
+  Effect.gen(function* () {
+    const vault = yield* VaultPki
+    return { issuePem: (email) => pipe(vault.issuePem(email), Effect.mapError(mapVaultError)) }
+  }),
+)
+
+const VaultCertStoreLive = Layer.effect(
   CertManager,
   Effect.gen(function* () {
     const vault = yield* VaultPki
@@ -278,4 +314,8 @@ export const VaultCertManagerLive = Layer.effect(
       revokeCert: (serialNumber) => pipe(vault.revokeCert(serialNumber), Effect.mapError(mapVaultError)),
     }
   }),
-).pipe(Layer.provide(VaultPkiLive))
+)
+
+export const VaultCertManagerLive = Layer.mergeAll(VaultCertStoreLive, VaultCertPemIssuerLive).pipe(
+  Layer.provide(VaultPkiLive),
+)
