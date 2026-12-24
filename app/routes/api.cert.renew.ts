@@ -10,7 +10,7 @@ function requesterIp(request: Request): string | null {
   return request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || null
 }
 
-export async function action({ request }: Route.ActionArgs) {
+export async function action({ request }: Route.ActionArgs): Promise<Response> {
   if (request.method !== "POST") {
     return Response.json({ error: "Method not allowed" }, { status: 405 })
   }

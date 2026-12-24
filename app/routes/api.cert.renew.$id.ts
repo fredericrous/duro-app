@@ -3,7 +3,7 @@ import type { Route } from "./+types/api.cert.renew.$id"
 import { runEffect } from "~/lib/runtime.server"
 import { collectRenewal } from "~/lib/workflows/cert-renew-by-possession.server"
 
-export async function loader({ request, params }: Route.LoaderArgs) {
+export async function loader({ request, params }: Route.LoaderArgs): Promise<Response> {
   const outcome = await runEffect(
     collectRenewal(
       { gatewayKey: request.headers.get("x-duro-gateway-key"), xfcc: request.headers.get("x-forwarded-client-cert") },

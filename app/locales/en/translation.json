@@ -1679,7 +1679,7 @@
     },
     "expired": {
       "title": "This request expired",
-      "message": "Run duro_renew_cert again."
+      "message": "Run duro_renew_cert again in your agent session. Nothing was issued."
     },
     "closeTab": "Nothing else to do here. You can close this tab.",
     "stale": {

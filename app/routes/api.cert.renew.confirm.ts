@@ -3,7 +3,7 @@ import type { Route } from "./+types/api.cert.renew.confirm"
 import { runEffect } from "~/lib/runtime.server"
 import { confirmRenewal } from "~/lib/workflows/cert-renew-by-possession.server"
 
-export async function action({ request }: Route.ActionArgs) {
+export async function action({ request }: Route.ActionArgs): Promise<Response> {
   if (request.method !== "POST") {
     return Response.json({ error: "Method not allowed" }, { status: 405 })
   }

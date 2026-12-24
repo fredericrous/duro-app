@@ -342,4 +342,11 @@ describe("renewClientCertificate", () => {
 
     expect((await renew()).status).toBe("renewed")
   })
+
+  it("releases the locks it took when a later lock is unreadable", async () => {
+    fs.writeFileSync(`${files.key}.lock`, "not a lock")
+
+    expect((await renew()).status).toBe("renewal_in_progress")
+    expect(fs.existsSync(`${files.cert}.lock`)).toBe(false)
+  })
 })

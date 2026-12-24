@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
-import { Effect, Layer, ManagedRuntime } from "effect"
+import { Effect, Fiber, Layer, ManagedRuntime, Option, TestClock, TestContext } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import * as crypto from "node:crypto"
 import forge from "node-forge"
@@ -326,41 +326,60 @@ describe("collectRenewal", () => {
   /** Collect with the CA's revocations recorded, and the given fault injected. */
   async function collectWith(
     opened: { requestId: string; collectSecret: string },
-    fault: { duringIssue?: string; storeFails?: boolean },
+    fault: { duringIssue?: string; storeFails?: boolean; revokeHangs?: boolean },
   ) {
     const revoked: string[] = []
-    const outcome = await run(
-      Effect.gen(function* () {
-        const issuer = yield* CertPemIssuer
-        const repo = yield* CertificateRepo
-        const manager = yield* CertManager
-        const sql = yield* SqlClient.SqlClient
-        return yield* collectRenewal(old, opened.requestId, opened.collectSecret).pipe(
-          Effect.provideService(CertPemIssuer, {
-            issuePem: (email) =>
-              issuer
-                .issuePem(email)
-                .pipe(
-                  Effect.tap(() =>
-                    (fault.duringIssue ? sql.unsafe(fault.duringIssue) : Effect.void).pipe(Effect.orDie),
-                  ),
-                ),
-          }),
-          Effect.provideService(CertificateRepo, {
-            ...repo,
-            store: fault.storeFails
-              ? () => Effect.fail({ _tag: "CertificateRepoError", message: "disk full" } as never)
-              : repo.store,
-          }),
-          Effect.provideService(CertManager, {
-            ...manager,
-            revokeCert: (serial) => Effect.sync(() => void revoked.push(serial)),
-          }),
-        )
-      }),
-    )
+    const collect = Effect.gen(function* () {
+      const issuer = yield* CertPemIssuer
+      const repo = yield* CertificateRepo
+      const manager = yield* CertManager
+      const sql = yield* SqlClient.SqlClient
+      return yield* collectRenewal(old, opened.requestId, opened.collectSecret).pipe(
+        Effect.provideService(CertPemIssuer, {
+          issuePem: (email) =>
+            issuer
+              .issuePem(email)
+              .pipe(
+                Effect.tap(() => (fault.duringIssue ? sql.unsafe(fault.duringIssue) : Effect.void).pipe(Effect.orDie)),
+              ),
+        }),
+        Effect.provideService(CertificateRepo, {
+          ...repo,
+          store: fault.storeFails
+            ? () => Effect.fail({ _tag: "CertificateRepoError", message: "disk full" } as never)
+            : repo.store,
+        }),
+        Effect.provideService(CertManager, {
+          ...manager,
+          revokeCert: (serial) =>
+            Effect.sync(() => void revoked.push(serial)).pipe(
+              Effect.zipRight(fault.revokeHangs ? Effect.never : Effect.void),
+            ),
+        }),
+      )
+    })
+    const outcome = await run(fault.revokeHangs ? onTestClock(collect) : collect)
     return { outcome, revoked }
   }
+
+  /**
+   * Runs `effect` on the test clock, moving it a second at a time until the
+   * effect ends. The database answers in real time, so the clock moves only
+   * between real-time pauses, and at most two minutes of test time pass.
+   */
+  const onTestClock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+      // The guard checks validity against the clock, which starts at 1970.
+      yield* TestClock.setTime(Date.now())
+      const fiber = yield* Effect.fork(effect)
+      for (let second = 0; second < 120; second++) {
+        const done = yield* Fiber.poll(fiber)
+        if (Option.isSome(done)) break
+        yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 5)))
+        yield* TestClock.adjust("1 second")
+      }
+      return yield* Fiber.join(fiber)
+    }).pipe(Effect.provide(TestContext.TestContext))
 
   it("revokes the new serial and returns no key when the row cannot be stored", async () => {
     await seed()
@@ -387,6 +406,16 @@ describe("collectRenewal", () => {
     expect(outcome).toEqual({ _tag: "Unauthorized" })
     expect(revoked).toHaveLength(1)
     expect(await successorRows()).toHaveLength(0)
+  })
+
+  it("gives up on a hung revocation of a discarded successor after 15 seconds", async () => {
+    await seed()
+    const opened = await approved()
+
+    const { outcome, revoked } = await collectWith(opened, { storeFails: true, revokeHangs: true })
+
+    expect(outcome).toEqual({ _tag: "IssueFailed" })
+    expect(revoked).toHaveLength(1)
   })
 
   it("leaves the request approved when the CA refuses to issue", async () => {

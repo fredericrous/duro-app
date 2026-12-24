@@ -19,6 +19,9 @@ const RUNBOOK = "~/Developer/Perso/homelab/docs/operations/mtls-breakglass.md"
 const MINT_COMMAND = "cd ~/Developer/Perso/homelab/bootstrap && go run ./cmd/bootstrap recover nas mtls-breakglass"
 const STEPS = ["requested", "collected", "proven", "installed", "imported", "confirmed"]
 const REQUEST_TIMEOUT_MS = 15_000
+// Collect waits for Vault (15 s on the server) and may queue behind another
+// renewal; giving up earlier would lose a key the server already handed out.
+const COLLECT_TIMEOUT_MS = 60_000
 const COMMAND_TIMEOUT_MS = 30_000
 const POLL_BUDGET_MS = 45_000
 const MAX_BODY_BYTES = 256 * 1024
@@ -199,17 +202,22 @@ function acquireFile(lock) {
 function acquireLocks(paths) {
   const releases = []
   const release = () => releases.forEach((free) => free())
-  for (const file of [paths.cert, paths.key, paths.pem].sort()) {
-    const free = acquireFile(`${file}.lock`)
-    if (!free) {
-      release()
-      throw new RenewalError(
-        "renewal_in_progress",
-        `Another renewal holds ${file}.lock; this call changed nothing.`,
-        `Wait for it to finish, then retry. If no renewal is running, remove ${file}.lock.`,
-      )
+  try {
+    for (const file of [paths.cert, paths.key, paths.pem].sort()) {
+      const free = acquireFile(`${file}.lock`)
+      if (!free) {
+        throw new RenewalError(
+          "renewal_in_progress",
+          `Another renewal holds ${file}.lock; this call changed nothing.`,
+          `Wait for it to finish, then retry. If no renewal is running, remove ${file}.lock.`,
+        )
+      }
+      releases.push(free)
     }
-    releases.push(free)
+  } catch (error) {
+    // A lock that throws (unreadable, EACCES) must not strand the ones already taken.
+    release()
+    throw error
   }
   return release
 }
@@ -279,7 +287,7 @@ function describeState(paths) {
 // --- HTTPS ------------------------------------------------------------------
 
 /** One request on its own agent, presenting the pair in `identity`. */
-function request(context, identity, method, pathname, headers = {}) {
+function request(context, identity, method, pathname, headers = {}, timeoutMs = context.requestTimeoutMs) {
   const url = new URL(pathname, context.baseUrl)
   const agent = new https.Agent({ ...identity, ca: context.ca, keepAlive: false })
   return new Promise((resolve, reject) => {
@@ -289,7 +297,7 @@ function request(context, identity, method, pathname, headers = {}) {
       )
     const outgoing = https.request(
       url,
-      { method, headers, agent, signal: AbortSignal.timeout(context.requestTimeoutMs) },
+      { method, headers, agent, signal: AbortSignal.timeout(timeoutMs) },
       (response) => {
         const chunks = []
         let size = 0
@@ -317,11 +325,12 @@ function request(context, identity, method, pathname, headers = {}) {
 
 const identityFrom = (certFile, keyFile) => ({ cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) })
 
-const unauthorized = (paths, serial) =>
+const unauthorized = (paths, serial, marker = null) =>
   new RenewalError(
     "unauthorized",
     `duro answered 401 to the certificate ${paths.cert}, serial ${serial}.`,
-    "Check that this certificate is valid and not revoked, and that duro's gateway route is deployed.",
+    "Check that this certificate is valid and not revoked, and that duro's gateway route is deployed." +
+      (marker ? ` If the request itself is gone, remove ${marker} to start over.` : ""),
   )
 
 const unexpected = (what, response) =>
@@ -407,6 +416,7 @@ async function pollCollect(context, paths, marker) {
       "GET",
       `/api/cert/renew/${marker.requestId}`,
       { "x-renewal-secret": marker.collectSecret },
+      context.collectTimeoutMs,
     )
     if (response.status !== 202) return response
     const retryAfter = Number(response.headers["retry-after"])
@@ -448,7 +458,7 @@ async function collect(context, paths, marker) {
       "Call duro_renew_cert again to open a new request (a cooldown may apply).",
     )
   }
-  if (response.status === 401) throw unauthorized(paths, marker.oldSerial)
+  if (response.status === 401) throw unauthorized(paths, marker.oldSerial, paths.marker)
   if (response.status === 409) {
     throw new RenewalError("cooldown", "duro refused to issue yet.", `Retry after ${response.body?.nextAvailable}.`)
   }
@@ -644,6 +654,7 @@ export async function renewClientCertificate({ certPath, keyPath, keychain = tru
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     pollBudgetMs: POLL_BUDGET_MS,
     requestTimeoutMs: REQUEST_TIMEOUT_MS,
+    collectTimeoutMs: COLLECT_TIMEOUT_MS,
     checkpoint: () => {},
     ...dependencies,
   }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react"
+import { useEffect, useRef, type ReactElement, type ReactNode } from "react"
 import { css, html } from "react-strict-dom"
 import { useTranslation } from "react-i18next"
 import { Form, useNavigation } from "react-router"
@@ -97,7 +97,13 @@ export async function action({ params, request }: Route.ActionArgs) {
 function DecisionForm({ intent, submitting }: { intent: "approve" | "deny"; submitting: boolean }) {
   const { t } = useTranslation()
   return (
-    <Form method="post">
+    <Form
+      method="post"
+      // One decision at a time: a second press while one is in flight sends nothing.
+      onSubmit={(event) => {
+        if (submitting) event.preventDefault()
+      }}
+    >
       <html.input type="hidden" name="intent" value={intent} />
       <Button
         type="submit"
@@ -143,7 +149,12 @@ function PendingRequest({
         {t("certApprove.warning")}
       </Callout>
       {signedInAgain && <Callout variant="info">{t("certApprove.signedInAgain")}</Callout>}
-      {failed && <Callout variant="error">{t("certApprove.failed")}</Callout>}
+      {failed && !submitting && (
+        // Callout is a note, not a live region: the alert role announces each failure.
+        <html.div role="alert">
+          <Callout variant="error">{t("certApprove.failed")}</Callout>
+        </html.div>
+      )}
       <Stack gap="sm">
         <Detail label={t("certApprove.device")}>
           <Text>{renewal.deviceLabel ?? t("certApprove.unnamedDevice")}</Text>
@@ -163,19 +174,25 @@ function PendingRequest({
       <Text as="p" color="muted">
         {t("certApprove.expiresIn", { count: renewal.minutesLeft })}
       </Text>
-      <Stack gap="sm">
-        <DecisionForm intent="approve" submitting={submitting} />
-        <DecisionForm intent="deny" submitting={submitting} />
-      </Stack>
+      <html.div aria-busy={submitting}>
+        <Stack gap="sm">
+          <DecisionForm intent="approve" submitting={submitting} />
+          <DecisionForm intent="deny" submitting={submitting} />
+        </Stack>
+      </html.div>
     </Stack>
   )
 }
 
-function DecidedRequest({ state }: { state: "approved" | "denied" | "collected" }) {
+function DecidedRequest({ state }: { state: "approved" | "denied" | "collected" }): ReactElement {
   const { t } = useTranslation()
   return (
     <CenteredCardPage>
-      <StatusIcon name="check-done" variant={state === "denied" ? "info" : "success"} />
+      {state === "denied" ? (
+        <StatusIcon name="x-circle" variant="info" />
+      ) : (
+        <StatusIcon name="check-done" variant="success" />
+      )}
       <Stack gap="lg">
         <Stack gap="sm">
           <StepHeading focus>{t(`certApprove.${state}.title`)}</StepHeading>
@@ -187,17 +204,15 @@ function DecidedRequest({ state }: { state: "approved" | "denied" | "collected" 
   )
 }
 
-function ExpiredRequest() {
+function ExpiredRequest(): ReactElement {
   const { t } = useTranslation()
   const container = useRef<HTMLDivElement | null>(null)
-  // ErrorCard renders its own heading and takes no ref: focus it from outside.
+  // The card's wrapper takes focus, as StepHeading's does in the decided states.
   useEffect(() => {
-    const heading = container.current?.querySelector("h1")
-    heading?.setAttribute("tabindex", "-1")
-    heading?.focus()
+    container.current?.focus()
   }, [])
   return (
-    <html.div ref={container}>
+    <html.div ref={container} tabIndex={-1}>
       <ErrorCard
         icon="clock"
         tone="warning"
@@ -208,7 +223,7 @@ function ExpiredRequest() {
   )
 }
 
-export default function CertApprovePage({ loaderData, actionData }: Route.ComponentProps) {
+export default function CertApprovePage({ loaderData, actionData }: Route.ComponentProps): ReactElement {
   const { t } = useTranslation()
   if (loaderData.view === "still-stale") {
     return (

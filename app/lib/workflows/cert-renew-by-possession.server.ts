@@ -278,6 +278,9 @@ const discardSuccessor = (serialNumber: string) =>
     const certRepo = yield* CertificateRepo
     yield* certRepo.markRevokePending(serialNumber).pipe(Effect.ignoreLogged)
     yield* certManager.revokeCert(serialNumber).pipe(
+      // This runs in an onError finalizer, which is uninterruptible: without this,
+      // the timeout could not cut a hung Vault call and the collect would wait on it.
+      Effect.interruptible,
       Effect.timeout("15 seconds"),
       Effect.zipRight(certRepo.markRevokeCompleted(serialNumber)),
       Effect.catchAll((e) =>

@@ -1679,7 +1679,7 @@
     },
     "expired": {
       "title": "Cette demande a expiré",
-      "message": "Relancez duro_renew_cert."
+      "message": "Relancez duro_renew_cert dans votre session d'agent. Rien n'a été émis."
     },
     "closeTab": "Il n’y a plus rien à faire ici. Vous pouvez fermer cet onglet.",
     "stale": {

@@ -11,8 +11,8 @@ vi.mock("~/lib/runtime.server", () => ({ runEffect: vi.fn() }))
 // session.server.test.ts and auth.callback.test.ts.
 vi.mock("~/lib/session.server", () => {
   const read = (request: Request, name: string) => {
-    const value = request.headers.get("cookie")?.match(new RegExp(`${name}=([^;]*)`))?.[1]
-    return value ? JSON.parse(decodeURIComponent(value)) : null
+    const encodedCookie = request.headers.get("cookie")?.match(new RegExp(`${name}=([^;]*)`))?.[1]
+    return encodedCookie ? JSON.parse(decodeURIComponent(encodedCookie)) : null
   }
   const write = (name: string, data: unknown) => `${name}=${encodeURIComponent(JSON.stringify(data))}`
   return {
@@ -151,8 +151,8 @@ describe("/cert/approve/:id access", () => {
   })
 
   it.each(staleLogins)("sends %s to log in again, back to the page path", async (_, overrides) => {
-    const result = await load({ cookie: await cookieOf(overrides()) })
-    expect(await freshLoginRedirect(expectResponse(result))).toEqual({
+    const routeResponse = await load({ cookie: await cookieOf(overrides()) })
+    expect(await freshLoginRedirect(expectResponse(routeResponse))).toEqual({
       maxAge: "0",
       prompt: "login",
       returnUrl: `${PAGE}?signin=view`,
@@ -160,31 +160,35 @@ describe("/cert/approve/:id access", () => {
   })
 
   it("asks a visitor without a session for a fresh login", async () => {
-    const result = await load({ cookie: "none=1" })
-    expect((await freshLoginRedirect(expectResponse(result))).returnUrl).toBe(`${PAGE}?signin=view`)
+    const routeResponse = await load({ cookie: "none=1" })
+    expect((await freshLoginRedirect(expectResponse(routeResponse))).returnUrl).toBe(`${PAGE}?signin=view`)
   })
 
   it.each(["authenticated", "anonymous"])("does not redirect a still-stale %s return again", async (who) => {
     const cookie = who === "anonymous" ? "none=1" : await cookieOf({ amr: ["pwd"] })
-    const result = await load({ cookie, search: "?signin=view" })
-    expect(expectData<{ view: string }>(result).view).toBe("still-stale")
+    const routeResponse = await load({ cookie, search: "?signin=view" })
+    expect(expectData<{ view: string }>(routeResponse).view).toBe("still-stale")
   })
 
   it("changes nothing on a stale POST and sends the person to log in again", async () => {
-    const result = await submit("approve", { cookie: await cookieOf({ authTime: secondsAgo(6 * 60) }) })
-    expect((await freshLoginRedirect(expectResponse(result))).returnUrl).toBe(`${PAGE}?signin=decide`)
+    const routeResponse = await submit("approve", { cookie: await cookieOf({ authTime: secondsAgo(6 * 60) }) })
+    expect((await freshLoginRedirect(expectResponse(routeResponse))).returnUrl).toBe(`${PAGE}?signin=decide`)
     expect(await stateOf()).toBe("pending")
   })
 
   it.each(["https://evil.daddyshome.fr", "null"])("changes nothing from the origin %s", async (origin) => {
-    const result = await submit("approve", { origin })
-    expect(expectResponse(result).status).toBe(403)
+    const routeResponse = await submit("approve", { origin })
+    expect(expectResponse(routeResponse).status).toBe(403)
     expect(await stateOf()).toBe("pending")
   })
 })
 
 /** The page, served by the real loader and action for a freshly signed-in owner. */
-function renderPage(search = "") {
+function renderPage(
+  search = "",
+  action = async ({ request }: { request: Request }) =>
+    expectData(await submit(String((await request.formData()).get("intent")))),
+) {
   const Stub = createRoutesStub([
     {
       path: "/cert/approve/:id",
@@ -196,8 +200,7 @@ function renderPage(search = "") {
       },
       HydrateFallback: () => null,
       loader: async () => expectData(await load({ search })),
-      action: async ({ request }: { request: Request }) =>
-        expectData(await submit(String((await request.formData()).get("intent")))),
+      action,
     },
   ])
   render(<Stub initialEntries={[PAGE]} />)
@@ -232,6 +235,25 @@ describe("/cert/approve/:id page", () => {
     expect(await stateOf()).toBe(state)
   })
 
+  it("announces a failed decision and keeps the request pending", async () => {
+    renderPage("", async () => ({ failed: true }))
+    await userEvent.click(await screen.findByRole("button", { name: t("certApprove.approve") }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(t("certApprove.failed"))
+    expect(await stateOf()).toBe("pending")
+  })
+
+  it("sends one decision while another is in flight", async () => {
+    const decisions: string[] = []
+    renderPage("", async ({ request }) => {
+      decisions.push(String((await request.formData()).get("intent")))
+      return new Promise<never>(() => {})
+    })
+    await userEvent.click(await screen.findByRole("button", { name: t("certApprove.approve") }))
+    await waitFor(() => expect(decisions).toEqual(["approve"]))
+    await userEvent.click(screen.getByRole("button", { name: t("certApprove.deny") }))
+    expect(decisions).toEqual(["approve"])
+  })
+
   it("renders a collected request", async () => {
     await query("UPDATE cert_renewal_requests SET state = 'collected'")
     renderPage()
@@ -245,6 +267,8 @@ describe("/cert/approve/:id page", () => {
     const heading = await screen.findByRole("heading", { name: t("certApprove.expired.title") })
     expect(screen.getByText(t("certApprove.expired.message"))).toBeInTheDocument()
     expect(screen.queryByRole("button")).not.toBeInTheDocument()
-    await waitFor(() => expect(heading).toHaveFocus())
+    // The card's wrapper holds focus, so no ring is drawn around the heading text.
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body))
+    expect(document.activeElement).toContainElement(heading)
   })
 })

@@ -66,11 +66,11 @@ describe("OidcClient (Dev) — auth flow", () => {
   })
 
   it("buildAuthRequest sends max_age and prompt when asked", async () => {
-    const result = await rt.runPromise(
+    const authRequest = await rt.runPromise(
       Effect.flatMap(OidcClient, (c) => c.buildAuthRequest({ maxAge: 0, prompt: "login" })),
     )
-    expect(result.authorizationUrl.searchParams.get("max_age")).toBe("0")
-    expect(result.authorizationUrl.searchParams.get("prompt")).toBe("login")
+    expect(authRequest.authorizationUrl.searchParams.get("max_age")).toBe("0")
+    expect(authRequest.authorizationUrl.searchParams.get("prompt")).toBe("login")
   })
 
   it("exchangeCode resolves to the dev user with admin group memberships", async () => {
