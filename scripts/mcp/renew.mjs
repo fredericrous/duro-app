@@ -297,7 +297,7 @@ function request(context, identity, method, pathname, headers = {}, timeoutMs = 
       )
     const outgoing = https.request(
       url,
-      { method, headers, agent, signal: AbortSignal.timeout(timeoutMs) },
+      { method, headers, agent, signal: context.timeoutSignal(timeoutMs, pathname) },
       (response) => {
         const chunks = []
         let size = 0
@@ -655,6 +655,7 @@ export async function renewClientCertificate({ certPath, keyPath, keychain = tru
     pollBudgetMs: POLL_BUDGET_MS,
     requestTimeoutMs: REQUEST_TIMEOUT_MS,
     collectTimeoutMs: COLLECT_TIMEOUT_MS,
+    timeoutSignal: (ms) => AbortSignal.timeout(ms),
     checkpoint: () => {},
     ...dependencies,
   }

@@ -343,6 +343,21 @@ describe("renewClientCertificate", () => {
     expect((await renew()).status).toBe("renewed")
   })
 
+  it("gives collect its own deadline, longer than the other requests'", async () => {
+    const deadlines = []
+    const timeoutSignal = (ms, pathname) => {
+      deadlines.push([pathname, ms])
+      return AbortSignal.timeout(ms)
+    }
+
+    expect((await renew({ timeoutSignal })).status).toBe("renewed")
+    const collect = deadlines.filter(([pathname]) => pathname === "/api/cert/renew/abc123")
+    const others = deadlines.filter(([pathname]) => pathname !== "/api/cert/renew/abc123")
+    expect(collect.length).toBeGreaterThan(0)
+    expect(collect.every(([, ms]) => ms === 60_000)).toBe(true)
+    expect(others.every(([, ms]) => ms === 15_000)).toBe(true)
+  })
+
   it("releases the locks it took when a later lock is unreadable", async () => {
     fs.writeFileSync(`${files.key}.lock`, "not a lock")
 

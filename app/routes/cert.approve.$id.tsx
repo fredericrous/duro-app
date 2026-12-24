@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactElement, type ReactNode } from "react"
+import type { ReactElement, ReactNode } from "react"
 import { css, html } from "react-strict-dom"
 import { useTranslation } from "react-i18next"
 import { Form, useNavigation } from "react-router"
@@ -105,12 +105,7 @@ function DecisionForm({ intent, submitting }: { intent: "approve" | "deny"; subm
       }}
     >
       <html.input type="hidden" name="intent" value={intent} />
-      <Button
-        type="submit"
-        variant={intent === "approve" ? "primary" : "secondary"}
-        fullWidth
-        aria-disabled={submitting}
-      >
+      <Button type="submit" variant={intent === "approve" ? "primary" : "secondary"} fullWidth>
         {t(intent === "approve" ? "certApprove.approve" : "certApprove.deny")}
       </Button>
     </Form>
@@ -206,20 +201,14 @@ function DecidedRequest({ state }: { state: "approved" | "denied" | "collected" 
 
 function ExpiredRequest(): ReactElement {
   const { t } = useTranslation()
-  const container = useRef<HTMLDivElement | null>(null)
-  // The card's wrapper takes focus, as StepHeading's does in the decided states.
-  useEffect(() => {
-    container.current?.focus()
-  }, [])
   return (
-    <html.div ref={container} tabIndex={-1}>
-      <ErrorCard
-        icon="clock"
-        tone="warning"
-        title={t("certApprove.expired.title")}
-        message={t("certApprove.expired.message")}
-      />
-    </html.div>
+    <ErrorCard
+      icon="clock"
+      tone="warning"
+      title={t("certApprove.expired.title")}
+      message={t("certApprove.expired.message")}
+      focusTitle
+    />
   )
 }
 

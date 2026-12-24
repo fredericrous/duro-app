@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
-import { Effect, Fiber, Layer, ManagedRuntime, Option, TestClock, TestContext } from "effect"
+import { Deferred, Effect, Fiber, Layer, ManagedRuntime, TestClock, TestContext } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import * as crypto from "node:crypto"
 import forge from "node-forge"
@@ -329,55 +329,61 @@ describe("collectRenewal", () => {
     fault: { duringIssue?: string; storeFails?: boolean; revokeHangs?: boolean },
   ) {
     const revoked: string[] = []
-    const collect = Effect.gen(function* () {
-      const issuer = yield* CertPemIssuer
-      const repo = yield* CertificateRepo
-      const manager = yield* CertManager
-      const sql = yield* SqlClient.SqlClient
-      return yield* collectRenewal(old, opened.requestId, opened.collectSecret).pipe(
-        Effect.provideService(CertPemIssuer, {
-          issuePem: (email) =>
-            issuer
-              .issuePem(email)
-              .pipe(
-                Effect.tap(() => (fault.duringIssue ? sql.unsafe(fault.duringIssue) : Effect.void).pipe(Effect.orDie)),
+    // `revokeCalled`, when given, is completed as the CA is asked to revoke, which then never answers.
+    const collect = (revokeCalled?: Deferred.Deferred<void>) =>
+      Effect.gen(function* () {
+        const issuer = yield* CertPemIssuer
+        const repo = yield* CertificateRepo
+        const manager = yield* CertManager
+        const sql = yield* SqlClient.SqlClient
+        return yield* collectRenewal(old, opened.requestId, opened.collectSecret).pipe(
+          Effect.provideService(CertPemIssuer, {
+            issuePem: (email) =>
+              issuer
+                .issuePem(email)
+                .pipe(
+                  Effect.tap(() =>
+                    (fault.duringIssue ? sql.unsafe(fault.duringIssue) : Effect.void).pipe(Effect.orDie),
+                  ),
+                ),
+          }),
+          Effect.provideService(CertificateRepo, {
+            ...repo,
+            store: fault.storeFails
+              ? () => Effect.fail({ _tag: "CertificateRepoError", message: "disk full" } as never)
+              : repo.store,
+          }),
+          Effect.provideService(CertManager, {
+            ...manager,
+            revokeCert: (serial) =>
+              Effect.sync(() => void revoked.push(serial)).pipe(
+                Effect.zipRight(
+                  revokeCalled
+                    ? Deferred.succeed(revokeCalled, undefined).pipe(Effect.zipRight(Effect.never))
+                    : Effect.void,
+                ),
               ),
-        }),
-        Effect.provideService(CertificateRepo, {
-          ...repo,
-          store: fault.storeFails
-            ? () => Effect.fail({ _tag: "CertificateRepoError", message: "disk full" } as never)
-            : repo.store,
-        }),
-        Effect.provideService(CertManager, {
-          ...manager,
-          revokeCert: (serial) =>
-            Effect.sync(() => void revoked.push(serial)).pipe(
-              Effect.zipRight(fault.revokeHangs ? Effect.never : Effect.void),
-            ),
-        }),
-      )
-    })
-    const outcome = await run(fault.revokeHangs ? onTestClock(collect) : collect)
+          }),
+        )
+      })
+    const outcome = await run(fault.revokeHangs ? withHungRevoke(collect) : collect())
     return { outcome, revoked }
   }
 
   /**
-   * Runs `effect` on the test clock, moving it a second at a time until the
-   * effect ends. The database answers in real time, so the clock moves only
-   * between real-time pauses, and at most two minutes of test time pass.
+   * Runs a collect on the test clock whose revocation never answers: once the
+   * CA is asked to revoke and the revoke's timeout is waiting, moves the clock
+   * past 15 seconds.
    */
-  const onTestClock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  const withHungRevoke = <A, E, R>(collect: (revokeCalled: Deferred.Deferred<void>) => Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
       // The guard checks validity against the clock, which starts at 1970.
       yield* TestClock.setTime(Date.now())
-      const fiber = yield* Effect.fork(effect)
-      for (let second = 0; second < 120; second++) {
-        const done = yield* Fiber.poll(fiber)
-        if (Option.isSome(done)) break
-        yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 5)))
-        yield* TestClock.adjust("1 second")
-      }
+      const revokeCalled = yield* Deferred.make<void>()
+      const fiber = yield* Effect.fork(collect(revokeCalled))
+      yield* Deferred.await(revokeCalled)
+      while ((yield* TestClock.sleeps()).length === 0) yield* Effect.yieldNow()
+      yield* TestClock.adjust("15 seconds")
       return yield* Fiber.join(fiber)
     }).pipe(Effect.provide(TestContext.TestContext))
 

@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Effect, Layer, ManagedRuntime } from "effect"
 import { createRoutesStub, useActionData, useLoaderData } from "react-router"
@@ -243,15 +243,17 @@ describe("/cert/approve/:id page", () => {
   })
 
   it("sends one decision while another is in flight", async () => {
-    const decisions: string[] = []
-    renderPage("", async ({ request }) => {
-      decisions.push(String((await request.formData()).get("intent")))
+    let actionCalls = 0
+    // Counted on entry, before any await, so a second submission cannot land after the assertion.
+    renderPage("", () => {
+      actionCalls += 1
       return new Promise<never>(() => {})
     })
     await userEvent.click(await screen.findByRole("button", { name: t("certApprove.approve") }))
-    await waitFor(() => expect(decisions).toEqual(["approve"]))
+    await waitFor(() => expect(actionCalls).toBe(1))
     await userEvent.click(screen.getByRole("button", { name: t("certApprove.deny") }))
-    expect(decisions).toEqual(["approve"])
+    await act(async () => {})
+    expect(actionCalls).toBe(1)
   })
 
   it("renders a collected request", async () => {
@@ -267,8 +269,6 @@ describe("/cert/approve/:id page", () => {
     const heading = await screen.findByRole("heading", { name: t("certApprove.expired.title") })
     expect(screen.getByText(t("certApprove.expired.message"))).toBeInTheDocument()
     expect(screen.queryByRole("button")).not.toBeInTheDocument()
-    // The card's wrapper holds focus, so no ring is drawn around the heading text.
-    await waitFor(() => expect(document.activeElement).not.toBe(document.body))
-    expect(document.activeElement).toContainElement(heading)
+    await waitFor(() => expect(heading.parentElement).toHaveFocus())
   })
 })
