@@ -1,4 +1,4 @@
-import { Context, Effect, Data, Layer, Config, Redacted } from "effect"
+import { Clock, Context, Effect, Data, Layer, Config, Redacted } from "effect"
 import * as client from "openid-client"
 
 export interface OidcUser {
@@ -6,6 +6,16 @@ export interface OidcUser {
   name: string
   email: string
   groups: string[]
+  /** ID token `auth_time` (seconds since the epoch): when the person last authenticated. Null when the token has none. */
+  authTime: number | null
+  /** ID token `amr`: how they authenticated. Empty when the token has none. */
+  amr: string[]
+}
+
+/** Asks the identity provider to authenticate the person again instead of reusing its session. */
+export interface AuthRequestOptions {
+  readonly maxAge?: number
+  readonly prompt?: "login"
 }
 
 export class OidcError extends Data.TaggedError("OidcError")<{
@@ -16,10 +26,9 @@ export class OidcError extends Data.TaggedError("OidcError")<{
 export class OidcClient extends Context.Tag("OidcClient")<
   OidcClient,
   {
-    readonly buildAuthRequest: () => Effect.Effect<
-      { authorizationUrl: URL; codeVerifier: string; state: string },
-      OidcError
-    >
+    readonly buildAuthRequest: (
+      options?: AuthRequestOptions,
+    ) => Effect.Effect<{ authorizationUrl: URL; codeVerifier: string; state: string }, OidcError>
     readonly exchangeCode: (
       callbackUrl: URL,
       codeVerifier: string,
@@ -29,20 +38,29 @@ export class OidcClient extends Context.Tag("OidcClient")<
   }
 >() {}
 
+const authParameters = (options: AuthRequestOptions = {}): Record<string, string> => ({
+  ...(options.maxAge === undefined ? {} : { max_age: String(options.maxAge) }),
+  ...(options.prompt === undefined ? {} : { prompt: options.prompt }),
+})
+
 export const OidcClientDev = Layer.succeed(OidcClient, {
-  buildAuthRequest: () =>
-    Effect.succeed({
-      authorizationUrl: new URL("http://localhost/auth/dev"),
-      codeVerifier: "dev-verifier",
-      state: "dev-state",
+  buildAuthRequest: (options) =>
+    Effect.sync(() => {
+      const authorizationUrl = new URL("http://localhost/auth/dev")
+      for (const [name, value] of Object.entries(authParameters(options))) {
+        authorizationUrl.searchParams.set(name, value)
+      }
+      return { authorizationUrl, codeVerifier: "dev-verifier", state: "dev-state" }
     }),
   exchangeCode: () =>
-    Effect.succeed({
+    Effect.map(Clock.currentTimeMillis, (now) => ({
       sub: "dev",
       name: "dev",
       email: "dev@localhost",
       groups: ["family", "media", "lldap_admin"],
-    }),
+      authTime: Math.floor(now / 1000),
+      amr: ["pwd", "mfa"],
+    })),
   getEndSessionUrl: () => Effect.succeed("/"),
 })
 
@@ -82,7 +100,7 @@ export const OidcClientLive = Layer.effect(
           })
 
     return {
-      buildAuthRequest: () =>
+      buildAuthRequest: (options?: AuthRequestOptions) =>
         Effect.gen(function* () {
           const config = yield* getConfig()
           const redirectUri = yield* requireConfig("OIDC_REDIRECT_URI")
@@ -99,6 +117,7 @@ export const OidcClientLive = Layer.effect(
             code_challenge: codeChallenge,
             code_challenge_method: "S256",
             state,
+            ...authParameters(options),
           })
 
           return { authorizationUrl, codeVerifier, state }
@@ -125,6 +144,8 @@ export const OidcClientLive = Layer.effect(
             name: (claims.preferred_username ?? claims.name ?? claims.sub) as string,
             email: (claims.email ?? "") as string,
             groups: (claims.groups ?? []) as string[],
+            authTime: typeof claims.auth_time === "number" ? claims.auth_time : null,
+            amr: Array.isArray(claims.amr) ? claims.amr.filter((m): m is string => typeof m === "string") : [],
           }
         }),
 

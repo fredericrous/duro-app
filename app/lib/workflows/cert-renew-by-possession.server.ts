@@ -462,6 +462,45 @@ export const confirmRenewal = (credentials: PresentedCredentials) =>
     return (revoked._tag === "Revoked" ? { _tag: "Revoked" } : { _tag: "RevocationPending" }) satisfies ConfirmOutcome
   })
 
+/** What the owner's approval page shows of a request. */
+export interface RenewalApproval {
+  readonly state: RenewalRequest["state"]
+  readonly createdAt: Date
+  readonly userCode: string
+  readonly requesterIp: string | null
+  readonly deviceLabel: string | null
+  readonly serialNumber: string
+  readonly certificateExpiresAt: Date
+  readonly minutesLeft: number
+  readonly daysUntilCertificateExpiry: number
+}
+
+/** The request as its owner sees it, or null when unknown or another user's. */
+export const findRenewalForOwner = (requestId: string, userId: string) =>
+  Effect.gen(function* () {
+    const requests = yield* CertRenewalRequestRepo
+    const certRepo = yield* CertificateRepo
+    const request = yield* requests.findById(requestId)
+    if (!request || request.userId !== userId) return null
+    const cert = yield* certRepo.findBySerial(request.predecessorSerial)
+    if (!cert) return null
+
+    const now = yield* Clock.currentTimeMillis
+    const live = request.state === "pending" || request.state === "approved"
+    const certificateExpiresAt = new Date(cert.expiresAt)
+    return {
+      state: live && request.expiresAt.getTime() <= now ? "expired" : request.state,
+      createdAt: request.createdAt,
+      userCode: formatUserCode(request.userCode),
+      requesterIp: request.requesterIp,
+      deviceLabel: cert.label,
+      serialNumber: request.predecessorSerial,
+      certificateExpiresAt,
+      minutesLeft: Math.max(0, Math.ceil((request.expiresAt.getTime() - now) / 60_000)),
+      daysUntilCertificateExpiry: Math.max(0, Math.floor((certificateExpiresAt.getTime() - now) / DAY_MS)),
+    } satisfies RenewalApproval
+  })
+
 const decide = (requestId: string, userId: string, state: "approved" | "denied") =>
   Effect.gen(function* () {
     const requests = yield* CertRenewalRequestRepo

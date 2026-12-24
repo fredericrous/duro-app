@@ -1649,5 +1649,43 @@
     "title": "Sign-in couldn't be completed",
     "message": "Something went wrong while finishing your sign-in. This can happen if the page sat too long. Please try signing in again.",
     "retry": "Try signing in again"
+  },
+  "certApprove": {
+    "title": "Approve certificate renewal?",
+    "warning": "Approve only if you started this renewal and this code matches the one in your agent session. Otherwise, deny.",
+    "device": "Device",
+    "unnamedDevice": "Unnamed device",
+    "currentCertificate": "Current certificate",
+    "certificateExpires_one": "expires {{date}}, in {{count}} day",
+    "certificateExpires_other": "expires {{date}}, in {{count}} days",
+    "requestedFrom": "Requested from",
+    "unknownAddress": "Unknown address",
+    "expiresIn": "Expires in {{count}} min",
+    "approve": "Approve renewal",
+    "deny": "Deny request",
+    "signedInAgain": "You signed in again. Choose Approve or Deny.",
+    "failed": "That did not work. The request is still pending; try again.",
+    "approved": {
+      "title": "Approved",
+      "message": "Go back to your agent session; it finishes the renewal."
+    },
+    "denied": {
+      "title": "Denied",
+      "message": "Nothing was issued."
+    },
+    "collected": {
+      "title": "Collected",
+      "message": "The certificate was handed out."
+    },
+    "expired": {
+      "title": "This request expired",
+      "message": "Run duro_renew_cert again."
+    },
+    "closeTab": "Nothing else to do here. You can close this tab.",
+    "stale": {
+      "title": "Sign-in not confirmed",
+      "message": "Duro could not confirm a fresh two-factor sign-in, so nothing changed.",
+      "retry": "Sign in again"
+    }
   }
 }

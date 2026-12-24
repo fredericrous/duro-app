@@ -49,6 +49,7 @@ export default [
   route("invite/:token/download", "routes/invite.$token.download.ts"),
   route("invite/:token/create-account", "routes/invite-create-account.tsx"),
   route("reinvite/:token", "routes/reinvite.tsx"),
+  route("cert/approve/:id", "routes/cert.approve.$id.tsx"),
   route("cert/:revealToken", "routes/cert.$revealToken.tsx"),
   route("cert/:revealToken/download", "routes/cert.$revealToken.download.ts"),
   route("recover", "routes/recover.tsx"),

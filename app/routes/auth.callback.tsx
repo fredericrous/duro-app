@@ -42,6 +42,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     name: user.name,
     email: user.email,
     groups: user.groups,
+    authTime: user.authTime ?? undefined,
+    amr: user.amr,
   })
 
   const returnUrl = pkce.returnUrl || "/"

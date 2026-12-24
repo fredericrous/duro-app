@@ -1,6 +1,6 @@
 import { Effect } from "effect"
-import { getSession, createPkceCookie } from "./session.server"
-import { OidcClient } from "./services/OidcClient.server"
+import { getSession, createPkceCookie, type SessionData } from "./session.server"
+import { OidcClient, type AuthRequestOptions } from "./services/OidcClient.server"
 import { runEffect } from "./runtime.server"
 import { resolvePendingCertInvite } from "./workflows/invite.server"
 import { isRestricted, presentedCertStatus, type PresentedCertStatus } from "./workflows/presented-cert.server"
@@ -125,22 +125,91 @@ export async function requireAuth(request: Request): Promise<AuthInfo> {
   const certRedirect = await pendingCertRedirect(request)
   if (certRedirect) throw certRedirect
 
+  throw await loginRedirect(new URL(request.url).pathname)
+}
+
+/** The redirect to the identity provider, which brings the person back to `returnUrl`. */
+async function loginRedirect(returnUrl: string, options?: AuthRequestOptions): Promise<Response> {
   const { authorizationUrl, codeVerifier, state } = await runEffect(
     Effect.gen(function* () {
       const oidc = yield* OidcClient
-      return yield* oidc.buildAuthRequest()
+      return yield* oidc.buildAuthRequest(options)
     }).pipe(Effect.orDie), // OIDC misconfig/outage → 500; no in-band fallback exists
   )
-  const returnUrl = new URL(request.url).pathname
   const pkceCookie = await createPkceCookie({ codeVerifier, state, returnUrl })
 
-  throw new Response(null, {
+  return new Response(null, {
     status: 302,
     headers: {
       Location: authorizationUrl.toString(),
       "Set-Cookie": pkceCookie,
     },
   })
+}
+
+/** `amr` values that name a second factor (RFC 8176, plus Authelia's `mfa`). */
+const SECOND_FACTOR_METHODS = ["mfa", "otp", "pop", "hwk", "swk", "sms"]
+export const FRESH_LOGIN_MAX_AGE_MS = 5 * 60 * 1000
+/** How far the identity provider's clock may run behind this one. */
+export const FRESH_LOGIN_CLOCK_SKEW_MS = 30 * 1000
+
+/** Set on the page path a fresh login returns to; its value says what the person was doing. */
+export const FRESH_LOGIN_RETURN_PARAM = "signin"
+
+/**
+ * What needed the fresh login. A `view` that comes back still stale is reported,
+ * never redirected again; a `decide` is the person's own click, so it may.
+ */
+export type FreshLoginPurpose = "view" | "decide"
+
+export interface FreshLoginPage {
+  /** The page to come back to: never the request's own URL, which may be a `.data` one. */
+  readonly pagePath: string
+  readonly purpose: FreshLoginPurpose
+}
+
+export function isFreshSecondFactorLogin(session: SessionData, since: Date, now: number): boolean {
+  if (session.authTime === undefined) return false
+  const authenticatedAt = session.authTime * 1000
+  return (
+    authenticatedAt >= since.getTime() - FRESH_LOGIN_CLOCK_SKEW_MS &&
+    now - authenticatedAt <= FRESH_LOGIN_MAX_AGE_MS &&
+    (session.amr ?? []).some((method) => SECOND_FACTOR_METHODS.includes(method))
+  )
+}
+
+/** Sends the person to log in again, or answers `still-stale` when they just did. */
+async function redirectToFreshLogin(request: Request, page: FreshLoginPage): Promise<"still-stale"> {
+  if (page.purpose === "view" && new URL(request.url).searchParams.has(FRESH_LOGIN_RETURN_PARAM)) return "still-stale"
+  throw await loginRedirect(`${page.pagePath}?${FRESH_LOGIN_RETURN_PARAM}=${page.purpose}`, {
+    maxAge: 0,
+    prompt: "login",
+  })
+}
+
+/**
+ * `requireAuth` for a page that needs a fresh login: who is signed in, before
+ * `requireFreshLogin` judges how recently. No session asks for a fresh login.
+ */
+export async function requireAuthForFreshPage(
+  request: Request,
+  page: FreshLoginPage,
+): Promise<AuthInfo | "still-stale"> {
+  if (!(await getSession(request)) && !isDevServer) return redirectToFreshLogin(request, page)
+  return requireAuth(request)
+}
+
+/**
+ * Require a second-factor login made after `since` and in the last five
+ * minutes. The dev server without a session counts as freshly signed in.
+ */
+export async function requireFreshLogin(
+  request: Request,
+  { since, ...page }: FreshLoginPage & { readonly since: Date },
+): Promise<"fresh" | "still-stale"> {
+  const session = await getSession(request)
+  if (session ? isFreshSecondFactorLogin(session, since, Date.now()) : isDevServer) return "fresh"
+  return redirectToFreshLogin(request, page)
 }
 
 /**
