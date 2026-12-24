@@ -316,6 +316,7 @@ approval code as the artboard does` (36-48 px mono, wide spacing, inset panel).
 - react (sonnet): round 1 approve-with-changes (63k), Delta approve-with-changes (26k), confirming approve (16k): one decision at a time, failure as an alert, expired focus on the title.
 - ui-design (interface-review, opus): round 1 approve-with-changes (98k), Delta and confirming approve-with-changes: denied icon, expired copy and focus fixed; deliberate: `aria-disabled` (above), the brief tool's missing exemption list (no measure added).
 - Browser: CodeFirst order and code styling match at 1120 and 390; Deny verified with Playwright (`attestations/b82caff0d28f/deny-playwright.txt`); the dev-only `DevToolbar` covers the Deny button at 390, which stopped one automated click.
+- Proof images (`docs/mockups/cert-approve/artboard.png`, `after.png`): implementation-review Delta approve-with-changes (29k); deliberate: `after.png` is the dark theme the app renders in every theme (the PR caption says so), the artboard's cropped Deny edge and the dev-only toolbar in `after.png` (cosmetic; the order and states match).
 
 ## Decision log
 
