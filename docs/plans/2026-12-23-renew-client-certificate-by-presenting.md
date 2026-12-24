@@ -113,9 +113,10 @@ predecessor. Possession alone never yields a certificate. duro's MCP server gets
   redirects to Authelia with `max_age=0` and `prompt=login`, then back to the page path (never
   the `.data` URL). The redirect marks the return: a return that still fails the check shows an
   `ErrorCard` and does not redirect again. A stale Approve or Deny changes nothing; after the
-  new login the page says "You signed in again. Choose Approve or Deny." Phase 1 first verifies
-  that Authelia honours both parameters, asks for the second factor again even with a live
-  session, and returns `auth_time` and `amr`; if not, it stops and asks the person. The dev
+  new login the page says "You signed in again. Choose Approve or Deny." Before the first
+  production renewal (it gates Phase 4), a live login verifies that Authelia honours both
+  parameters, asks for the second factor again even with a live session, and returns `auth_time`
+  and `amr`; if not, it stops and asks the person. The dev
   layer supplies both claims.
 - The logged-in user must own the predecessor; anyone else gets 404, as does an unknown id.
 - Pending: the user code first after the heading (`Text` variant `code`), with a warning
@@ -123,8 +124,8 @@ predecessor. Possession alone never yields a certificate. duro's MCP server gets
   agent session. Otherwise, deny." Then the device label, the old serial and its expiry, the
   requester IP (wrapping on narrow screens) and the time left as of load. Two full-width
   buttons, "Approve renewal" (primary) and "Deny request" (secondary), neither autofocused,
-  `aria-disabled` while submitting, each in its own React Router `<Form>` with an `intent`
-  field. The action requires `Origin` to equal the home URL's origin exactly
+  each in its own React Router `<Form>` with an `intent` field, whose `onSubmit` sends nothing
+  while a decision is in flight (the pair sits in an `aria-busy` region). The action requires `Origin` to equal the home URL's origin exactly
   (`isOriginAllowed` accepts any sibling subdomain), rechecks ownership, state and expiry, sets
   `approved` or `denied`, and audits it.
 - After the action the loader reruns, so the owner never gets 404 for their own request; each
@@ -142,7 +143,7 @@ serial must match the request) and the collect secret in an `x-renewal-secret` h
   certificate is handed out once).
 - `approved`: in one transaction that locks the request and the predecessor row
   (`FOR UPDATE`), recheck the guard, cooldown and revocation, issue through a new
-  `CertManager.issuePem` (Vault and dev layers in `CertManager.server.ts` and
+  `CertPemIssuer.issuePem` service beside `CertManager` (Vault and dev layers in `CertManager.server.ts` and
   `VaultPki.server.ts`; returns certificate, key, chain, serial and notAfter and writes nothing
   to Vault KV, as `issueCertAndP12` discards the PEM key) for the predecessor row's `userId`
   (CN = email), store the successor row with `renewed_from_serial`, set the request to
@@ -216,7 +217,7 @@ Any other failure is 401 with no detail about which check failed. Each refusal i
 
 ## Phases
 
-- [ ] Phase 1 — duro: renew and confirm workflow, migration, routes, tests:
+- [x] Phase 1 — duro: renew and confirm workflow, migration, routes, tests:
       `app/lib/workflows/cert-renew-by-possession.server.ts`, its `.test.ts`,
       `app/lib/db/migrations/pg/0043_create_cert_renewal_requests.ts`,
       `app/lib/services/CertRenewalRequestRepo.server.ts`, `app/routes/cert.approve.$id.tsx`,
@@ -227,8 +228,11 @@ Any other failure is 401 with no detail about which check failed. Each refusal i
       `docs/mockups/cert-approve/`, `app/routes/api.cert.renew.$id.ts`,
       `app/lib/services/CertificateRepo.server.ts`, `app/lib/workflows/cert-revocation.server.ts`,
       `app/routes/api.cert.renew.ts`, `app/routes/api.cert.renew.confirm.ts`, `app/routes.ts`,
-      `app/lib/services/CertManager.server.ts`, `app/lib/services/VaultPki.server.ts`
-- [ ] Phase 2 — duro: MCP tool: `scripts/mcp/server.mjs`, `scripts/mcp/renew.mjs`,
+      `app/lib/services/CertManager.server.ts`, `app/lib/services/VaultPki.server.ts`; also
+      `app/lib/config.server.ts` (`CERT_RENEW_DUE_DAYS`, `DURO_GATEWAY_KEY`), `app/lib/services/AppLayer.server.ts`,
+      `app/lib/db/client.server.ts`, and for the local check `app/lib/db/seed-dev-renewals.server.ts` and
+      `.claude/skills/verify-duro-app/scripts/verify.py`. The live Authelia check is still open (Decision log)
+- [x] Phase 2 — duro: MCP tool: `scripts/mcp/server.mjs`, `scripts/mcp/renew.mjs`,
       `scripts/mcp/renew.test.mjs`, `vitest.config.ts`, `.mcp.json.example`,
       `scripts/mcp/README.md` (created if absent)
 - [ ] Phase 3 — homelab: duro trusts XFCC on the renew API paths only from the gateway. Envoy
@@ -289,6 +293,30 @@ routes then refuse every request.
   key (or a wrong one) to duro's service gets 401; through the gateway it reaches duro's
   cert checks. Home, public, admin-api and `/api/authz/check` still answer.
 
+### Observed (2026-12-24, branch `feat/cert-renew-by-possession`)
+
+- Unit and route tests (Phase 1) → every case above passes → the workflow suite (33 tests), route,
+  callback, OIDC and approve-page tests pass, including a hung revoke of a discarded successor cut at
+  15 s (it times out without the fix) and a failed decision announced as an alert.
+- MCP tool (Phase 2) → stub HTTPS server, `security` stubbed → 19 tests pass, including two processes
+  on one pending renewal and locks released when a later lock is unreadable.
+- Full suite on the rebased tree → green → 201 files, 2074 of 2075 tests; the one failure was a test
+  file edited while the run was going, and passes on the committed tree.
+- Approval page in a browser (dev server, seeded requests, 1120 and 390 px) → the CodeFirst order and
+  states → code, warning, details, time left, two full-width buttons; Deny shows "Denied" with focus on
+  its heading and survives a reload; expired and collected have no buttons; unknown id 404; no console
+  error; nothing scrolls sideways at 390. The code matches the artboard after `fix(cert): show the
+approval code as the artboard does` (36-48 px mono, wide spacing, inset panel).
+- Not yet run: the live Authelia check, Phase 3 and the production checks of Phase 4.
+
+## Implementation review
+
+- implementation-review (opus): round 1 approve-with-changes (90k, 115 s), Delta approve-with-changes (50k), confirming approve-with-changes (36k): test names, plan record, Authelia gate, a real-time wait fixed; `aria-disabled` deliberate: greenrack-ui 7.15 `Button` drops it.
+- backend, lang:typescript, unix (sonnet): round 1 approve-with-changes (91k/99k/55k), Deltas approve: lock release on a throw, 60 s collect deadline (tested), interruptible discard revoke; deliberate: row mapping (t50), revoke-all race (follow-up).
+- react (sonnet): round 1 approve-with-changes (63k), Delta approve-with-changes (26k), confirming approve (16k): one decision at a time, failure as an alert, expired focus on the title.
+- ui-design (interface-review, opus): round 1 approve-with-changes (98k), Delta and confirming approve-with-changes: denied icon, expired copy and focus fixed; deliberate: `aria-disabled` (above), the brief tool's missing exemption list (no measure added).
+- Browser: CodeFirst order and code styling match at 1120 and 390; Deny verified with Playwright (`attestations/b82caff0d28f/deny-playwright.txt`); the dev-only `DevToolbar` covers the Deny button at 390, which stopped one automated click.
+
 ## Decision log
 
 - 2026-12-23 — No scheduler; a dated ticket and memory note instead, because the person
@@ -301,12 +329,15 @@ routes then refuse every request.
 - 2026-12-23 — The predecessor is revoked only after the new cert is proven, because a
   failed install must not leave the person with no working certificate.
 - 2026-12-23 — Approval page direction picked: `docs/mockups/cert-approve/canvas.html · direction CodeFirst` (committed `b28cf1e7`).
+- 2026-12-24 — `issuePem` became its own service, `CertPemIssuer`, beside `CertManager`, so the PEM path does not widen every `CertManager` layer and test double.
+- 2026-12-24 — Phase 3's renew rule on the HTTPRoute sets its own request timeout above the MCP tool's 60 s collect deadline: Envoy's default route timeout (15 s) would cut a collect that waits on Vault and lose the key the server already handed out.
+- 2026-12-24 — No `aria-disabled` on the decision buttons for now: greenrack-ui 7.15.0's `Button` has no such prop and drops it, so it never reached the page. The form's `onSubmit` guard blocks a second decision; restoring `aria-disabled` waits for a greenrack-ui whose `Button` forwards it (filed as a follow-up).
+- 2026-12-24 — The live Authelia check gates Phase 4: before the first production renewal, log in once with `prompt=login`/`max_age=0` and see the second factor asked again and `auth_time`/`amr` in the session. If Authelia ignores either parameter, stop and ask the person.
+- 2026-12-24 — Kept from review: rows are mapped as the other repos map theirs (`toRequest(r: any)`), which follow-up t50 already covers; a "revoke all" racing a collect can miss the successor, filed as a follow-up (one per-user lock for both paths).
 - 2026-12-23 — Authelia v4.39.15 docs confirm `auth_time` and `amr` are default ID-token claims; second factor shows as `mfa` (or `otp`, `pop`, `hwk`, `swk`, `sms`). Not yet verified live: that `prompt=login` / `max_age=0` force a fresh second factor (needs the person's login after the break-glass).
 
 ## Handoff
 
-Stopped 2026-12-23 for a Mac restart, asked by the person. Done: plan (`56ba7309`), mockup (`b28cf1e7`). Phase 1 backend relais run (task `.relais/tasks/6e6e499a25164f86.json`) was cancelled before it wrote anything; the worktree was clean.
-
-Next: re-launch that contract (`mcp__relais__run` with the same task file) for the Phase 1 backend, then a second run for the approval page and fresh-2FA login (`auth.server.ts`, `session.server.ts`, `OidcClient.server.ts`, `auth.callback.tsx`, `cert.approve.$id.tsx`, locales) from the CodeFirst artboard. Outside this branch: the person's break-glass mint and new certificate, then finishing trade-agents' PR (branch `docs/file-inbox-2026-12-23`, pushed at `78325317`; take file `trade-agents/.git/greenharness/inbox.a38b8d85.74408.filing`).
+2026-12-24: Phases 1 and 2 are committed on `feat/cert-renew-by-possession` (duro-app), reviewed, and go out in one PR. Next: Phase 3 in homelab (needs a working Forgejo certificate, so after the person's break-glass), then the live Authelia check and Phase 4.
 
 <!-- panel: repos=duro-app,homelab adds=screen reviewers=backend,lang:typescript,platform,tui,unix,react,ui-design,ux-research,game-ux,codex body-sha=7cf440f09f9d -->
