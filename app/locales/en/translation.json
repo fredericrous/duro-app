@@ -955,8 +955,19 @@
       "noGroups": "Not a member of any groups."
     },
     "applications": {
+      "overview": {
+        "principalsWithAccess": "Principals with access",
+        "lastSync": "Last sync",
+        "starterRoles": "Starter roles created from the default template. These are placeholder labels — review entitlements before granting production access. Connect a provisioning plugin to automate role-to-permission mapping.",
+        "details": "Application details",
+        "provisioning": "Provisioning",
+        "noProvisioning": "None (grants are governance-only)",
+        "syncNow": "Sync now",
+        "editSettings": "Edit settings",
+        "viewAuditLog": "View audit log"
+      },
       "syncFromCluster": "Sync from cluster",
-      "syncing": "Syncing...",
+      "syncing": "Syncing…",
       "range": "{{from}}–{{to}} of {{total}}",
       "unlimited": "Unlimited",
       "entitlementLabel": "(entitlement)",

@@ -25,6 +25,8 @@ interface SetupCompletenessProps {
    * checklist passes its own prefix to reuse this same machinery.
    */
   i18nPrefix?: string
+  /** Outline level of the title; its size is the same at either level. */
+  headingLevel?: 3 | 4
 }
 
 /**
@@ -34,7 +36,11 @@ interface SetupCompletenessProps {
  * the admin first-run path via `i18nPrefix`. Animation respects
  * prefers-reduced-motion.
  */
-export function SetupCompleteness({ criteria, i18nPrefix = "admin.applications.setup" }: SetupCompletenessProps) {
+export function SetupCompleteness({
+  criteria,
+  i18nPrefix = "admin.applications.setup",
+  headingLevel = 4,
+}: SetupCompletenessProps) {
   const { t } = useTranslation()
   const reduced = useReducedMotion()
   const done = criteria.filter((c) => c.done).length
@@ -60,7 +66,9 @@ export function SetupCompleteness({ criteria, i18nPrefix = "admin.applications.s
     <Panel.Root bordered>
       <Panel.Header>
         <Inline justify="between" align="center">
-          <Heading level={4}>{t(`${i18nPrefix}.title`)}</Heading>
+          <Heading level={headingLevel} size="sm">
+            {t(`${i18nPrefix}.title`)}
+          </Heading>
           <Text color="muted" variant="caption">
             <AnimatedNumber value={done} /> {t(`${i18nPrefix}.progress`, { total })}
           </Text>
