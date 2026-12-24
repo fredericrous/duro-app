@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/casual-pencil-admin-revoke-judges-expiry-by-two-clocks
 repos: [duro-app]
 adrs: []
@@ -70,20 +70,32 @@ database's clock alone decides.
 
 ## Phases
 
-- [ ] Phase 1 — re-read on a zero-row mark: `app/lib/mutations/admin-users.ts` (`markAndRevokeAdminSerial` and its doc comment), `app/lib/mutations/admin-users.test.ts` (the mock repo's mark refuses expired rows and learns a database clock skew; a `revokeCert` and a `revokeCertsBatch` test with a `failed` certificate unexpired by the app clock and expired by the database's answer `expired` with no re-arm audit; a certificate expired by the app clock but not the database's is revoked; a row the mock's mark revokes before returning 0 still answers `skipped`); one commit.
+- [x] Phase 1 — re-read on a zero-row mark: `app/lib/mutations/admin-users.ts` (`markAndRevokeAdminSerial` and its doc comment), `app/lib/mutations/admin-users.test.ts` (the mock repo's mark refuses expired rows and learns a database clock skew; a `revokeCert` and a `revokeCertsBatch` test with a `failed` certificate unexpired by the app clock and expired by the database's answer `expired` with no re-arm audit; a certificate expired by the app clock but not the database's is revoked; a row the mock's mark revokes before returning 0 still answers `skipped`); one commit.
 
 ### 🧑 Your steps
 
 ## Decision log
 
 - 2026-12-24 — one clock, the database's: re-read on a zero-row mark and drop the app-clock pre-check, because the mark's SQL guard already keeps an expired row from being marked or audited as a re-arm, with no repository change. decided-by: agent (ADR-0080).
+- 2026-12-24 — the fleet pack refresh (ADR-0122) rides this branch, because worktree-task refreshes a behind pack at Start (`greentopo add`, not a hand edit).
 
 ## Verification
 
-- `pnpm vitest run app/lib/mutations/admin-users.test.ts`: a `failed` certificate unexpired by the app clock and expired by the mock database's: `revokeCert` answers `{ error: "Certificate has expired", reason: "expired" }` and `revokeCertsBatch` `{ count: 0, failed: 0, expired: 1, skipped: 0 }`, with no re-arm audit; both fail on `origin/main`'s `admin-users.ts` (`skipped`) and pass on this branch. A row revoked during the mark answers "Certificate not found or already revoked" on both, a guard of the re-read's `revokedAt` check. The existing expired-row tests (`admin-users.test.ts:382-401`) still pass.
-- `pnpm typecheck` and `pnpm lint` pass.
-- Piloted: none beyond the focused test; the window is sub-second between two clocks and cannot be produced on a running app on demand (the test is the check, as for a library change).
+- `pnpm vitest run app/lib/mutations/admin-users.test.ts` on this branch → all pass → actual: 40 passed (40).
+- Same test file against `origin/main`'s `admin-users.ts` → the database-skew tests and the app-expired, database-unexpired test fail → actual: 3 failed, 37 passed; failing: "revokeCert on a row the database's clock holds expired answers expired, with no re-arm audit", "revokeCertsBatch counts a row the database's clock holds expired as expired", "revokeCert on a row the app's clock holds expired but the database's does not revokes it". "revokeCert on a row revoked while it is marked answers not found, not expired" passes on both `origin/main` and this branch (`revokeCert` only): it guards the re-read's `revokedAt` check. The existing expired-row tests ("revokeCert on an expired failed row is refused…", "…that never failed is refused as expired…") pass on this branch.
+- Carried backend round-2 finding 4: app-expired, database-unexpired `revokeCert` → `{ certRevoked: true, serialNumber: "sn-lag" }` on this branch, `expired` on `origin/main` → observed as above.
+- `pnpm typecheck` → exit 0; `eslint` and `prettier --check` on the two files → clean; the commit gate (29 checks) passed.
+- Piloted: none beyond the focused test; the window is sub-second between two clocks and cannot be produced on a running app on demand.
 
 ## Outcome
+
+Phase 1 shipped: admin revoke judges expiry by the database's clock alone; the ticket is closed. The owner path (`app/lib/mutations/settings.ts`) keeps the same window, answering `notFound`: a leftover for the fold to file.
+
+## Implementation review
+
+- implementation-review (opus, 97k, 54 s): approve-with-changes; fixed: plan closed, Verification observed, test names cited, pack refresh logged.
+- backend profile (sonnet, 68k, 49 s): approve; no findings.
+- lang:typescript profile (sonnet, 55k, 30 s): approve; no findings.
+- interface-review: not launched, no route, component or copy in the diff.
 
 <!-- panel: repos=duro-app adds= reviewers=backend,lang:typescript body-sha=60a6d32181ef -->
