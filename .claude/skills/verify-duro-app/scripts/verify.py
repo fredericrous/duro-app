@@ -80,7 +80,6 @@ DEAD_URLS = (
     "AUTHELIA_URL",
     "FORGEJO_PUBLIC_URL",
     "FORGEJO_URL",
-    "HOME_URL",
     "INVITE_BASE_URL",
     "LLDAP_URL",
     "NAS_VAULT_ADDR",
@@ -108,6 +107,7 @@ UNSET = (
     "DURO_DB_PATH",  # a file-backed store: skips the dev seed
     "DURO_PGLITE_SNAPSHOT",
     "DISCORD_WEBHOOK_URL",
+    "DURO_GATEWAY_KEY",  # unset refuses every renew API call, as in production before Phase 3
     "FORGEJO_ADMIN_TOKEN",
     "WEBHOOK_SIGNATURE_KEY",
     "VITEST",  # would turn the dev sign-in off
@@ -118,6 +118,7 @@ DEFAULTED = (
     "ADMIN_GROUP_NAME",
     "APP_DESCRIPTION",
     "APP_NAME",
+    "CERT_RENEW_DUE_DAYS",
     "CATEGORY_ORDER",
     "FORGEJO_TIMEOUT_MS",
     "RECOVERY_ENABLED",
@@ -126,7 +127,8 @@ DEFAULTED = (
 )
 # ALLOWED_ORIGIN_SUFFIX: the dev default is `localhost`, but the server is
 # served on 127.0.0.1, so every admin mutation would answer 403 (t12).
-SET_BY_LAUNCH = ("NODE_ENV", "SESSION_SECRET", "OIDC_REDIRECT_URI", "ALLOWED_ORIGIN_SUFFIX")
+# HOME_URL: the cert approval page requires Origin to equal its origin exactly.
+SET_BY_LAUNCH = ("NODE_ENV", "SESSION_SECRET", "OIDC_REDIRECT_URI", "ALLOWED_ORIGIN_SUFFIX", "HOME_URL")
 HOST = "127.0.0.1"
 CLASSIFIED = frozenset((*DEAD_URLS, *DUMMIES, *UNSET, *DEFAULTED, *SET_BY_LAUNCH))
 # holds-until: these patterns see `process.env.X`, `process.env["X"]`,
@@ -508,6 +510,7 @@ def child_env(state: Path, port: int) -> dict[str, str]:
         "OIDC_REDIRECT_URI": f"http://{HOST}:{port}/auth/callback",
         # the Origin a browser sends on a mutation is the page's own host
         "ALLOWED_ORIGIN_SUFFIX": HOST,
+        "HOME_URL": f"http://{HOST}:{port}",
         **DUMMIES,
     }
     for name in DEAD_URLS:
