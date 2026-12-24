@@ -1,7 +1,7 @@
 import { useFetcher } from "react-router"
 import { useTranslation } from "react-i18next"
 import { css, html } from "react-strict-dom"
-import { Badge, Button, Callout, Cluster, Heading, LinkButton, Panel, Stack, Text } from "@greenharness/greenrack-ui"
+import { Button, Callout, Cluster, Heading, LinkButton, Panel, relative, Stack, Text } from "@greenharness/greenrack-ui"
 import { spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
 import { hasStarterTemplate } from "~/lib/governance/defaultRbac"
 import type { Application, Entitlement, Grant, Role } from "~/lib/governance/types"
@@ -15,6 +15,8 @@ interface AppOverviewProps {
   entitlements: ReadonlyArray<Entitlement>
   grants: ReadonlyArray<Grant>
   pluginInfo: { pluginSlug: string; pluginVersion: string } | null
+  /** Epoch ms read by the route loader, so server and client render the same relative time. */
+  now: number
   onOpenQuickGrant: () => void
   onSwitchTab: (tab: string) => void
 }
@@ -38,10 +40,11 @@ export function AppOverview({
   entitlements,
   grants,
   pluginInfo,
+  now,
   onOpenQuickGrant,
   onSwitchTab,
 }: AppOverviewProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const syncFetcher = useFetcher()
   const isSyncing = syncFetcher.state !== "idle"
 
@@ -49,10 +52,13 @@ export function AppOverview({
   const activeGrantCount = grants.length // findActiveForApp already filters
 
   const stats: Stat[] = [
-    { label: "Principals with access", value: principalCount },
-    { label: "Active grants", value: activeGrantCount },
-    { label: "Roles", value: roles.length },
-    { label: "Last sync", value: formatLastSync(application.lastSyncedAt) },
+    { label: t("admin.applications.overview.principalsWithAccess"), value: principalCount },
+    { label: t("admin.applications.sections.grants"), value: activeGrantCount },
+    { label: t("admin.applications.tabs.roles"), value: roles.length },
+    {
+      label: t("admin.applications.overview.lastSync"),
+      value: formatLastSync(application.lastSyncedAt, now, i18n.language) ?? t("admin.cols.never"),
+    },
   ]
 
   const showStarterCallout = hasStarterTemplate(
@@ -77,21 +83,7 @@ export function AppOverview({
       <html.div style={styles.headerRow}>
         <Cluster gap="sm" justify="between" align="center">
           <Cluster gap="sm" align="center">
-            <Heading level={3}>{application.displayName}</Heading>
-            <Badge
-              variant={
-                application.accessMode === "open"
-                  ? "success"
-                  : application.accessMode === "request"
-                    ? "warning"
-                    : "default"
-              }
-            >
-              {application.accessMode}
-            </Badge>
-            <Badge variant={application.enabled ? "success" : "default"}>
-              {application.enabled ? "Enabled" : "Disabled"}
-            </Badge>
+            <Text color="muted">{t("admin.cols.readiness")}</Text>
             <ReadinessBadge
               signals={{
                 hasOwner: !!application.ownerId,
@@ -102,44 +94,43 @@ export function AppOverview({
             />
           </Cluster>
           <Button variant="primary" onClick={onOpenQuickGrant}>
-            Grant access
+            {t("admin.applications.grantAccess")}
           </Button>
         </Cluster>
       </html.div>
 
       <StatGrid stats={stats} />
 
-      <SetupCompleteness criteria={setupCriteria} />
+      <SetupCompleteness criteria={setupCriteria} headingLevel={3} />
 
       {showStarterCallout && !pluginInfo && (
         <Callout variant="info">
-          <Text>
-            Starter roles created from the default template. These are placeholder labels — review entitlements before
-            granting production access. Connect a provisioning plugin to automate role-to-permission mapping.
-          </Text>
+          <Text>{t("admin.applications.overview.starterRoles")}</Text>
         </Callout>
       )}
 
       <Panel.Root bordered>
         <Panel.Header>
-          <Heading level={4}>Application details</Heading>
+          <Heading level={3} size="sm">
+            {t("admin.applications.overview.details")}
+          </Heading>
         </Panel.Header>
         <Panel.Body padded={false}>
           <html.div style={styles.detailsGrid}>
-            <Text color="muted">Slug</Text>
+            <Text color="muted">{t("admin.cols.slug")}</Text>
             <Text>{application.slug}</Text>
 
-            <Text color="muted">Owner</Text>
+            <Text color="muted">{t("admin.cols.owner")}</Text>
             <Text>{application.ownerId ?? "—"}</Text>
 
-            <Text color="muted">Description</Text>
+            <Text color="muted">{t("admin.cols.description")}</Text>
             <Text>{application.description ?? "—"}</Text>
 
-            <Text color="muted">Provisioning</Text>
+            <Text color="muted">{t("admin.applications.overview.provisioning")}</Text>
             <Text>
               {pluginInfo
                 ? `${pluginInfo.pluginSlug} v${pluginInfo.pluginVersion}`
-                : "None (grants are governance-only)"}
+                : t("admin.applications.overview.noProvisioning")}
             </Text>
           </html.div>
         </Panel.Body>
@@ -149,14 +140,14 @@ export function AppOverview({
         <syncFetcher.Form method="post">
           <html.input type="hidden" name="intent" value="syncNow" />
           <Button type="submit" variant="secondary" disabled={isSyncing}>
-            {isSyncing ? "Syncing…" : "Sync now"}
+            {isSyncing ? t("admin.applications.syncing") : t("admin.applications.overview.syncNow")}
           </Button>
         </syncFetcher.Form>
         <Button variant="secondary" onClick={() => onSwitchTab("settings")}>
-          Edit settings
+          {t("admin.applications.overview.editSettings")}
         </Button>
         <LinkButton href={`/admin/audit?applicationId=${application.id}`} variant="secondary">
-          View audit log
+          {t("admin.applications.overview.viewAuditLog")}
         </LinkButton>
       </Cluster>
 
@@ -177,13 +168,11 @@ export function AppOverview({
   )
 }
 
-function formatLastSync(iso: string | null): string {
-  if (!iso) return "Never"
+/** Relative time of the last sync, or null when there is none to show. */
+function formatLastSync(iso: string | null, now: number, locale: string): string | null {
+  if (!iso) return null
   const then = new Date(iso).getTime()
-  if (Number.isNaN(then)) return "Never"
-  const diffSec = Math.max(0, Math.floor((Date.now() - then) / 1000))
-  if (diffSec < 60) return "just now"
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`
-  return `${Math.floor(diffSec / 86400)}d ago`
+  if (Number.isNaN(then)) return null
+  // A sync dated after `now` (clock skew) reads as now, never as a future time.
+  return relative(Math.min(then, now), { now, locale })
 }

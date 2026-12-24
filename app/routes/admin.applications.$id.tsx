@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useFetcher, useLocation, useSearchParams } from "react-router"
 import { useTranslation } from "react-i18next"
 import type { TFunction } from "i18next"
-import { Effect } from "effect"
+import { Clock, Effect } from "effect"
 import type { Route } from "./+types/admin.applications.$id"
 import { useFetcherToast } from "~/lib/useFetcherToast"
 import {
@@ -90,7 +90,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
         ? { pluginSlug: pluginSystem.pluginSlug, pluginVersion: pluginSystem.pluginVersion ?? "?" }
         : null
 
+      const now = yield* Clock.currentTimeMillis
+
       return {
+        now,
         application,
         roles,
         entitlements,
@@ -319,6 +322,7 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
     approvalPolicies,
     ldapProvisioned,
     pluginInfo,
+    now,
   } = loaderData
   const fetcher = useFetcher<typeof action>()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -413,10 +417,10 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
 
   return (
     <Stack gap="md">
-      <html.div>
+      <Stack gap="xs">
         <Heading level={2}>{application.displayName}</Heading>
-        <Text color="muted">
-          {application.slug} &middot;{" "}
+        <Cluster gap="sm" align="center">
+          <Text color="muted">{application.slug}</Text>
           <Badge
             variant={
               application.accessMode === "open"
@@ -427,14 +431,13 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
             }
           >
             {t(`common.enums.accessMode.${application.accessMode}`)}
-          </Badge>{" "}
-          &middot;{" "}
+          </Badge>
           <Badge variant={application.enabled ? "success" : "default"}>
             {application.enabled ? t("admin.cols.enabled") : t("admin.cols.disabled")}
           </Badge>
-        </Text>
-        {application.description && <Text>{application.description}</Text>}
-      </html.div>
+        </Cluster>
+        {application.description && <Text as="p">{application.description}</Text>}
+      </Stack>
 
       <Tabs.Root value={activeTab} onValueChange={setActiveTab}>
         <html.div ref={tabScrollerRef} style={styles.tabScroller}>
@@ -478,6 +481,7 @@ export default function AdminApplicationDetailPage({ loaderData }: Route.Compone
                 entitlements={entitlements as Entitlement[]}
                 grants={grants as Grant[]}
                 pluginInfo={pluginInfo}
+                now={now}
                 onOpenQuickGrant={() => setQuickGrantOpen(true)}
                 onSwitchTab={setActiveTab}
               />

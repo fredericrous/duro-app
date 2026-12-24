@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest"
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest"
 import { Effect } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 
@@ -275,7 +275,9 @@ describe("/admin/applications/:id action — createResource (real DB)", () => {
 // Component-render tests
 // =============================================================================
 
-import { screen, waitFor, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
+import { SetupCompleteness } from "~/components/AppOverview/SetupCompleteness"
+import { STARTER_ENTITLEMENTS, STARTER_ROLES } from "~/lib/governance/defaultRbac"
 import { t } from "~/test/test-utils"
 import AdminApplicationDetailPage from "./admin.applications.$id"
 import { translatedActionCodes } from "~/lib/application-action-codes"
@@ -290,17 +292,20 @@ const stubSidePanel = {
   onCloseRef: { current: null as null | (() => void) },
 }
 
+// A fixed past instant: relative times are measured from the loader, not the clock.
+const NOW = Date.parse("2026-03-01T12:00:00Z")
+
 const baseLoaderData = () => ({
   application: {
     id: "app-1",
     slug: "jellyfin",
     displayName: "Jellyfin",
-    description: "Media server",
+    description: "Media server" as string | null,
     accessMode: "request" as const,
     enabled: true,
     ownerId: "p-admin",
     url: null,
-    lastSyncedAt: null,
+    lastSyncedAt: null as string | null,
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
   },
@@ -324,7 +329,8 @@ const baseLoaderData = () => ({
   pendingRequests: [] as unknown[],
   approvalPolicies: [] as unknown[],
   ldapProvisioned: false,
-  pluginInfo: null,
+  pluginInfo: null as { pluginSlug: string; pluginVersion: string } | null,
+  now: NOW,
 })
 
 const renderPage = (overrides: Partial<ReturnType<typeof baseLoaderData>> = {}) => {
@@ -352,8 +358,8 @@ describe("AdminApplicationDetailPage component", () => {
     // accessMode + enabled badges live in the header (the same labels recur
     // inside the Settings tab + access-mode select, so match without
     // asserting cardinality).
-    expect(screen.getAllByText("request").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Enabled").length).toBeGreaterThan(0)
+    expect(screen.getAllByText(t("common.enums.accessMode.request")).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(t("admin.cols.enabled")).length).toBeGreaterThan(0)
   })
 
   it("renders the empty grants state on the overview tab", async () => {
@@ -519,6 +525,131 @@ describe("AdminApplicationDetailPage component", () => {
     await waitFor(() => {
       expect(screen.getByText(/1 access request is awaiting/i)).toBeInTheDocument()
     })
+  })
+})
+
+describe("AdminApplicationDetailPage overview in French", () => {
+  beforeEach(async () => {
+    await i18next.changeLanguage("fr")
+  })
+  afterEach(async () => {
+    await i18next.changeLanguage("en")
+  })
+
+  const TWO_HOURS_MS = 2 * 60 * 60 * 1000
+
+  // The full starter set without a plugin, so the starter callout shows.
+  const starterApp = (lastSyncedAt: string | null) => ({
+    application: { ...baseLoaderData().application, lastSyncedAt },
+    roles: STARTER_ROLES.map(({ slug, displayName }) => ({
+      id: slug,
+      applicationId: "app-1",
+      slug,
+      displayName,
+      description: null,
+    })),
+    entitlements: STARTER_ENTITLEMENTS.map(({ slug, displayName }) => ({
+      id: slug,
+      applicationId: "app-1",
+      slug,
+      displayName,
+      description: null,
+      roleAssignments: [],
+    })),
+  })
+
+  const overviewShown = () => screen.findByText(t("admin.applications.overview.details"))
+
+  it("states the name, access mode and enabled state once", async () => {
+    renderPage(starterApp(null))
+    await overviewShown()
+    expect(screen.getAllByRole("heading", { name: "Jellyfin" })).toHaveLength(1)
+    expect(screen.getAllByText(t("common.enums.accessMode.request"))).toHaveLength(1)
+    expect(screen.getAllByText(t("admin.cols.enabled"))).toHaveLength(1)
+    expect(screen.getByText(t("admin.cols.readiness"))).toBeInTheDocument()
+  })
+
+  it("replaces every former English literal with its French text", async () => {
+    renderPage(starterApp(new Date(NOW - TWO_HOURS_MS).toISOString()))
+    await overviewShown()
+    // "Description" is the same word in both languages.
+    const keys = [
+      "admin.cols.enabled",
+      "admin.applications.grantAccess",
+      "admin.applications.overview.principalsWithAccess",
+      "admin.applications.sections.grants",
+      "admin.applications.tabs.roles",
+      "admin.applications.overview.lastSync",
+      "admin.applications.overview.starterRoles",
+      "admin.applications.overview.details",
+      "admin.cols.slug",
+      "admin.cols.owner",
+      "admin.applications.overview.provisioning",
+      "admin.applications.overview.noProvisioning",
+      "admin.applications.overview.syncNow",
+      "admin.applications.overview.editSettings",
+      "admin.applications.overview.viewAuditLog",
+    ]
+    for (const key of keys) {
+      // The English entry is what the component used to hard-code.
+      expect(screen.queryByText(t(key, undefined, { lng: "en" }))).not.toBeInTheDocument()
+      expect(screen.getAllByText(t(key)).length).toBeGreaterThan(0)
+    }
+    expect(screen.getByText("il y a 2 heures")).toBeInTheDocument()
+  })
+
+  it.each([
+    ["there was no sync", null],
+    ["the sync date is unreadable", "not a date"],
+  ])("reads never when %s", async (_case, lastSyncedAt) => {
+    renderPage(starterApp(lastSyncedAt))
+    await overviewShown()
+    expect(screen.getByText(t("admin.cols.never"))).toBeInTheDocument()
+    expect(screen.queryByText(t("admin.cols.never", undefined, { lng: "en" }))).not.toBeInTheDocument()
+  })
+
+  it("never reads a sync dated after now as a future time", async () => {
+    renderPage(starterApp(new Date(NOW + TWO_HOURS_MS).toISOString()))
+    await overviewShown()
+    expect(screen.getByText("maintenant")).toBeInTheDocument()
+    expect(screen.queryByText(/^dans /)).not.toBeInTheDocument()
+  })
+
+  it("names the provisioning plugin and its version", async () => {
+    renderPage({ pluginInfo: { pluginSlug: "jellyfin-ldap", pluginVersion: "1.2.0" } })
+    await overviewShown()
+    expect(screen.getByText("jellyfin-ldap v1.2.0")).toBeInTheDocument()
+  })
+
+  it("puts both panel titles at level 3", async () => {
+    renderPage()
+    await overviewShown()
+    for (const key of ["admin.applications.setup.title", "admin.applications.overview.details"]) {
+      expect(screen.getByRole("heading", { level: 3, name: t(key) })).toBeInTheDocument()
+    }
+  })
+
+  it("keeps the setup checklist at level 4 when no level is given", () => {
+    render(<SetupCompleteness criteria={[]} />)
+    expect(screen.getByRole("heading", { level: 4, name: t("admin.applications.setup.title") })).toBeInTheDocument()
+  })
+
+  it("reads the French pending text while a sync is in flight", async () => {
+    renderRoute({
+      parentLoaderId: "routes/dashboard",
+      parentLoader: () => ({ user: "admin", isAdmin: true }),
+      parentContext: stubSidePanel,
+      route: {
+        path: "/admin/applications/app-1",
+        Component: AdminApplicationDetailPage as never,
+        loader: () => baseLoaderData(),
+        // Never answers, so the fetcher stays busy.
+        action: () => new Promise(() => {}),
+      },
+    })
+    const syncNow = await screen.findByRole("button", { name: t("admin.applications.overview.syncNow") })
+    fireEvent.submit(syncNow.closest("form")!)
+    expect(await screen.findByRole("button", { name: t("admin.applications.syncing") })).toBeDisabled()
   })
 })
 
