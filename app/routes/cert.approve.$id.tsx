@@ -8,6 +8,9 @@ import type { Route } from "./+types/cert.approve.$id"
 import { CenteredCardPage } from "~/components/CenteredCardPage/CenteredCardPage"
 import { StepHeading } from "~/components/CertWizard/CertWizardSteps"
 import { ErrorCard } from "~/components/ErrorCard/ErrorCard"
+import { colors } from "@greenharness/greenrack-tokens/tokens/colors.css"
+import { radii, spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
+import { typeScale, typography } from "@greenharness/greenrack-tokens/tokens/typography.css"
 import { FRESH_LOGIN_RETURN_PARAM, requireAuthForFreshPage, requireFreshLogin } from "~/lib/auth.server"
 import type { FreshLoginPurpose } from "~/lib/auth.server"
 import { config } from "~/lib/config.server"
@@ -24,6 +27,18 @@ const styles = css.create({
   // A long IPv6 address or serial must not widen the card on a narrow screen.
   wrapping: {
     overflowWrap: "anywhere",
+  },
+  // The code the person compares with the agent session leads the page (CodeFirst artboard).
+  userCode: {
+    margin: 0,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.bgInset,
+    color: colors.text,
+    fontFamily: typography.fontFamilyMono,
+    fontSize: typeScale.displaySm,
+    letterSpacing: typeScale.letterSpacingWide,
+    textAlign: "center",
   },
 })
 
@@ -123,9 +138,7 @@ function PendingRequest({
   return (
     <Stack gap="lg">
       <StepHeading focus={false}>{t("certApprove.title")}</StepHeading>
-      <Text as="p" variant="code" align="center">
-        {renewal.userCode}
-      </Text>
+      <html.p style={styles.userCode}>{renewal.userCode}</html.p>
       <Callout variant="warning" align="start">
         {t("certApprove.warning")}
       </Callout>
