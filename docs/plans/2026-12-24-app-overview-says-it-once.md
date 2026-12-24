@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/clever-bay-app-overview-repeats-the-header-in-english
 repos: [duro-app]
 adrs: []
@@ -85,7 +85,7 @@ The PR body carries `Mockup: none`.
 
 ## Phases
 
-- [ ] Phase 1 — `app/components/AppOverview/AppOverview.tsx`,
+- [x] Phase 1 — `app/components/AppOverview/AppOverview.tsx`,
       `app/components/AppOverview/SetupCompleteness.tsx` (an optional heading level, 4 by default, keeping `size="sm"` at either level; "Application details" likewise),
       `app/routes/` (the application page `admin.applications.$id.tsx`: header block, `now` in the loader),
       `app/locales/en/translation.json`, `app/locales/fr/translation.json`, and the
@@ -110,14 +110,28 @@ The PR body carries `Mockup: none`.
   each former English literal is absent and its French text present ("Description", the same word in both, excepted); "il y a 2 heures" shows;
   with a null and with an unreadable `lastSyncedAt`, "Jamais"; with a `lastSyncedAt` after `now`, never "dans …"; with a plugin, its slug and version;
   both Overview panel titles are level 3, and `SetupCompleteness` without the prop stays level 4;
-  while a sync is in flight, the button reads its French pending text → (to fill)
+  while a sync is in flight, the button reads its French pending text → observed 2026-12-24: all pass, 55 of 55 in the route, tab and Overview test files
 - Phase 1, browser on the dev server, French and English, at 1280 and 390 px: the description's top is at or below the
   bottom of the badge row; the Overview's text holds none of the former English literals in French;
   nothing passes the content box at 390 px; the "Last sync" value may wrap between words, inside its card; headings go 2, 3 with no skip caused by this change;
-  no console error or hydration warning → (to fill)
+  no console error or hydration warning → observed
+  2026-12-24 (tree b6323d127209): description 4 px below the badges in both languages at both widths; no English in
+  the French Overview; document width 390 of 390, only the tab scroller's content passes the edge; "il y a 5 secondes"
+  stays in its card at both widths; both panel titles level 3 at 20 px, as on the base; the dashboard's headings
+  are the same as on the base; no console error, no hydration warning
+
+## Implementation review
+
+- implementation-review: approve-with-changes, fixed (stale test comment); delta approve.
+- react: approve. lang:typescript: approve-with-changes, fixed (test setup, import); delta approve.
+- ui-design: approve-with-changes, fixed ("Principaux", real ellipsis); delta approve.
 
 ## Outcome
 
-(to fill)
+The header states the name, badges and description on three rows; the Overview
+repeats none of them and reads in the reader's language. The shared "Syncing…"
+label on the applications list gained a real ellipsis. relais run
+`run-6635a9735264e-561f` was accepted. Left for follow-ups: the quick-grant
+dialog's English literals, and the stat values marked up as level 2 headings.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript,react,ui-design body-sha=ca7571c63226 -->
