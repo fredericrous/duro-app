@@ -1,4 +1,4 @@
-import { Clock, Effect, Option } from "effect"
+import { Effect, Option } from "effect"
 import { errorMessage } from "~/lib/error-message"
 import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
 import { InviteRepo } from "~/lib/services/InviteRepo.server"
@@ -56,22 +56,26 @@ const revokeUserAs = (mutation: RevokeUserMutation, principalId: string, actorSu
 /**
  * One admin revoke of one serial: mark it pending, audit a re-arm when the
  * row was `failed`, then revoke it in the CA. The pending mark gates the
- * revoke: a serial it does not claim (unknown, already revoked) is
- * `"skipped"`. An expired row is refused before the mark runs, and
- * answers `"expired"`. Neither is revoked; a batch counts both.
+ * revoke and is the one judge of expiry, by the database's clock: a serial
+ * it does not claim is `"expired"` when the row still stands unrevoked, and
+ * `"skipped"` when it is unknown or already revoked. Neither is revoked nor
+ * audited as a re-arm; a batch counts both.
  */
 const markAndRevokeAdminSerial = (serial: string, actorId: string) =>
   Effect.gen(function* () {
     const certRepo = yield* CertificateRepo
     // Read before the mark: a row that was `failed` is a re-arm.
     const existing = yield* certRepo.findBySerial(serial)
-    // An expired row is not marked: nothing retries it, and the
-    // re-arm would only write an audit entry. The answer says so ("expired"),
-    // so a stale panel's Retry shows a sentence that matches the row.
-    const now = new Date(yield* Clock.currentTimeMillis)
-    if (existing && !existing.revokedAt && new Date(existing.expiresAt) < now) return "expired" as const
     const affected = yield* certRepo.markRevokePending(serial)
-    if (affected === 0) return "skipped" as const
+    if (affected === 0) {
+      if (!existing || existing.revokedAt) return "skipped" as const
+      // The admin mark has no ownership guard, so it refuses an unrevoked row
+      // only when `expires_at <= NOW()`. Re-read to tell that from a revoke
+      // that landed in between: the answer then matches the row, so a stale
+      // panel's Retry on an expired row says "expired".
+      const current = yield* certRepo.findBySerial(serial)
+      return current && !current.revokedAt ? ("expired" as const) : ("skipped" as const)
+    }
     yield* auditRevocationRearm(existing, { actorId, path: "admin" })
     return yield* revokeAdminSerial(serial, existing?.username, actorId)
   })
