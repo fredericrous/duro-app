@@ -235,7 +235,7 @@ Any other failure is 401 with no detail about which check failed. Each refusal i
 - [x] Phase 2 — duro: MCP tool: `scripts/mcp/server.mjs`, `scripts/mcp/renew.mjs`,
       `scripts/mcp/renew.test.mjs`, `vitest.config.ts`, `.mcp.json.example`,
       `scripts/mcp/README.md` (created if absent)
-- [ ] Phase 3 — homelab: duro trusts XFCC on the renew API paths only from the gateway. Envoy
+- [x] Phase 3 — homelab: duro trusts XFCC on the renew API paths only from the gateway. Envoy
       Gateway is not in the mesh, so an Istio identity policy cannot name it. Instead, a separate
       `/api/cert/renew` PathPrefix rule on the `duro-home` HTTPRoute uses an Envoy Gateway
       `HTTPRouteFilter` `credentialInjection` (header `x-duro-gateway-key`, `overwrite: true`)
@@ -307,7 +307,14 @@ routes then refuse every request.
   its heading and survives a reload; expired and collected have no buttons; unknown id 404; no console
   error; nothing scrolls sideways at 390. The code matches the artboard after `fix(cert): show the
 approval code as the artboard does` (36-48 px mono, wide spacing, inset panel).
-- Not yet run: the live Authelia check, Phase 3 and the production checks of Phase 4.
+- Phase 3 (homelab #2486, merged `d4df4dc`, 2026-12-24) → kustomize build and server dry runs pass before the
+  push; after Flux: Secret `duro-gateway-key` holds `credential` and `DURO_GATEWAY_KEY`, its ExternalSecret is
+  Ready, `duro-home` is Accepted/ResolvedRefs with the `/api/cert/renew` rule at 120 s; home `/` and `/health`
+  200, join `/health` 200, admin-api and `/api/cert/renew` reach duro (404: 1.73.4 has no such route),
+  `/api/authz/check` 400 without parameters. Deviation: the key reaches the web container only, through a
+  `secretKeyRef` postRenderer patch, not `envFrom` (platform review: the worker serves no route, and `envFrom`
+  would expose the `credential` twin). The forged-XFCC 401 check waits for Phase 4's chart.
+- Not yet run: the live Authelia check, the Phase 3 forged-XFCC check and the production checks of Phase 4.
 
 ## Implementation review
 
@@ -339,6 +346,6 @@ approval code as the artboard does` (36-48 px mono, wide spacing, inset panel).
 
 ## Handoff
 
-2026-12-24: Phases 1 and 2 are committed on `feat/cert-renew-by-possession` (duro-app), reviewed, and go out in one PR. Next: Phase 3 in homelab (needs a working Forgejo certificate, so after the person's break-glass), then the live Authelia check and Phase 4.
+2026-12-24: Phases 1 and 2 merged (duro-app #286); Phase 3 merged (homelab #2486) and live. The person's new certificate is valid to 2027-03-23. Next: the live Authelia check (the person logs in once), then Phase 4: release duro, bump the homelab chart from 1.73.4, run the production checks, including the Phase 3 forged-XFCC 401 check and `DURO_GATEWAY_KEY` present in the web pod. Phase 5: homelab t182 is already closed (#2435), so Phase 5 files a new dated ticket instead of replacing t182.
 
 <!-- panel: repos=duro-app,homelab adds=screen reviewers=backend,lang:typescript,platform,tui,unix,react,ui-design,ux-research,game-ux,codex body-sha=7cf440f09f9d -->
