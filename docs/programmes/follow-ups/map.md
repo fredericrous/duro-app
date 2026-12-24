@@ -100,6 +100,12 @@ or closed as not worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
+2026-12-24, fold: clever-bay-app-overview-repeats-the-header-in-english closed
+(PR #289, merged). Filed [silky-dune](silky-dune-grant-access-dialog-has-english-literals.md)
+(the "Grant access" dialog has English literals, not covered by #289), within the
+Destination. The previous session's four leftovers were not in the data this fold
+read, so they were not filed. Open and ready: silky-dune.
+
 2026-12-22, boundary: [t53](t53-sync-apps-size.md) closed (PR #275): `syncApps`
 split into create, update and disable-sweep steps with no behaviour change; the
 size warning is gone and the sync tests pass. Its answer leaves no open step.
