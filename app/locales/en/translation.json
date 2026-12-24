@@ -967,7 +967,7 @@
         "viewAuditLog": "View audit log"
       },
       "syncFromCluster": "Sync from cluster",
-      "syncing": "Syncing...",
+      "syncing": "Syncing…",
       "range": "{{from}}–{{to}} of {{total}}",
       "unlimited": "Unlimited",
       "entitlementLabel": "(entitlement)",

@@ -956,7 +956,7 @@
     },
     "applications": {
       "overview": {
-        "principalsWithAccess": "Principals avec accès",
+        "principalsWithAccess": "Principaux avec accès",
         "lastSync": "Dernière synchronisation",
         "starterRoles": "Rôles de départ créés à partir du modèle par défaut. Ce sont des libellés provisoires : vérifiez les droits avant d'accorder un accès en production. Connectez un plugin de provisionnement pour automatiser la correspondance entre rôles et permissions.",
         "details": "Détails de l'application",
@@ -967,7 +967,7 @@
         "viewAuditLog": "Voir le journal d'audit"
       },
       "syncFromCluster": "Synchroniser depuis le cluster",
-      "syncing": "Synchronisation...",
+      "syncing": "Synchronisation…",
       "range": "{{from}}–{{to}} sur {{total}}",
       "unlimited": "Illimitée",
       "entitlementLabel": "(droit)",

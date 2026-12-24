@@ -275,7 +275,7 @@ describe("/admin/applications/:id action — createResource (real DB)", () => {
 // Component-render tests
 // =============================================================================
 
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { SetupCompleteness } from "~/components/AppOverview/SetupCompleteness"
 import { STARTER_ENTITLEMENTS, STARTER_ROLES } from "~/lib/governance/defaultRbac"
 import { t } from "~/test/test-utils"
@@ -333,7 +333,7 @@ const baseLoaderData = () => ({
   now: NOW,
 })
 
-const renderPage = (overrides: Partial<ReturnType<typeof baseLoaderData>> = {}) => {
+const renderPage = (overrides: Partial<ReturnType<typeof baseLoaderData>> = {}, action?: () => Promise<unknown>) => {
   const data = { ...baseLoaderData(), ...overrides }
   return renderRoute({
     parentLoaderId: "routes/dashboard",
@@ -343,6 +343,7 @@ const renderPage = (overrides: Partial<ReturnType<typeof baseLoaderData>> = {}) 
       path: "/admin/applications/app-1",
       Component: AdminApplicationDetailPage as never,
       loader: () => data,
+      action,
     },
   })
 }
@@ -355,11 +356,9 @@ describe("AdminApplicationDetailPage component", () => {
       // Just assert it rendered at least once.
       expect(screen.getAllByText("Jellyfin").length).toBeGreaterThan(0)
     })
-    // accessMode + enabled badges live in the header (the same labels recur
-    // inside the Settings tab + access-mode select, so match without
-    // asserting cardinality).
-    expect(screen.getAllByText(t("common.enums.accessMode.request")).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(t("admin.cols.enabled")).length).toBeGreaterThan(0)
+    // accessMode + enabled badges live in the header.
+    expect(screen.getByText(t("common.enums.accessMode.request"))).toBeInTheDocument()
+    expect(screen.getByText(t("admin.cols.enabled"))).toBeInTheDocument()
   })
 
   it("renders the empty grants state on the overview tab", async () => {
@@ -635,18 +634,8 @@ describe("AdminApplicationDetailPage overview in French", () => {
   })
 
   it("reads the French pending text while a sync is in flight", async () => {
-    renderRoute({
-      parentLoaderId: "routes/dashboard",
-      parentLoader: () => ({ user: "admin", isAdmin: true }),
-      parentContext: stubSidePanel,
-      route: {
-        path: "/admin/applications/app-1",
-        Component: AdminApplicationDetailPage as never,
-        loader: () => baseLoaderData(),
-        // Never answers, so the fetcher stays busy.
-        action: () => new Promise(() => {}),
-      },
-    })
+    // The action never answers, so the fetcher stays busy.
+    renderPage({}, () => new Promise(() => {}))
     const syncNow = await screen.findByRole("button", { name: t("admin.applications.overview.syncNow") })
     fireEvent.submit(syncNow.closest("form")!)
     expect(await screen.findByRole("button", { name: t("admin.applications.syncing") })).toBeDisabled()
@@ -662,8 +651,6 @@ describe("AdminApplicationDetailPage overview in French", () => {
 // "Add Role" → fill inputs → submit pipes through to the `action` we wire
 // into renderRoute. Asserting on the captured FormData proves the entire
 // dialog → form → action submit flow works end-to-end.
-
-import { fireEvent } from "@testing-library/react"
 
 interface CapturedAction {
   intent: string | null
