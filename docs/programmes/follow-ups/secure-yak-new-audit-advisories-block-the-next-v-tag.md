@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -34,3 +34,23 @@ tests pass.
 Filed 2026-12-23 by the fold of
 [alert-bunny](alert-bunny-a-client-side-tab-change-does-not-switch-tabs.md)
 (PR #282), from its leftovers.
+
+## Resolution
+
+gist: three `pnpm.overrides` and one npm override in `scripts/mcp` clear every advisory
+
+decided-by: agent (ADR-0080): overrides within each parent's own range, as t40 and
+t41 did; reopen: set status = "open" in
+docs/programmes/follow-ups/secure-yak-new-audit-advisories-block-the-next-v-tag.md.
+
+- `domutils` `^4.1.0` (2 high, 4 moderate), in by `@react-email/components` >
+  `@react-email/render` > `html-to-text` > `htmlparser2` 12, which asks `^4.0.2`.
+- `parse5` `^8.1.1` (high, dev only), in by `jsdom` 29, which asks `^8.0.1`.
+- `semver@7` `^7.8.6` (moderate, dev only), in by `@greenharness/greenrack-eslint-plugin` >
+  `@typescript-eslint/typescript-estree`.
+- `hono` `^4.13.26` (low) in `scripts/mcp` (its own `overrides`), in by `@modelcontextprotocol/sdk`;
+  its lockfile moves past the fix.
+
+`pnpm audit` and `npm audit --omit=dev` in `scripts/mcp` report no vulnerability;
+typecheck, lint and the full test suite pass. Found by the release audit that refused
+the `v1.73.6` tag (cert renewal Phase 4).
