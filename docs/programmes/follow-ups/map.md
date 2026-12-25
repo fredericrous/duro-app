@@ -100,6 +100,17 @@ or closed as not worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
+2026-12-25, tick (finish event): `feat/one-invitation` (head `fda0cc87`, never
+pushed, no PR) is held on the person and was not landed. Its plan
+(`docs/plans/2026-12-23-one-invitation-email-role-extras.md` on that branch)
+stops at its Handoff step 4, the preview Approve / Request changes / Hold
+question, which the person has not been asked yet. The branch is 60 commits
+behind `main`, and per the 2026-12-07 lesson, merging main means the review and
+browser check run again on the new head. Five Clock-refactor files are still
+uncommitted in `/Users/fredericrous/Developer/Perso/duro-app-wt-one-invitation`.
+Leave them there: Handoff step 1 commits them. To resume, follow that plan's
+Handoff steps 1–5 in that worktree, then bring the branch onto `main`.
+
 2026-12-24, fold: clever-bay-app-overview-repeats-the-header-in-english closed
 (PR #289, merged). Filed [silky-dune](silky-dune-grant-access-dialog-has-english-literals.md)
 (the "Grant access" dialog has English literals, not covered by #289), within the
