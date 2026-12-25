@@ -272,10 +272,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Runs on every push. The pre-push attestation proves the tests passed;
-      # it says nothing about coverage, which only the merged shard blobs below
-      # can gate. Skipping here left coverage-gate with no reports and failed
-      # every attested push ("ENOENT .vitest-reports").
+      # Never skipped on an attestation. The pre-push attestation proves the
+      # tests passed; it says nothing about coverage, which only the merged
+      # shard blobs below can gate. Skipping here left coverage-gate with no
+      # reports and failed every attested push ("ENOENT .vitest-reports").
       - name: Run tests (shard, coverage blob)
         run: pnpm exec vitest run --coverage --reporter=blob --shard=${{ matrix.shard }}/2
 
