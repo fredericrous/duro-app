@@ -3,6 +3,7 @@ import * as SqlClient from "@effect/sql/SqlClient"
 import * as SqlError from "@effect/sql/SqlError"
 import * as crypto from "node:crypto"
 import { MigrationsRan } from "~/lib/db/client.server"
+import { toIso } from "~/lib/db/timestamps.server"
 import { hashToken } from "~/lib/crypto.server"
 
 // ---------------------------------------------------------------------------
@@ -83,9 +84,9 @@ const toRow = (r: any): CertRevealToken => ({
   renewalId: r.renewalId,
   email: r.email,
   username: r.username,
-  createdAt: r.createdAt,
-  expiresAt: r.expiresAt,
-  revealedAt: r.revealedAt ?? null,
+  createdAt: toIso(r.createdAt),
+  expiresAt: toIso(r.expiresAt),
+  revealedAt: r.revealedAt == null ? null : toIso(r.revealedAt),
   renewedFromSerial: r.renewedFromSerial ?? null,
   serialNumber: r.serialNumber ?? null,
 })
