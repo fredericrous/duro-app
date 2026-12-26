@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { nameGrant, type GrantNameMaps } from "./grant-naming"
+import { nameGrant, type GrantNameMaps, type GrantWithNames } from "./grant-naming"
 import type { Grant } from "./types"
 
 const MAPS: GrantNameMaps = {
@@ -39,7 +39,7 @@ const NAMED = {
 }
 
 describe("nameGrant", () => {
-  it.each<[string, Partial<Grant>, Partial<typeof NAMED> | Record<string, string | null>]>([
+  it.each<[string, Partial<Grant>, Partial<GrantWithNames>]>([
     ["role grant", {}, {}],
     ["entitlement grant", { roleId: null, entitlementId: "e1" }, { roleName: "—", entitlementName: "Download" }],
     ["unknown role", { roleId: "r9" }, { roleName: "r9", applicationId: null, applicationName: "—" }],

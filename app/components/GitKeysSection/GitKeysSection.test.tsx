@@ -16,8 +16,7 @@ const KEY: GitSshKey = {
 }
 
 const VALID_PUBKEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGJx2DEC1yJ8jEhSKKG2wUnGFbUvMW2WMbnUG6XY4LWW fred@laptop"
-// Not a key: the armor lines the paste guard matches, around the word "openssh".
-const PRIVATE_KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaA==\n-----END OPENSSH PRIVATE KEY-----" // greengate:allow-secret
+const PRIVATE_KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaA==\n-----END OPENSSH PRIVATE KEY-----" // greengate:allow-secret false positive: the body is the word "openssh"
 
 const renderSection = (props: Partial<Parameters<typeof GitKeysSection>[0]> = {}) =>
   renderRoute({
@@ -158,16 +157,25 @@ const ADDED: SettingsGitKeysResult = {
   alreadyPresent: false,
 }
 
+interface Server {
+  status: Status
+  keys: GitSshKey[]
+  result: SettingsGitKeysResult
+  posted: Record<string, FormDataEntryValue>[]
+  loads: number
+  gate: Promise<void> | null
+}
+
 /** A section whose loader and action the test drives: it can change the status,
  *  hold a revalidation pending, choose the action result and read what was posted. */
 function renderDriven(initial: { status?: Status; result?: SettingsGitKeysResult } = {}) {
-  const server = {
-    status: initial.status ?? ("ready" as Status),
+  const server: Server = {
+    status: initial.status ?? "ready",
     keys: [KEY],
     result: initial.result ?? ADDED,
-    posted: [] as Record<string, FormDataEntryValue>[],
+    posted: [],
     loads: 0,
-    gate: null as Promise<void> | null,
+    gate: null,
   }
   function Driven({ loaderData }: { loaderData: { status: Status; keys: GitSshKey[] } }) {
     const revalidator = useRevalidator()
@@ -189,7 +197,7 @@ function renderDriven(initial: { status?: Status; result?: SettingsGitKeysResult
   renderRoute({
     route: {
       path: "/settings/git",
-      Component: Driven as never,
+      Component: Driven,
       loader: async () => {
         await server.gate
         server.loads += 1
@@ -204,8 +212,6 @@ function renderDriven(initial: { status?: Status; result?: SettingsGitKeysResult
   })
   return server
 }
-
-type Server = ReturnType<typeof renderDriven>
 
 const reloadAs = async (server: Server, status: Status) => {
   const before = server.loads
@@ -287,8 +293,10 @@ describe("GitKeysSection — focus, posts and drafts", () => {
     const server = renderDriven()
     await openDraft()
     submitDraft()
-    await waitFor(() => expect(document.activeElement).toHaveTextContent("New laptop"))
-    expect(document.activeElement).not.toHaveTextContent("Old laptop")
+    await waitFor(() => {
+      expect(document.activeElement).toHaveTextContent("New laptop")
+      expect(document.activeElement).not.toHaveTextContent("Old laptop")
+    })
     expect(server.posted).toEqual([{ intent: "addGitKey", publicKey: VALID_PUBKEY, title: "fred@laptop" }])
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
     fireEvent.click(addButton())

@@ -132,8 +132,9 @@ const ERROR_FIELD: Record<GitKeysErrorCode, "title" | "key" | null> = {
   unknown: "key",
 }
 
-/** The add form's state and its reaction to each action result. Held by the
- *  section, not by the form, so a typed draft survives a status change. */
+/** The add form's state, its reaction to each action result, and where focus
+ *  goes after an add, a cancel or a delete. Held by the section, not by the
+ *  form, so a typed draft survives a status change. */
 function useAddKeyDraft(fetcher: FetcherWithComponents<SettingsGitKeysResult>, keys: GitSshKey[]) {
   const { t } = useTranslation()
 
@@ -500,8 +501,6 @@ export function GitKeysSection({ status, keys, username, gitWebUrl, heading }: G
   const { addOpen, addCtaRef, newRowRef, justAddedId, openAddForm } = draft
   const [deleteTarget, setDeleteTarget] = useState<GitSshKey | null>(null)
   const [checkedOnce, setCheckedOnce] = useState(false)
-
-  // ---------------------------------------------------------------- states --
 
   if (status === "account_missing") {
     return (
