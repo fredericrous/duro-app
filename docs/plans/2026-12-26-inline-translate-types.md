@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/inland-raven-inline-translate-types-remain-in-three-files
 repos: [duro-app]
 adrs: []
@@ -81,7 +81,7 @@ The PR body carries `Mockup: none`.
 
 ## Phases
 
-- [ ] Phase 1 — tests that pin today's behaviour, then the change:
+- [x] Phase 1 — tests that pin today's behaviour, then the change:
       `app/components/GitKeysSection/GitKeysSection.test.tsx`,
       `app/components/GitKeysSection/GitKeysSection.tsx`,
       `app/lib/governance/grant-naming.ts`, `app/lib/governance/grant-naming.test.ts`,
@@ -95,11 +95,14 @@ The PR body carries `Mockup: none`.
   revalidation of the two panels, the add-form draft, the code's field, the name
   fallbacks).
   decided-by: agent (ADR-0080).
+- 2026-12-26: the private-key fixture of `GitKeysSection.test.tsx` carries
+  `greengate:allow-secret`. It predates the plan, its body is the word "openssh", and the
+  secrets gate refuses any commit of that file without it. decided-by: agent (ADR-0080).
 
 ## Verification
 
-- `npx eslint` on the three files and the two new ones → no warning, no error →
-- a search of the three files for an inline `(key: string` type → no match →
+- `npx eslint` on the three files and the two new ones → no warning, no error → observed 2026-12-26: none
+- a search of the three files for an inline `(key: string` type → no match → observed: no match
 - `GitKeysSection.test.tsx`, new cases, run on the base component first, then on the
   changed one. The test's action result and the status its loader returns are
   configurable; field errors are asserted on the textbox (invalid state and
@@ -112,14 +115,30 @@ The PR body carries `Mockup: none`.
     prefills the title again;
   - while a recheck or a retry is pending its button is disabled with its pending label;
     after a recheck "still missing" shows, and again after the status passes through
-    "unavailable" →
+    "unavailable" → observed: 34 of 34 pass on the base component and on the changed one
 - `grant-naming.test.ts`, a table → role grant, entitlement grant, unknown role, unknown
-  entitlement, unknown application, unknown principal and granter each give the names listed in Behaviour →
+  entitlement, unknown application, unknown principal and granter each give the names listed in Behaviour → observed: 7 of 7 pass
 - browser on the dev server, `/admin/grants` (the seed's 8 role grants, through the
   real loader; it seeds no entitlement grant, which the table above covers) and the Git access
   settings page in its three statuses (a loopback stand-in for Forgejo), at 1280 and
-  390 px, on the base and on this branch → same text, no console error, no hydration warning →
+  390 px, on the base and on this branch → same text, no console error, no hydration warning → observed (tree
+  ee2d8ab1010a): text identical in all 10 states; 9 of 10 screenshot pairs byte-identical, the tenth
+  differs by the 1 × 17 px text caret; add, refused title, Cancel and delete put focus and errors
+  where the plan says; no console error, no hydration warning
+
+## Implementation review
+
+- implementation-review: approve-with-changes, both fixed (marker's cause, banner); delta approve-with-changes, its Decision log line added.
+- react: approve-with-changes, fixed (racing focus test, doc comment); delta approve.
+- lang:typescript: approve-with-changes, fixed (three test types); delta approve.
 
 ## Outcome
+
+The three files import `TranslateFn` and lint clean. relais run
+`run-6638a6e2241f9-95f2` was accepted. The function-size check (100 lines, a
+warning) names `useAddKeyDraft` (147), `AddKeyForm` (107) and `GitKeysSection`
+(132): no further split, since what is left is one form's state, one
+form's markup and one list. Left for follow-ups: the recheck result is not
+announced to screen readers, and "Create Grant" measures 1.82:1 in contrast.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript,react,ui-design body-sha=d59a0afe2d13 -->
