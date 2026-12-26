@@ -81,6 +81,7 @@ evidence: the only visible change is that the closing dialog stops relabelling, 
 - Without the focus effect, only the new focus test fails.
 - Typecheck, lint and tests passed in the relais run (run-6638a63d4aa63-3a1f, accepted) and the commit gate.
 - Browser, 1280x800, dev fixtures: users by Cancel, users by Confirm, certs by Cancel and certs by Confirm each recorded 1 content set, and removal was seen. Control on `main`: users by Cancel and certs by Confirm recorded 2 sets, the second "Revoke selected certificates?" with "No active certificate is left to revoke."
+- After the rebase, users by Cancel, certs by Confirm and users by Confirm recorded 1 set each again (`attestations/88f2407cfd65`).
 - Same exit time (213 ms, 212 ms on `main`), same open dialog size and text. No console error on either server. Pictures: `attestations/cb6422b78397`.
 - Not run: closing by X, Escape or backdrop, where `kind` stays set until the exit ends; a screen reader.
 
@@ -88,7 +89,7 @@ evidence: the only visible change is that the closing dialog stops relabelling, 
 
 - implementation-review (opus): approve-with-changes; both findings were this plan's record, fixed here (84k, 35 s).
 - react (sonnet): approve, no finding (52k, 28 s).
-- The rebase onto #296 and #297 changed no file of this branch; both seats read it again as a delta before the push.
+- The rebase onto #296 and #297 changed no file of this branch; delta: implementation-review approve-with-changes (this line, fixed), react approve.
 
 ## Interface review
 
