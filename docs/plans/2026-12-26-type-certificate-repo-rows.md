@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/floral-slate-certificaterepo-torow-reads-an-untyped-row
 repos: [duro-app]
 adrs: []
@@ -48,16 +48,23 @@ The follow-ups map has no Goal anchor; its Destination is "every follow-up a ses
 
 ## Phases
 
-- [ ] Phase 1 — type the row and pin the sweep's answer: `app/lib/services/CertificateRepo.server.ts`, `app/lib/services/CertificateRepo.server.test.ts`, `app/worker/revocation-loop.test.ts`, `docs/programmes/follow-ups/floral-slate-certificaterepo-torow-reads-an-untyped-row.md`, `AGENTS.md`
+- [x] Phase 1 — type the row and pin the sweep's answer: `app/lib/services/CertificateRepo.server.ts`, `app/lib/services/CertificateRepo.server.test.ts`, `app/worker/revocation-loop.test.ts`, `docs/programmes/follow-ups/floral-slate-certificaterepo-torow-reads-an-untyped-row.md`, `AGENTS.md`
 
 ## Verification
 
-- `pnpm typecheck` → passes with `toRow(r: CertificateDbRow)`.
-- `pnpm vitest run app/lib/services/CertificateRepo.server.test.ts app/worker/revocation-loop.test.ts app/lib/workflows/revocation-sweep.server.test.ts` → all pass, the new loop test included.
-- `grep -nE '(:|<|\bas)[[:space:]]*any\b' app/lib/services/CertificateRepo.server.ts` → no match.
+- `pnpm typecheck` → passes with `toRow(r: CertificateDbRow)`. Observed on 9b2febb65: exit 0 (`greenbelay quiet -- pnpm typecheck`, 50.8 s), and the commit gate's typecheck passed.
+- `pnpm vitest run app/lib/services/CertificateRepo.server.test.ts app/worker/revocation-loop.test.ts app/lib/workflows/revocation-sweep.server.test.ts` → all pass, the new loop test included. Observed on 9b2febb65: 3 files, 48 tests passed, among them "a row with every column set reads back whole", "a due row issued at infinity dies the whole read" and "logs the defect, keeps the sweeper on and reads again on the next tick" (that one also 5 runs in a row, all passing).
+- `grep -nE '(:|<|\bas)[[:space:]]*any\b' app/lib/services/CertificateRepo.server.ts` → no match. Observed: grep exit 1, no output.
 
 ## Decision log
 
 - 2026-12-26 — keep the whole due-list read dying on a `toRow` defect rather than skip and log the row, because the WHERE and the NOT NULL timestamptz columns make such a row a bug, and the loop logs it on every tick; until the row is repaired, all due revocations stall. decided-by: agent (ADR-0080).
+- 2026-12-26 — from the backend code review: `toRow` wraps the mapper and dies with `user_certificates row <serial> cannot be mapped: <reason>`, the original error as `cause`, on every read, so an operator can find the row to repair. Still a defect; nothing is skipped.
+
+## Implementation review
+
+- implementation-review (opus): round 1 approve-with-changes, Delta approve-with-changes; closing record and this log line fixed; pack refresh deliberate: worktree-task Start's own commit; loop test's `>= 2` deliberate: it pins survival, the interval is a constant. 102k+37k, 71 s.
+- backend (sonnet): round 1 approve-with-changes (defect names the row: fixed), Delta approve. 71k+20k, 41 s.
+- lang:typescript (sonnet): round 1 approve-with-changes (assert the RangeError cause: fixed; TestClock race: fixed), Delta approve. 69k+21k, 39 s.
 
 <!-- panel: repos=duro-app reviewers=backend,lang:typescript body-sha=3311c1c52288 -->
