@@ -62,7 +62,7 @@ evidence: the only visible change is that the closing dialog stops relabelling, 
 ## Decision log
 
 - 2026-12-26: state set during render, not a ref written in an effect, because the view is read during render.
-- 2026-12-26: the vendored decisions pack was behind its source, so its refresh rides this branch (worktree-task Start step); it changes nothing the app uses.
+- 2026-12-26: the vendored decisions pack was behind its source, so this branch refreshed it; PR #297 landed the same refresh first, and the rebase dropped the commit.
 - 2026-12-26: Codex's carried finding applied in the browser check: the recorder was seeded before the click and removal recorded apart.
 
 ## Verification
@@ -88,6 +88,7 @@ evidence: the only visible change is that the closing dialog stops relabelling, 
 
 - implementation-review (opus): approve-with-changes; both findings were this plan's record, fixed here (84k, 35 s).
 - react (sonnet): approve, no finding (52k, 28 s).
+- The rebase onto #296 and #297 changed no file of this branch; both seats read it again as a delta before the push.
 
 ## Interface review
 
