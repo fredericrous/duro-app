@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/famed-oar-bulkrevokedialog-relabels-while-closing
 repos: [duro-app]
 adrs: []
@@ -12,7 +12,7 @@ plan-id: p-01MASCBXWJ8QMJHEQSJEEYSJ4N
 ## Review panel
 
 👉 **Decide:** none — a ticket agent's plan, covered by the programme's approval.
-📍 duro-app · 2 phases · next: Phase 1. Panel: backend, typescript, react, ui-design (sonnet), codex.
+📍 duro-app · 2 phases · both phases done. Panel: backend, typescript, react, ui-design (sonnet), codex.
 **Changed by review:** guarded state update; focus test while open; browser check on fixtures, whole text, control run.
 **Verdicts:** round 2: 4 approve; codex approve-with-changes; 1 carried; words 535 → 654 (×1.22); remove 0, merge 0.
 📄 Full reviews: [reviews](2026-12-26-bulk-revoke-dialog-exit-labels.reviews.md)
@@ -56,12 +56,14 @@ evidence: the only visible change is that the closing dialog stops relabelling, 
 
 ## Phases
 
-- [ ] Phase 1: keep the open view through the exit, with tests: `app/components/admin/RevokeDialogs.tsx`, `app/components/admin/RevokeDialogs.test.tsx`
-- [ ] Phase 2: close the ticket: `docs/programmes/follow-ups/famed-oar-bulkrevokedialog-relabels-while-closing.md`
+- [x] Phase 1: keep the open view through the exit, with tests: `app/components/admin/RevokeDialogs.tsx`, `app/components/admin/RevokeDialogs.test.tsx`
+- [x] Phase 2: close the ticket: `docs/programmes/follow-ups/famed-oar-bulkrevokedialog-relabels-while-closing.md`
 
 ## Decision log
 
 - 2026-12-26: state set during render, not a ref written in an effect, because the view is read during render.
+- 2026-12-26: the vendored decisions pack was behind its source, so its refresh rides this branch (worktree-task Start step); it changes nothing the app uses.
+- 2026-12-26: Codex's carried finding applied in the browser check: the recorder was seeded before the click and removal recorded apart.
 
 ## Verification
 
@@ -72,5 +74,27 @@ evidence: the only visible change is that the closing dialog stops relabelling, 
 - The existing announcement and focus tests pass unchanged.
 - `pnpm typecheck`, `pnpm lint`, `pnpm test`.
 - Real browser against the local dev server with dev fixtures, never production (Confirm revokes), `/admin/identities`, 1280x800: record the dialog's whole text (title, sentence, warning) and button names on every DOM mutation from the click to its removal, for users by Cancel, users by Confirm and certs by Confirm. Expected: one distinct set per run, no console error. Control: the same recorder on `main`, users by Cancel, records two sets.
+
+### Observed
+
+- Exit tests on the old component: 4 of 5 fail, certs by Cancel passes. With the change: 32 of 32 pass in the dialog and route test files. The second-click and reopen tests pass.
+- Without the focus effect, only the new focus test fails.
+- Typecheck, lint and tests passed in the relais run (run-6638a63d4aa63-3a1f, accepted) and the commit gate.
+- Browser, 1280x800, dev fixtures: users by Cancel, users by Confirm, certs by Cancel and certs by Confirm each recorded 1 content set, and removal was seen. Control on `main`: users by Cancel and certs by Confirm recorded 2 sets, the second "Revoke selected certificates?" with "No active certificate is left to revoke."
+- Same exit time (213 ms, 212 ms on `main`), same open dialog size and text. No console error on either server. Pictures: `attestations/cb6422b78397`.
+- Not run: closing by X, Escape or backdrop, where `kind` stays set until the exit ends; a screen reader.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes; both findings were this plan's record, fixed here (84k, 35 s).
+- react (sonnet): approve, no finding (52k, 28 s).
+
+## Interface review
+
+- interface-review (opus): no finding on this change. Two older ones reported as follow-ups: `RevokeUserDialog` drops the user's name while closing, and its reason field has no visible label.
+
+## Outcome
+
+Shipped: a closing bulk revoke dialog keeps what it showed while open.
 
 <!-- panel: repos=duro-app reviewers=backend,language,react,ui-design body-sha=fac6c848e4db -->
