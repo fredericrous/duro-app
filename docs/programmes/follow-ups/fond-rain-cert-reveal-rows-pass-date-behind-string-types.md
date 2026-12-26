@@ -30,10 +30,10 @@ Filed 2026-12-23 from the inbox line of 2026-12-04 (session 0863226c). t21 left 
 
 ## Handoff
 
-2026-12-26, held: relais run `run-6638a62c32246-161` ended `budget_exhausted`.
+2026-12-26, held: relais run `run-6638a62c32246-161` ended `budget_exhausted`. This branch is pushed held: no pull request, nothing merged.
 
-- Phase: Phase 1 of `docs/plans/2026-12-26-reveal-rows-return-iso-strings.md`. The plan panel approved it. The code is committed on this branch and is the run's `candidate-latest.patch`, unchanged. relais has not accepted it.
-- Attempt 1 ran the full checks in 1351 s and failed on one criterion only: "declared test evidence, but the patch adds no test". Its test used `it.effect` inside `it.layer`, which that check did not count.
-- Attempt 2 rewrote the test as a plain `it(...)`. The run's wall clock ran out during `pnpm run test`, on a host with a load of 15 to 60. `relais.toml` sets `max_wall_seconds = 1200`.
-- Checked by hand on the candidate: the reveal, certificate, workflow and settings test files pass (140 tests), `pnpm typecheck` exits 0, and the new test fails against `origin/main`'s mapper ("expected 2026-12-26T15:23:06.985Z to be '2026-12-26T15:23:06.985Z'").
-- Next: run relais with `"kind": "verify"` and `"candidate": {"run": "run-6638a62c32246-161"}` when the host is quiet. Once accepted, tick Phase 1, record the observed results in the plan, write the Resolution, run the implementation review with the backend and lang:typescript profiles, push and merge.
+- Phase: Phase 1 of `docs/plans/2026-12-26-reveal-rows-return-iso-strings.md`. The plan panel approved it, and the code is committed here. relais has not accepted it.
+- Attempt 1's checks took 1351 s and it failed on one criterion only: "declared test evidence, but the patch adds no test". Its test used `it.effect` inside `it.layer`, which that check did not count.
+- Attempt 2 rewrote the test as a plain `it(...)`. The run stopped on its wall clock 892 s into the second verification, on a host with a load of 15 to 60.
+- The code review asked for attempt 1's test back: the plain form builds the database inside the test's own 30 s timeout. The code on this branch is therefore the run's `candidate-1.patch`.
+- Next, when the host is quiet: run relais with `"kind": "verify"` and `"candidate": {"run": "run-6638a62c32246-161", "index": 1}`, its acceptance written as plain strings that the checks settle, not as `test` evidence. Once accepted, tick Phase 1, close the plan, write the Resolution, re-run any review the new tree needs, open the pull request and merge.

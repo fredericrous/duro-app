@@ -62,18 +62,25 @@ The conversion moves from each reader into the row mapper, so the declared type 
 ## Decision log
 
 - 2026-12-26 — one shared `toIso` rather than a second copy, because both mappers convert the same driver value and must fail the same way. decided-by: agent (ADR-0080).
-- 2026-12-26 — the fleet pack refresh rides this branch as its own commit, because worktree-task refreshes a behind pack at Start (`greentopo add`, not a hand edit).
+- 2026-12-26 — the fleet pack refresh rides this branch as its own commit, because worktree-task refreshes a behind pack at Start (`greentopo add`, not a hand edit). The same refresh reached main first, so the rebase dropped the commit.
+- 2026-12-26 — held with Phase 1 open: relais run `run-6638a62c32246-161` ended `budget_exhausted`, so the candidate is not accepted. The ticket's Handoff says what is next.
 
 ## Verification
 
-- `pnpm vitest run app/lib/services/CertRevealRepo.server.test.ts` (PGlite, the real mapper) → all pass, the new test included.
-- The new test against `origin/main`'s `CertRevealRepo.server.ts` → fails, a timestamp being an object.
-- `pnpm vitest run app/lib/services/CertificateRepo.server.test.ts app/lib/workflows/cert-reveal.server.test.ts app/lib/mutations/settings.test.ts` → all pass: the moved helper and the workflow's callers behave as before.
-- `pnpm typecheck` → exit 0.
+- `pnpm vitest run app/lib/services/CertRevealRepo.server.test.ts` (PGlite, the real mapper) → all pass, the new test included. → by hand: 5 passed.
+- The new test against `origin/main`'s `CertRevealRepo.server.ts` → fails, a timestamp being an object. → by hand: 1 failed, 4 passed; the new test reports a `Date` where it expects the string.
+- `pnpm vitest run app/lib/services/CertificateRepo.server.test.ts app/lib/workflows/cert-reveal.server.test.ts app/lib/mutations/settings.test.ts` → all pass: the moved helper and the workflow's callers behave as before. → by hand, with the first file: 140 passed.
+- `pnpm typecheck` → exit 0. → by hand: exit 0.
 - Not piloted on a running app: no payload changes, and the focused test drives the real database mapper.
 
 ## Outcome
 
 Filled when the plan closes.
+
+## Implementation review
+
+- implementation-review (opus, 91k, 38 s): approve-with-changes; fixed: observed results recorded, handoff says pushed held with no pull request.
+- backend profile (sonnet, 71k, 43 s): approve-with-changes; fixed: the test builds its layer in `it.layer`.
+- lang:typescript profile (sonnet, 60k, 28 s): approve-with-changes; fixed: same finding.
 
 <!-- panel: repos=duro-app adds= reviewers=backend,lang:typescript,codex body-sha=ab11e6513328 -->

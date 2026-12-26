@@ -75,30 +75,33 @@ describe("CertRevealRepo", () => {
     )
   })
 
-  it("every finder returns ISO-8601 strings; revealedAt is null until revealed", () =>
-    Effect.gen(function* () {
-      const repo = yield* CertRevealRepo
-      const expiresAt = new Date(Date.now() + 60_000)
-      const { id, token } = yield* repo.create(
-        input({ renewalId: "renew-6", username: "iso", serialNumber: "SN-ISO", expiresAt }),
-      )
-      const findAll = Effect.all([
-        repo.findByTokenHash(hashToken(token)),
-        repo.findLatestLive("iso"),
-        repo.findBySerial("SN-ISO"),
-      ])
+  it.layer(TestLayer)("timestamps", (it) => {
+    it.effect("every finder returns ISO-8601 strings; revealedAt is null until revealed", () =>
+      Effect.gen(function* () {
+        const repo = yield* CertRevealRepo
+        const expiresAt = new Date(Date.now() + 60_000)
+        const { id, token } = yield* repo.create(
+          input({ renewalId: "renew-6", username: "iso", serialNumber: "SN-ISO", expiresAt }),
+        )
+        const findAll = Effect.all([
+          repo.findByTokenHash(hashToken(token)),
+          repo.findLatestLive("iso"),
+          repo.findBySerial("SN-ISO"),
+        ])
 
-      for (const row of yield* findAll) {
-        expect(row!.expiresAt).toBe(expiresAt.toISOString())
-        expect(row!.createdAt).toBe(new Date(row!.createdAt).toISOString())
-        expect(row!.revealedAt).toBeNull()
-      }
+        for (const row of yield* findAll) {
+          expect(row!.expiresAt).toBe(expiresAt.toISOString())
+          expect(row!.createdAt).toBe(new Date(row!.createdAt).toISOString())
+          expect(row!.revealedAt).toBeNull()
+        }
 
-      yield* repo.markRevealed(id)
-      for (const row of yield* findAll) {
-        expect(row!.revealedAt).toBe(new Date(row!.revealedAt!).toISOString())
-      }
-    }).pipe(Effect.provide(TestLayer), Effect.runPromise))
+        yield* repo.markRevealed(id)
+        for (const row of yield* findAll) {
+          expect(row!.revealedAt).toBe(new Date(row!.revealedAt!).toISOString())
+        }
+      }),
+    )
+  })
 
   it.layer(TestLayer)("expiry", (it) => {
     it.effect("an expired token is still found (caller enforces expiry, not the repo)", () =>
