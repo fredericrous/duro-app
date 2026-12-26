@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect } from "vitest"
 import { it } from "@effect/vitest"
-import { Cause, Effect, Exit, Layer } from "effect"
+import { Cause, Effect, Exit, Layer, Option } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import { makeTestDbLayer } from "~/lib/db/client.server"
 import {
@@ -653,7 +653,11 @@ describe("CertificateRepo — one bad row in the due list", () => {
         yield* sql`UPDATE user_certificates SET issued_at = 'infinity' WHERE serial_number = 'SN-DUE-BAD'`
         const exit = yield* Effect.exit(repo.listDueRevocations(10))
 
-        expect(Exit.isFailure(exit) && Cause.isDie(exit.cause)).toBe(true)
+        expect(Exit.isFailure(exit)).toBe(true)
+        const defect = Exit.isFailure(exit) ? Option.getOrUndefined(Cause.dieOption(exit.cause)) : undefined
+        expect(defect).toBeInstanceOf(Error)
+        expect((defect as Error).message).toContain("user_certificates row SN-DUE-BAD cannot be mapped")
+        expect((defect as Error).cause).toBeInstanceOf(RangeError)
       }),
     )
   })

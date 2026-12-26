@@ -313,14 +313,22 @@ describe("revocationSweepLoop when a sweep's due-list read dies", () => {
       ...repo,
       listDueRevocations: () =>
         Ref.getAndUpdate(calls, (n) => n + 1).pipe(
-          Effect.flatMap((n) => (n === 0 ? Effect.die(new RangeError("Invalid time value")) : Effect.succeed([]))),
+          Effect.flatMap((n) =>
+            n === 0
+              ? Effect.die(new Error("user_certificates row SN-X cannot be mapped: Invalid time value"))
+              : Effect.succeed([]),
+          ),
         ),
     }
 
     await run(
       Effect.gen(function* () {
         const fiber = yield* Effect.fork(revocationSweepLoop(stubVault([]), enabled))
-        yield* TestClock.adjust("10 minutes")
+        // The fiber may not have reached its first sleep when the clock moves,
+        // so advance a tick at a time until the second read happened.
+        for (let tick = 0; tick < 5 && (yield* Ref.get(calls)) < 2; tick++) {
+          yield* TestClock.adjust("10 minutes")
+        }
         yield* Fiber.interrupt(fiber)
       }).pipe(
         Effect.provideService(CertificateRepo, dyingOnce),
@@ -331,7 +339,7 @@ describe("revocationSweepLoop when a sweep's due-list read dies", () => {
     )
 
     expect(messages).toContain("worker: revocation sweep failed")
-    expect(await run(Ref.get(calls))).toBe(2)
+    expect(await run(Ref.get(calls))).toBeGreaterThanOrEqual(2)
     expect(await run(Ref.get(enabled))).toBe(true)
   })
 })

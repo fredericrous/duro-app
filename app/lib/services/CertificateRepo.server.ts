@@ -195,7 +195,7 @@ interface CertificateDbRow {
   readonly renewedFromSerial: string | null
 }
 
-const toRow = (r: CertificateDbRow): UserCertificate => ({
+const mapRow = (r: CertificateDbRow): UserCertificate => ({
   id: r.id,
   inviteId: r.inviteId ?? null,
   userId: r.userId ?? null,
@@ -211,6 +211,20 @@ const toRow = (r: CertificateDbRow): UserCertificate => ({
   revokeError: r.revokeError ?? null,
   renewedFromSerial: r.renewedFromSerial ?? null,
 })
+
+/**
+ * Maps a row; a row it cannot map is a bug and dies with its serial in the
+ * message, so the operator knows which row to repair. One such row dies a
+ * whole list read, `listDueRevocations` included (ticket floral-slate).
+ */
+const toRow = (r: CertificateDbRow): UserCertificate => {
+  try {
+    return mapRow(r)
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message : String(cause)
+    throw new Error(`user_certificates row ${r.serialNumber} cannot be mapped: ${detail}`, { cause })
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Live layer
