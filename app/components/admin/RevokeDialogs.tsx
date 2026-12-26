@@ -3,7 +3,7 @@
 // memoization leaves stale. Keep this module opted out with it.
 "use no memo"
 
-import { useEffect, useRef, type RefObject } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 import { Button, Dialog, Inline, Input, LiveRegion, Stack, Text } from "@greenharness/greenrack-ui"
 import type { BulkRevokeKind } from "./useCertPanel"
 import type { RevokeTarget } from "./UserColumns"
@@ -27,25 +27,28 @@ export function BulkRevokeDialog({
   returnFocusRef: RefObject<HTMLElement | null>
   t: TranslateFn
 }) {
+  // What the dialog showed when last open. Closing sets `kind` to null (and Confirm
+  // clears the selection) before the exit animation ends, so render from this.
+  const [shown, setShown] = useState({ kind, userCount, certCount })
+  if (kind !== null && (shown.kind !== kind || shown.userCount !== userCount || shown.certCount !== certCount)) {
+    setShown({ kind, userCount, certCount })
+  }
   // Every ticked cert left the active set: nothing can be revoked, so no warning or confirm.
-  const noneLeft = kind === "certs" && certCount === 0
+  const noneLeft = shown.kind === "certs" && shown.certCount === 0
   // The Confirm button can be the focused element when the last active cert
   // turns non-active mid-dialog; removing it would drop focus to the page, so
   // focus moves to Cancel instead.
   const cancelRef = useRef<HTMLButtonElement>(null)
+  // Live values, not `shown`: focus moves only while the dialog is open.
+  const lostLastCert = kind === "certs" && certCount === 0
   useEffect(() => {
-    if (noneLeft) cancelRef.current?.focus()
-  }, [noneLeft])
-  // `kind` is already null when the exit finishes, so remember which dialog it was.
-  const lastKindRef = useRef<BulkRevokeKind | null>(kind)
-  useEffect(() => {
-    if (kind !== null) lastKindRef.current = kind
-  }, [kind])
+    if (lostLastCert) cancelRef.current?.focus()
+  }, [lostLastCert])
   // Runs after the Dialog handed focus back to its opener. "Revoke selected"
   // unmounts once nothing is selected, which would leave focus on the body.
   const focusIfDropped = () => {
     const active = document.activeElement
-    if (lastKindRef.current === "certs" && (active === null || active === document.body)) {
+    if (shown.kind === "certs" && (active === null || active === document.body)) {
       returnFocusRef.current?.focus()
     }
   }
@@ -54,7 +57,7 @@ export function BulkRevokeDialog({
       <Dialog.Portal size="sm">
         <Dialog.Header>
           <Dialog.Title>
-            {kind === "users"
+            {shown.kind === "users"
               ? t("admin.users.certs.confirmRevokeUsersTitle")
               : noneLeft
                 ? t("admin.users.certs.noneLeftTitle")
@@ -67,11 +70,11 @@ export function BulkRevokeDialog({
             {/* Always mounted so the change to "nothing left" mid-dialog is announced. */}
             <LiveRegion>
               <Text as="p">
-                {kind === "users"
-                  ? t("admin.users.certs.confirmRevokeUsersBody", { count: userCount })
-                  : certCount === 0
+                {shown.kind === "users"
+                  ? t("admin.users.certs.confirmRevokeUsersBody", { count: shown.userCount })
+                  : shown.certCount === 0
                     ? t("admin.users.certs.noneLeftToRevoke")
-                    : t("admin.users.certs.confirmRevokeCertsBody", { count: certCount })}
+                    : t("admin.users.certs.confirmRevokeCertsBody", { count: shown.certCount })}
               </Text>
             </LiveRegion>
             {!noneLeft && (
