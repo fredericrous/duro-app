@@ -15,7 +15,8 @@ import { PrincipalRepo } from "~/lib/governance/PrincipalRepo.server"
 import { RbacRepo } from "~/lib/governance/RbacRepo.server"
 import { AuditService } from "~/lib/governance/AuditService.server"
 import { deactivateGrant } from "~/lib/workflows/grant-activation.server"
-import type { Grant } from "~/lib/governance/types"
+import { nameGrant, type GrantWithNames } from "~/lib/governance/grant-naming"
+import type { TranslateFn } from "~/lib/translate"
 import {
   useReactTable,
   getCoreRowModel,
@@ -32,15 +33,6 @@ import { CardSection } from "~/components/CardSection/CardSection"
 import { useFetcherToast } from "~/lib/useFetcherToast"
 import { HelpPopover } from "~/components/HelpPopover/HelpPopover"
 import { spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
-
-type GrantWithNames = Grant & {
-  principalName: string
-  applicationId: string | null
-  applicationName: string
-  roleName: string
-  entitlementName: string | null
-  grantedByName: string
-}
 
 export async function loader({ request }: Route.LoaderArgs) {
   await requireAdmin(request)
@@ -64,24 +56,15 @@ export async function loader({ request }: Route.LoaderArgs) {
       const entitlements = yield* rbac.listAllEntitlements()
       const entInfoById = new Map(entitlements.map((e) => [e.id, { name: e.displayName, appId: e.applicationId }]))
 
+      const nameMaps = { principalMap, appNameById, roleInfoById, entInfoById }
+
       // Collect active grants for all principals
       const allGrants: GrantWithNames[] = []
       for (const principal of principals) {
         const grantRepo = yield* GrantRepo
         const grants = yield* grantRepo.findActiveForPrincipal(principal.id)
         for (const grant of grants) {
-          const roleInfo = grant.roleId ? roleInfoById.get(grant.roleId) : undefined
-          const entInfo = grant.entitlementId ? entInfoById.get(grant.entitlementId) : undefined
-          const appId = roleInfo?.appId ?? entInfo?.appId ?? null
-          allGrants.push({
-            ...grant,
-            principalName: principalMap.get(grant.principalId) ?? grant.principalId,
-            applicationId: appId,
-            applicationName: appId ? (appNameById.get(appId) ?? appId) : "—",
-            roleName: grant.roleId === null ? "—" : (roleInfo?.name ?? grant.roleId),
-            entitlementName: grant.entitlementId === null ? null : (entInfo?.name ?? grant.entitlementId),
-            grantedByName: principalMap.get(grant.grantedBy) ?? grant.grantedBy,
-          })
+          allGrants.push(nameGrant(grant, nameMaps))
         }
       }
 
@@ -144,7 +127,7 @@ export async function action({ request }: Route.ActionArgs) {
 
 const columnHelper = createColumnHelper<GrantWithNames>()
 
-function buildColumns(t: (key: string, opts?: Record<string, unknown>) => string) {
+function buildColumns(t: TranslateFn) {
   return [
     columnHelper.accessor("principalName", {
       header: t("admin.cols.principal"),
