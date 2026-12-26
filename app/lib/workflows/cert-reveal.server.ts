@@ -190,9 +190,7 @@ export const findPendingClaim = (username: string) =>
     if (yield* isRevoked(row.serialNumber)) return null
     const password = yield* cert.getP12Password(row.renewalId)
     if (!password) return null
-    // Normalised: the pg driver hands back a Date for timestamptz even though
-    // the row type says string, and this value crosses into loader data.
-    return { expiresAt: new Date(row.expiresAt).toISOString() }
+    return { expiresAt: row.expiresAt }
   })
 
 /**
@@ -222,5 +220,5 @@ export const reissueClaimLink = (username: string) =>
       renewedFromSerial: row.renewedFromSerial,
       serialNumber: row.serialNumber,
     })
-    return { token, expiresAt: new Date(row.expiresAt).toISOString() }
+    return { token, expiresAt: row.expiresAt }
   })

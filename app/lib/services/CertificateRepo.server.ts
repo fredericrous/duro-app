@@ -3,6 +3,7 @@ import * as SqlClient from "@effect/sql/SqlClient"
 import * as SqlError from "@effect/sql/SqlError"
 import * as crypto from "node:crypto"
 import { MigrationsRan } from "~/lib/db/client.server"
+import { toIso } from "~/lib/db/timestamps.server"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -159,11 +160,6 @@ export const MAX_REVOKE_ATTEMPTS = 20
 
 const withErr = <A>(effect: Effect.Effect<A, SqlError.SqlError>, message: string) =>
   effect.pipe(Effect.mapError((e) => new CertificateRepoError({ message, cause: e })))
-
-// pg and PGlite hand `timestamptz` back as a Date; `UserCertificate` promises
-// ISO strings, so the mapper converts. A value that does not parse throws, a
-// defect: `issued_at` and `expires_at` are NOT NULL, and a bad row is a bug.
-const toIso = (v: Date | string): string => new Date(v).toISOString()
 
 const toRevokeState = (stored: unknown): RevokeState | null => {
   if (stored == null) return null

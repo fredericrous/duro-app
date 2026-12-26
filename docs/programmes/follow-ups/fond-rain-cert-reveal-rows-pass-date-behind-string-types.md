@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -27,3 +27,9 @@ A merged change where the reveal row mapper returns ISO-8601 strings (`null` kep
 A test on the repository shows the returned timestamp fields are strings.
 
 Filed 2026-12-23 from the inbox line of 2026-12-04 (session 0863226c). t21 left this out of its scope.
+
+## Resolution
+
+The reveal row mapper now returns `createdAt`, `expiresAt` and `revealedAt` as ISO-8601 strings, with `revealedAt` kept `null` while unset. It shares one `toIso` with `CertificateRepo` (`app/lib/db/timestamps.server.ts`), and the two workflow readers return `row.expiresAt` as is. A test in `CertRevealRepo.server.test.ts` covers all three finders.
+
+gist: cert reveal rows return ISO strings, so their `string` types hold
