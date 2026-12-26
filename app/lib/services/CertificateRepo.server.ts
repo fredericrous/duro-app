@@ -172,7 +172,30 @@ const toRevokeState = (stored: unknown): RevokeState | null => {
   throw new Error(`unknown revoke_state: ${String(stored)}`)
 }
 
-const toRow = (r: any): UserCertificate => ({
+/**
+ * A `user_certificates` row as the SQL client hands it back (snake_case
+ * columns camel-cased by `transformResultNames`), limited to what `toRow`
+ * reads. Timestamps come back as a Date from pg and PGlite, typed
+ * `Date | string` because `toIso` accepts either.
+ */
+interface CertificateDbRow {
+  readonly id: string
+  readonly inviteId: string | null
+  readonly userId: string | null
+  readonly username: string
+  readonly email: string
+  readonly label: string | null
+  readonly claimedPlatform: string | null
+  readonly serialNumber: string
+  readonly issuedAt: Date | string
+  readonly expiresAt: Date | string
+  readonly revokedAt: Date | string | null
+  readonly revokeState: string | null
+  readonly revokeError: string | null
+  readonly renewedFromSerial: string | null
+}
+
+const toRow = (r: CertificateDbRow): UserCertificate => ({
   id: r.id,
   inviteId: r.inviteId ?? null,
   userId: r.userId ?? null,
@@ -238,7 +261,7 @@ export const CertificateRepoLive = Layer.effect(
 
       listValid: (username: string) =>
         withErr(
-          sql`SELECT * FROM user_certificates
+          sql<CertificateDbRow>`SELECT * FROM user_certificates
               WHERE username = ${username} AND revoked_at IS NULL AND expires_at > NOW()
               ORDER BY issued_at DESC`.pipe(Effect.map((rows) => rows.map(toRow))),
           "Failed to list valid certificates",
@@ -246,7 +269,7 @@ export const CertificateRepoLive = Layer.effect(
 
       listRecentNewDevices: (username: string, since: Date) =>
         withErr(
-          sql`SELECT * FROM user_certificates
+          sql<CertificateDbRow>`SELECT * FROM user_certificates
               WHERE username = ${username}
                 AND revoked_at IS NULL
                 AND renewed_from_serial IS NULL
@@ -257,7 +280,7 @@ export const CertificateRepoLive = Layer.effect(
 
       listUnrevoked: (username: string) =>
         withErr(
-          sql`SELECT * FROM user_certificates
+          sql<CertificateDbRow>`SELECT * FROM user_certificates
               WHERE username = ${username} AND revoked_at IS NULL
               ORDER BY issued_at DESC`.pipe(Effect.map((rows) => rows.map(toRow))),
           "Failed to list unrevoked certificates",
@@ -267,7 +290,7 @@ export const CertificateRepoLive = Layer.effect(
         withErr(
           // Revoked successors count too: otherwise "renew, revoke the new one,
           // renew again" is an unbounded bypass of the renewal rate limit.
-          sql`SELECT * FROM user_certificates
+          sql<CertificateDbRow>`SELECT * FROM user_certificates
               WHERE renewed_from_serial = ${serialNumber}
               ORDER BY issued_at DESC LIMIT 1`.pipe(Effect.map((rows) => (rows[0] ? toRow(rows[0]) : null))),
           "Failed to find latest renewal",
@@ -277,7 +300,7 @@ export const CertificateRepoLive = Layer.effect(
         withErr(
           Effect.gen(function* () {
             if (usernames.length === 0) return {}
-            const rows = yield* sql`SELECT * FROM user_certificates
+            const rows = yield* sql<CertificateDbRow>`SELECT * FROM user_certificates
                                     WHERE username IN ${sql.in(usernames)}
                                     ORDER BY issued_at DESC`
             const result: Record<string, UserCertificate[]> = {}
@@ -293,7 +316,7 @@ export const CertificateRepoLive = Layer.effect(
 
       findBySerial: (serialNumber: string) =>
         withErr(
-          sql`SELECT * FROM user_certificates WHERE serial_number = ${serialNumber}`.pipe(
+          sql<CertificateDbRow>`SELECT * FROM user_certificates WHERE serial_number = ${serialNumber}`.pipe(
             Effect.map((rows) => (rows[0] ? toRow(rows[0]) : null)),
           ),
           "Failed to find certificate by serial",
@@ -303,7 +326,7 @@ export const CertificateRepoLive = Layer.effect(
         withErr(
           // Expression MUST stay byte-identical to migration 0036's index, or
           // Postgres will not use idx_user_certs_serial_norm.
-          sql`SELECT * FROM user_certificates
+          sql<CertificateDbRow>`SELECT * FROM user_certificates
               WHERE ltrim(lower(replace(serial_number, ':', '')), '0') = ${canonical}`.pipe(
             Effect.map((rows) => (rows[0] ? toRow(rows[0]) : null)),
           ),
@@ -361,7 +384,7 @@ export const CertificateRepoLive = Layer.effect(
 
       listDueRevocations: (limit: number) =>
         withErr(
-          sql`SELECT * FROM user_certificates
+          sql<CertificateDbRow>`SELECT * FROM user_certificates
               WHERE revoke_state IN ('pending', 'failed')
                 AND revoked_at IS NULL
                 AND expires_at > NOW()

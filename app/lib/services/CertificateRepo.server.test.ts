@@ -586,3 +586,75 @@ describe("CertificateRepo — revoke_state mapping", () => {
     )
   })
 })
+
+describe("CertificateRepo — every column reaches UserCertificate", () => {
+  // `sql<CertificateDbRow>` is an unchecked assertion: only a read of a real
+  // row shows that each field is read under the column's name.
+  it.layer(TestLayer)("findBySerial maps every nullable column", (it) => {
+    it.effect("a row with every column set reads back whole", () =>
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        const sql = yield* SqlClient.SqlClient
+        const issuedAt = new Date("2026-01-01T00:00:00Z")
+        const expiresAt = new Date("2027-01-01T00:00:00Z")
+
+        yield* repo.store(
+          sample({
+            serialNumber: "SN-FULL",
+            inviteId: "inv-1",
+            userId: "usr-1",
+            label: "Work laptop",
+            renewedFromSerial: "SN-OLD",
+            issuedAt,
+            expiresAt,
+          }),
+        )
+        yield* repo.setClaimedPlatform("SN-FULL", "Mac")
+        yield* sql`UPDATE user_certificates
+                   SET revoke_state = 'completed', revoke_error = 'refused once',
+                       revoked_at = '2026-06-01T00:00:00Z'
+                   WHERE serial_number = 'SN-FULL'`
+        const found = yield* repo.findBySerial("SN-FULL")
+
+        expect(found).toEqual({
+          id: expect.any(String),
+          inviteId: "inv-1",
+          userId: "usr-1",
+          username: "alice",
+          email: "alice@example.com",
+          label: "Work laptop",
+          claimedPlatform: "Mac",
+          serialNumber: "SN-FULL",
+          issuedAt: issuedAt.toISOString(),
+          expiresAt: expiresAt.toISOString(),
+          revokedAt: "2026-06-01T00:00:00.000Z",
+          revokeState: "completed",
+          revokeError: "refused once",
+          renewedFromSerial: "SN-OLD",
+        })
+      }),
+    )
+  })
+})
+
+describe("CertificateRepo — one bad row in the due list", () => {
+  // Decided (ticket floral-slate): the whole read dies rather than skipping the
+  // row, since a row the mapper cannot read is a bug. `infinity` is one value
+  // the due-list WHERE admits that `toIso` cannot turn into an ISO string.
+  it.layer(TestLayer)("listDueRevocations dies on a row toRow cannot map", (it) => {
+    it.effect("a due row issued at infinity dies the whole read", () =>
+      Effect.gen(function* () {
+        const repo = yield* CertificateRepo
+        const sql = yield* SqlClient.SqlClient
+
+        yield* repo.store(sample({ serialNumber: "SN-DUE-OK" }))
+        yield* repo.store(sample({ serialNumber: "SN-DUE-BAD" }))
+        yield* sql`UPDATE user_certificates SET revoke_state = 'pending', revoke_next_at = NULL`
+        yield* sql`UPDATE user_certificates SET issued_at = 'infinity' WHERE serial_number = 'SN-DUE-BAD'`
+        const exit = yield* Effect.exit(repo.listDueRevocations(10))
+
+        expect(Exit.isFailure(exit) && Cause.isDie(exit.cause)).toBe(true)
+      }),
+    )
+  })
+})

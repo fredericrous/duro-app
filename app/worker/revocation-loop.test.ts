@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach } from "vitest"
-import { ConfigProvider, Effect, Layer, Logger, Option, Ref } from "effect"
+import { ConfigProvider, Effect, Fiber, Layer, Logger, Option, Ref, TestClock, TestContext } from "effect"
 import * as HttpClient from "@effect/platform/HttpClient"
 import * as HttpClientResponse from "@effect/platform/HttpClientResponse"
 import * as SqlClient from "@effect/sql/SqlClient"
@@ -292,5 +292,46 @@ describe("worker loops when the layer build ends with a defect", () => {
 
     expect(await run(Ref.get(enabled))).toBe(false)
     expect(messages.join("\n")).toContain("worker: CRL publisher disabled")
+  })
+})
+
+describe("revocationSweepLoop when a sweep's due-list read dies", () => {
+  // `listDueRevocations` maps every row through `toRow`, which dies on a row it
+  // cannot read (a due row issued at `infinity`, CertificateRepo.server.test.ts):
+  // the whole read dies, by decision, since such a row is a bug. The loop logs
+  // it and sweeps again on the next tick.
+  it("logs the defect, keeps the sweeper on and reads again on the next tick", async () => {
+    const messages: string[] = []
+    const capture = Logger.replace(
+      Logger.defaultLogger,
+      Logger.make(({ message }) => void messages.push(String(message))),
+    )
+    const enabled = await run(Ref.make(true))
+    const calls = await run(Ref.make(0))
+    const repo = await run(CertificateRepo)
+    const dyingOnce: typeof repo = {
+      ...repo,
+      listDueRevocations: () =>
+        Ref.getAndUpdate(calls, (n) => n + 1).pipe(
+          Effect.flatMap((n) => (n === 0 ? Effect.die(new RangeError("Invalid time value")) : Effect.succeed([]))),
+        ),
+    }
+
+    await run(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.fork(revocationSweepLoop(stubVault([]), enabled))
+        yield* TestClock.adjust("10 minutes")
+        yield* Fiber.interrupt(fiber)
+      }).pipe(
+        Effect.provideService(CertificateRepo, dyingOnce),
+        Effect.withConfigProvider(vaultConfig),
+        Effect.provide(capture),
+        Effect.provide(TestContext.TestContext),
+      ),
+    )
+
+    expect(messages).toContain("worker: revocation sweep failed")
+    expect(await run(Ref.get(calls))).toBe(2)
+    expect(await run(Ref.get(enabled))).toBe(true)
   })
 })
