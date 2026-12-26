@@ -29,6 +29,7 @@ import {
   type ToastOptions,
 } from "@greenharness/greenrack-ui"
 import { useFetcherToast } from "~/lib/useFetcherToast"
+import type { TranslateFn } from "~/lib/translate"
 import { CardSection } from "~/components/CardSection/CardSection"
 import { CreateInvitationDialog } from "~/components/InvitationItemPicker/CreateInvitationDialog"
 
@@ -159,10 +160,7 @@ const statusBadge = (status: string): "default" | "success" | "warning" | "error
  * area's useFetcherToast convention. Module-level (not a component closure) so
  * it's directly unit-testable. Returns null for non-result data.
  */
-export function invitationToast(
-  raw: unknown,
-  t: (key: string, opts?: Record<string, unknown>) => string,
-): ToastOptions | null {
+export function invitationToast(raw: unknown, t: TranslateFn): ToastOptions | null {
   const d = raw as { success?: string; error?: string } | null
   if (!d) return null
   if (d.success) {
