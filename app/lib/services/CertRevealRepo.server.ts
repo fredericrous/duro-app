@@ -69,6 +69,9 @@ export class CertRevealRepo extends Context.Tag("CertRevealRepo")<
     /** Reveal row that delivered a given certificate — the link from a
      *  revoked serial back to the renewal that spent the daily budget. */
     readonly findBySerial: (serialNumber: string) => Effect.Effect<CertRevealToken | null, CertRevealRepoError>
+    /** Serials of the user's certificates whose claim link nobody opened:
+     *  reveal rows exist (expired ones included) and none was revealed. */
+    readonly listUnopenedSerials: (username: string) => Effect.Effect<string[], CertRevealRepoError>
   }
 >() {}
 
@@ -148,6 +151,15 @@ export const CertRevealRepoLive = Layer.effect(
               WHERE serial_number = ${serialNumber}
               ORDER BY created_at DESC LIMIT 1`.pipe(Effect.map((rows) => (rows[0] ? toRow(rows[0]) : null))),
           "Failed to find cert reveal token by serial",
+        ),
+
+      listUnopenedSerials: (username: string) =>
+        withErr(
+          sql<{ serialNumber: string }>`SELECT serial_number FROM cert_reveal_tokens
+              WHERE username = ${username} AND serial_number IS NOT NULL
+              GROUP BY serial_number
+              HAVING COUNT(revealed_at) = 0`.pipe(Effect.map((rows) => rows.map((r) => r.serialNumber))),
+          "Failed to list unopened cert serials",
         ),
     }
   }),

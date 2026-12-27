@@ -430,6 +430,7 @@ const mockCertRevealRepo = (calls: { method: string; args: unknown[] }[] = []) =
     },
     findLatestLive: () => Effect.succeed(null),
     findBySerial: () => Effect.succeed(null),
+    listUnopenedSerials: () => Effect.succeed([]),
   })
 
 // --- Tests ---

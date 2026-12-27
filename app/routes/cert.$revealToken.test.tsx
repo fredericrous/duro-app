@@ -607,6 +607,13 @@ describe("CertRevealPage guided steps", () => {
     expect(mockCheckCertMatch).toHaveBeenCalledTimes(2)
   })
 
+  it("names the app to reopen when another certificate answered", async () => {
+    mockCheckCertMatch.mockResolvedValueOnce("other")
+    keepSession(4)
+    renderReveal(page({ revealed: true }))
+    expect(await screen.findByText(t("certReveal.testStep.otherBody", "", { appName: "Duro" }))).toBeInTheDocument()
+  })
+
   it("fails closed without probing when the reveal names no certificate", async () => {
     keepSession(4)
     renderReveal(page({ revealed: true, expectedSerial: null }))

@@ -515,7 +515,7 @@ describe("the claimed-platform column", () => {
   it("disables both issue buttons when the pending claim could not be checked", async () => {
     renderSection({
       pendingClaimFailed: true,
-      presentedRevoked: { revokedAt: new Date().toISOString(), label: null },
+      presentedRevoked: { revokedAt: new Date().toISOString(), label: null, replacedBy: null },
     })
     expect(await alertWithText(t("devices.pending.checkFailed"))).toBeInTheDocument()
     // The header button and the revoked-certificate remedy carry the same name.

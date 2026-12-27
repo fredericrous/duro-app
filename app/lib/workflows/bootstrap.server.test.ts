@@ -278,6 +278,7 @@ const mockCertRevealRepo = () =>
     markRevealed: () => Effect.void,
     findLatestLive: () => Effect.succeed(null),
     findBySerial: () => Effect.succeed(null),
+    listUnopenedSerials: () => Effect.succeed([]),
   })
 
 type AllLayersOpts = {
