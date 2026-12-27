@@ -105,6 +105,16 @@ or closed as not worth doing. Reached when no ticket here is open.
 
 ## Handoff
 
+2026-12-27, fold: steep-bud-revoked-cert-notice-reads-as-a-renewal closed
+(PR #306, merged). Filed three open tickets within the Destination:
+[chalky-cabin](chalky-cabin-cert-test-step-gives-per-platform-restart-and-re.md)
+(the cert test step's per-platform steps, from the 2026-12-23 inbox line of
+session 695a3ba6, which is now in this ticket), [gutsy-mirror](gutsy-mirror-check-the-revoked-notice-on-devices-with-a-real.md)
+(the notice with a real revoked certificate through production, after the next
+release) and [prime-tent](prime-tent-screen-reader-announces-the-email-only-reason-in.md)
+(a screen reader announces the email-only reason). Open and ready: chalky-cabin,
+gutsy-mirror, prime-tent, silky-dune.
+
 2026-12-25, tick (finish event): `feat/one-invitation` (head `fda0cc87`, never
 pushed, no PR) is held on the person and was not landed. Its plan
 (`docs/plans/2026-12-23-one-invitation-email-role-extras.md` on that branch)
