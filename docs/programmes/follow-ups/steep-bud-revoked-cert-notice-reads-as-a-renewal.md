@@ -67,7 +67,7 @@ The notice on `/devices` now says what happened, then what to do, in up to three
 
 The dialog gives the same reason while it sends the email and once it is sent. The wording is neutral when the server emailed without the page asking for it.
 
-`presentedRevokedNotice` returns `replacedBy` (`renewal`, `other` or `null`), read only on a proven revoked hit and bounded in time. A lookup that fails costs that one sentence, never the notice. A certificate whose claim link was never opened, or whose revocation is in flight, does not count as active.
+`presentedRevokedNotice` returns `replacedBy` (`renewal`, `other` or `null`), read only on a proven revoked hit and bounded in time. A lookup that fails gives `null`: the notice still shows, without the replacement sentence and the restart step. A certificate whose claim link was never opened, or whose revocation is in flight, does not count as active.
 
 The certificate test step's "Another certificate answered" gives the same restart advice. The email-only rule itself did not change.
 
