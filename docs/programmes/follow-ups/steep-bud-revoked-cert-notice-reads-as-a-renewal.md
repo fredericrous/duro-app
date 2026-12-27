@@ -56,3 +56,13 @@ dialog says why it emails. Tests cover both notice variants.
 
 Filed 2026-12-27 from the person's report (home redirect to /devices, email-only
 add-device).
+
+## Handoff
+
+2026-12-27, Phase 1 of `docs/plans/2026-12-27-revoked-notice-says-what-happened.md`, held on a relais run.
+
+- **Committed:** the reviewed plan, then the whole implementation (`3c15b8f5`), which is the unchanged candidate of run-6639f4a577631-8319.
+- **Why held:** that run ended `budget_exhausted`. Typecheck and lint passed; the wall-time budget ran out as `pnpm run test` started, after long waits for a host slot. The ticket session then recorded `salvaged` for the run, which relais shows as `accepted_by_person`: no person accepted it, and it is not proof that the tests pass. An earlier run, run-6639f2f2394f0-6f88, ended `blocked` because its write scope left out three test stubs; its candidate was continued by the run above.
+- **Seen passing by hand:** the five touched test files with new or changed cases (162 tests), the commit gate, prettier, and equal en and fr key sets. The full test suite was not run to its end by relais.
+- **Carried review findings, already in the code:** `CertRevealRepo.listUnopenedSerials` decides "never opened" from every reveal row; a failing reveal lookup gives `null`; one status region stays mounted in the dialog.
+- **Next:** verify the committed tree with the full suite; the browser check of the plan's Verification section (add the longest case: French, 390 px, `renewal` with a setup waiting; check that the empty status region leaves no gap in the QR dialog); fill the plan's results and Outcome; close this ticket with its Resolution and `gist:`; implementation-review with backend, lang:typescript, react and ui-design; land; PR body with `Mockup: none`; merge on green.
