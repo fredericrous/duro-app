@@ -106,7 +106,17 @@ French says the same everywhere. The three old `body*` keys go; `presentedRevoke
 
 - Round 1 (tree 811b29cb): five approve-with-changes, none blocking: implementation-review (114k, 61 s), backend (103k, 65 s), lang:typescript (71k, 47 s), react (65k, 36 s), ui-design (126k, 107 s).
 - Fixed: the reveal-failure test now can fail; typed stubs; own restart words for `other`; French "celui-ci"; left-aligned reason; live-region comment; `findLatestLive` recorded in the Decision log.
-- Open: the observed results and Outcome wait for the held run's full test suite.
+- Delta (tree 9baaa598): backend, lang:typescript, react, ui-design approve; implementation-review approve-with-changes, one finding kept open: this plan is not closed (below).
+
+## Handoff
+
+2026-12-27, held; this is newer than the ticket's own Handoff, whose "Next" list still names the browser check and the review.
+
+- **Held because** relais run-6639f4a577631-8319 ended `budget_exhausted` before its `pnpm run test` finished. The ticket session's `salvaged` record is not an acceptance by a person.
+- **Observed on tree 9baaa598:** typecheck passes; eslint passes on the touched files; `presented-cert`, `/devices` and `DevicesSection` tests pass; en and fr hold the same keys (compared before the `restart` key was split; both halves are in both files).
+- **Observed in the browser** (uncommitted loader stub, since removed; screenshots in `attestations/9baaa598584e`): `renewal`, `other` and `null` at 390 px, `renewal` at 1280 px, and French `renewal` with a setup waiting at 390 px show the paragraphs in order with no overflow; the email dialog gives its reason; the QR dialog keeps its 16 px gap under the title.
+- **Not observed:** the full test suite on this tree; the dialog in French; a screen reader.
+- **Next:** run the full suite on this tree; write the results into Verification, tick Phase 1, fill Outcome; close the ticket with its Resolution and `gist:` (that changes the reviewed tree, so expect a delta); land, open the PR with `Mockup: none` and the screenshots, merge on green.
 
 ## Outcome
 
