@@ -651,14 +651,14 @@ const REPLACED_BY_KEYS: Record<"renewal" | "other", string> = {
   other: "devices.presentedRevoked.replacedByOther",
 }
 
-/** What to do when nothing above applies, by whether a setup waits and whether another certificate exists. */
-function revokedRemedyKey(setupPending: boolean, hasOther: boolean): string {
-  if (setupPending) return hasOther ? "devices.presentedRevoked.pendingOtherwise" : "devices.presentedRevoked.pending"
-  return hasOther ? "devices.presentedRevoked.addOtherwise" : "devices.presentedRevoked.addNew"
-}
+/** What to do otherwise, by whether a setup waits and whether another certificate may already be here. */
+const REMEDY_KEYS = {
+  noSetup: { none: "devices.presentedRevoked.addNew", replaced: "devices.presentedRevoked.addOtherwise" },
+  waitingSetup: { none: "devices.presentedRevoked.pending", replaced: "devices.presentedRevoked.pendingOtherwise" },
+} as const
 
 /** The paragraphs of the revoked-certificate warning: what happened, then what to do, in order. */
-function RevokedNotice({ notice, setupPending }: { notice: PresentedRevokedNotice; setupPending: boolean }) {
+function RevokedNotice({ notice, setup }: { notice: PresentedRevokedNotice; setup: keyof typeof REMEDY_KEYS }) {
   const { t } = useTranslation()
   const { formatDateTime } = useDisplayFormat()
   const date = formatDateTime(notice.revokedAt)
@@ -671,7 +671,7 @@ function RevokedNotice({ notice, setupPending }: { notice: PresentedRevokedNotic
       <Text as="p">{replacedBy === null ? happened : `${happened} ${t(REPLACED_BY_KEYS[replacedBy])}`}</Text>
       {replacedBy !== null && <Text as="p">{t("devices.presentedRevoked.restart")}</Text>}
       <Text as="p">
-        {`${t(revokedRemedyKey(setupPending, replacedBy !== null))} ${t("devices.presentedRevoked.emailReason")}`}
+        {`${t(REMEDY_KEYS[setup][replacedBy === null ? "none" : "replaced"])} ${t("devices.presentedRevoked.emailReason")}`}
       </Text>
     </>
   )
@@ -825,7 +825,7 @@ export function DevicesSection({
         {presentedRevoked !== null && (
           <Alert variant="warning">
             <Stack gap="sm">
-              <RevokedNotice notice={presentedRevoked} setupPending={pendingClaim !== null} />
+              <RevokedNotice notice={presentedRevoked} setup={pendingClaim === null ? "noSetup" : "waitingSetup"} />
               {pendingClaim === null && (
                 <Inline gap="sm">
                   {/* Default size, not small: this is the phone path, and the

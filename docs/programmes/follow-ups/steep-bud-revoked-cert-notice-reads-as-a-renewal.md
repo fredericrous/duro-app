@@ -61,7 +61,7 @@ add-device).
 
 2026-12-27, Phase 1 of `docs/plans/2026-12-27-revoked-notice-says-what-happened.md`, held on a relais run.
 
-- **Committed:** the reviewed plan, then the whole implementation (`3c15b8f5`), which is the unchanged candidate of run-6639f4a577631-8319.
+- **Committed:** the reviewed plan, then the whole implementation (`3c15b8f5`), which is the unchanged candidate of run-6639f4a577631-8319. One hand edit followed: the remedy's two boolean parameters became a key table.
 - **Why held:** that run ended `budget_exhausted`. Typecheck and lint passed; the wall-time budget ran out as `pnpm run test` started, after long waits for a host slot. The ticket session then recorded `salvaged` for the run, which relais shows as `accepted_by_person`: no person accepted it, and it is not proof that the tests pass. An earlier run, run-6639f2f2394f0-6f88, ended `blocked` because its write scope left out three test stubs; its candidate was continued by the run above.
 - **Seen passing by hand:** the five touched test files with new or changed cases (162 tests), the commit gate, prettier, and equal en and fr key sets. The full test suite was not run to its end by relais.
 - **Carried review findings, already in the code:** `CertRevealRepo.listUnopenedSerials` decides "never opened" from every reveal row; a failing reveal lookup gives `null`; one status region stays mounted in the dialog.
