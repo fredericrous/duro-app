@@ -1,19 +1,21 @@
 // @vitest-environment node
 import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import { it as effectIt } from "@effect/vitest"
-import { Cause, Deferred, Effect, Fiber, Layer, Logger, Option, Ref, TestClock } from "effect"
+import { Cause, type Context, Deferred, Effect, Fiber, Layer, Logger, Option, Ref, TestClock } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { disposeTestRuntime, seedTestDb, testRunEffect, truncateAll } from "~/test/test-runtime"
 import { ClientCaTrust, clientCaTrustOf } from "~/lib/services/ClientCaTrust.server"
-import { CertificateRepo, CertificateRepoError } from "~/lib/services/CertificateRepo.server"
+import { CertificateRepo, CertificateRepoError, type UserCertificate } from "~/lib/services/CertificateRepo.server"
+import { CertRevealRepo, CertRevealRepoError } from "~/lib/services/CertRevealRepo.server"
 import {
   emailOnly,
   isRestricted,
   presentedCertStatus,
   presentedRevokedCert,
   presentedRevokedNotice,
+  type PresentedRevokedNotice,
 } from "./presented-cert.server"
 
 // The fixture cert canonicalizes to serial "a1b2c3d4e5f"; Vault stores it in colon form.
@@ -52,7 +54,8 @@ const noCaAvailable = Layer.succeed(
   clientCaTrustOf(() => Effect.succeed("unknown")),
 )
 
-const run = <A>(effect: Effect.Effect<A, never, CertificateRepo | ClientCaTrust>) => testRunEffect(effect)
+const run = <A>(effect: Effect.Effect<A, never, CertificateRepo | ClientCaTrust | CertRevealRepo>) =>
+  testRunEffect(effect)
 
 beforeEach(async () => {
   await truncateAll()
@@ -101,7 +104,7 @@ describe("presentedRevokedCert (PGlite)", () => {
   it("maps to the loader-data shape: an object on a hit, null otherwise", async () => {
     await seedCert({ label: null })
     const notice = await run(presentedRevokedNotice(XFCC, "daddy"))
-    expect(notice).toEqual({ revokedAt: expect.any(String), label: null })
+    expect(notice).toEqual({ revokedAt: expect.any(String), label: null, replacedBy: null })
     expect(await run(presentedRevokedNotice(null, "daddy"))).toBeNull()
   })
 })
@@ -328,5 +331,183 @@ describe("presentedRevokedCert (stubbed services)", () => {
         ),
       ),
     ),
+  )
+})
+
+const DAY_MS = 86400_000
+const OTHER_SERIAL = "0f:ee:dd:cc"
+
+/** A second certificate beside the presented one; active unless `opts` says otherwise. */
+const seedOtherCert = (
+  opts: {
+    username?: string
+    renewedFromSerial?: string
+    revokedAt?: string
+    revokeState?: "pending" | "failed"
+    expiresInMs?: number
+  } = {},
+) =>
+  seedTestDb(
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const expires = new Date(Date.now() + (opts.expiresInMs ?? 30 * DAY_MS)).toISOString()
+      yield* sql`INSERT INTO user_certificates
+                   (id, username, email, serial_number, issued_at, expires_at, revoked_at, revoke_state, renewed_from_serial)
+                 VALUES ('cert-2', ${opts.username ?? "daddy"}, 'daddy@example.com', ${OTHER_SERIAL},
+                         ${new Date().toISOString()}, ${expires}, ${opts.revokedAt ?? null},
+                         ${opts.revokeState ?? null}, ${opts.renewedFromSerial ?? null})`
+    }),
+  )
+
+/** A claim link for the second certificate. */
+const seedReveal = (id: string, opts: { revealed?: boolean; expiresInMs?: number } = {}) =>
+  seedTestDb(
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const expires = new Date(Date.now() + (opts.expiresInMs ?? DAY_MS)).toISOString()
+      yield* sql`INSERT INTO cert_reveal_tokens
+                   (id, token_hash, renewal_id, email, username, expires_at, revealed_at, serial_number)
+                 VALUES (${id}, ${id}, 'renewal', 'daddy@example.com', 'daddy', ${expires},
+                         ${opts.revealed ? new Date().toISOString() : null}, ${OTHER_SERIAL})`
+    }),
+  )
+
+describe("presentedRevokedNotice: replacedBy (PGlite)", () => {
+  beforeEach(async () => {
+    await seedCert()
+  })
+
+  const replacedBy = async () => (await run(presentedRevokedNotice(XFCC, "daddy")))?.replacedBy
+
+  it("is renewal for an active successor of the presented certificate, stored in colon form", async () => {
+    await seedOtherCert({ renewedFromSerial: STORED_SERIAL })
+    expect(await replacedBy()).toBe("renewal")
+  })
+
+  it("is renewal when the successor was revealed once, though its newer link was not", async () => {
+    await seedOtherCert({ renewedFromSerial: STORED_SERIAL })
+    await seedReveal("older", { revealed: true })
+    await seedReveal("newer")
+    expect(await replacedBy()).toBe("renewal")
+  })
+
+  it("is other for an active certificate that replaces something else", async () => {
+    await seedOtherCert()
+    expect(await replacedBy()).toBe("other")
+  })
+
+  it.each([
+    ["expired", { expiresInMs: -DAY_MS }],
+    ["revoked", { revokedAt: REVOKED_AT }],
+    ["revocation pending", { revokeState: "pending" }],
+    ["revocation failed", { revokeState: "failed" }],
+    ["another user's", { username: "alice" }],
+  ] as const)("is null when the only other certificate is %s", async (_, opts) => {
+    await seedOtherCert({ renewedFromSerial: STORED_SERIAL, ...opts })
+    expect(await replacedBy()).toBeNull()
+  })
+
+  it.each([
+    ["live", DAY_MS],
+    ["expired", -DAY_MS],
+  ])("is null when the only other certificate's claim link, %s, was never opened", async (_, expiresInMs) => {
+    await seedOtherCert({ renewedFromSerial: STORED_SERIAL })
+    await seedReveal("unopened", { expiresInMs })
+    expect(await replacedBy()).toBeNull()
+  })
+})
+
+describe("presentedRevokedNotice: the replacement lookup not answering (stubbed services)", () => {
+  type CertRepoService = Context.Tag.Service<typeof CertificateRepo>
+  type RevealRepoService = Context.Tag.Service<typeof CertRevealRepo>
+  const revokedCert: UserCertificate = {
+    id: "cert-1",
+    inviteId: null,
+    userId: null,
+    username: "daddy",
+    email: "daddy@example.com",
+    label: null,
+    claimedPlatform: null,
+    serialNumber: STORED_SERIAL,
+    issuedAt: REVOKED_AT,
+    expiresAt: REVOKED_AT,
+    revokedAt: REVOKED_AT,
+    revokeState: "completed",
+    revokeError: null,
+    renewedFromSerial: null,
+  }
+  /** Active and renewed from the revoked one: `renewal`, unless the lookup fails. */
+  const successor: UserCertificate = {
+    ...revokedCert,
+    id: "cert-2",
+    serialNumber: OTHER_SERIAL,
+    revokedAt: null,
+    revokeState: null,
+    renewedFromSerial: STORED_SERIAL,
+  }
+  const stubs = (
+    listValid: ReturnType<CertRepoService["listValid"]>,
+    listUnopenedSerials: ReturnType<RevealRepoService["listUnopenedSerials"]> = Effect.succeed([]),
+  ) => {
+    const certRepo: Pick<CertRepoService, "findBySerialCanonical" | "listValid"> = {
+      findBySerialCanonical: () => Effect.succeed(revokedCert),
+      listValid: () => listValid,
+    }
+    const revealRepo: Pick<RevealRepoService, "listUnopenedSerials"> = {
+      listUnopenedSerials: () => listUnopenedSerials,
+    }
+    return Layer.mergeAll(
+      Layer.succeed(CertificateRepo, certRepo as CertRepoService),
+      Layer.succeed(CertRevealRepo, revealRepo as RevealRepoService),
+      signedByClientCa,
+    )
+  }
+
+  const noticeWithLogs = (layer: Layer.Layer<CertificateRepo | CertRevealRepo | ClientCaTrust>) => {
+    const levels: string[] = []
+    const capture = Logger.make(({ logLevel }) => {
+      levels.push(logLevel._tag)
+    })
+    return presentedRevokedNotice(XFCC, "daddy").pipe(
+      Effect.map((notice) => ({ notice, levels })),
+      Effect.provide(Layer.merge(layer, Logger.replace(Logger.defaultLogger, capture))),
+    )
+  }
+  const unworded: PresentedRevokedNotice = { revokedAt: REVOKED_AT, label: null, replacedBy: null }
+
+  effectIt.effect("listValid failing costs only the field, with one Warning", () =>
+    Effect.gen(function* () {
+      const failing = Effect.fail(new CertificateRepoError({ message: "db down" }))
+      const { notice, levels } = yield* noticeWithLogs(stubs(failing))
+      expect(notice).toEqual(unworded)
+      expect(levels).toEqual(["Info", "Warning"])
+    }),
+  )
+
+  effectIt.effect("listValid never answering costs only the field, with one Warning", () =>
+    Effect.gen(function* () {
+      const fiber = yield* Effect.fork(noticeWithLogs(stubs(Effect.never)))
+      yield* TestClock.adjust("300 millis")
+      const { notice, levels } = yield* Fiber.join(fiber)
+      expect(notice).toEqual(unworded)
+      expect(levels).toEqual(["Info", "Warning"])
+    }),
+  )
+
+  effectIt.effect("listValid dying costs only the field, with one Error", () =>
+    Effect.gen(function* () {
+      const { notice, levels } = yield* noticeWithLogs(stubs(Effect.die(new RangeError("bad row"))))
+      expect(notice).toEqual(unworded)
+      expect(levels).toEqual(["Info", "Error"])
+    }),
+  )
+
+  effectIt.effect("listUnopenedSerials failing costs only the field, with one Warning", () =>
+    Effect.gen(function* () {
+      const failing = Effect.fail(new CertRevealRepoError({ message: "db down" }))
+      const { notice, levels } = yield* noticeWithLogs(stubs(Effect.succeed([successor]), failing))
+      expect(notice).toEqual(unworded)
+      expect(levels).toEqual(["Info", "Warning"])
+    }),
   )
 })

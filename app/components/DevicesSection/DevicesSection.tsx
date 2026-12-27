@@ -3,6 +3,7 @@ import { css, html } from "react-strict-dom"
 import { useTranslation } from "react-i18next"
 import { useFetcher } from "react-router"
 import type { UserCertificate } from "~/lib/services/CertificateRepo.server"
+import type { PresentedRevokedNotice } from "~/lib/workflows/presented-cert.server"
 import { NEW_DEVICE_LIMIT, type DeviceBudget } from "~/lib/device-budget"
 import type { SettingsResult } from "~/lib/mutations/settings"
 import { useFetcherToast } from "~/lib/useFetcherToast"
@@ -188,6 +189,10 @@ function ClaimLinkDialog({
   const renewal = purpose === "renewal"
 
   const emailOnly = delivery === "email"
+  // What the status region says: only the email path has something to tell.
+  let emailStatus: string | null = null
+  if (state?.kind === "emailed") emailStatus = t("devices.qr.emailedBody")
+  else if (emailOnly && state?.kind === "pending") emailStatus = t("devices.qr.sending")
   const title = t(claimDialogTitleKey(state, delivery, purpose))
 
   return (
@@ -213,18 +218,23 @@ function ClaimLinkDialog({
             </Stack>
           )}
 
-          {/* One polite live region for the whole email path, so the swap from
-              "sending" to "emailed" is announced and the dialog keeps its shape.
-              The server may email even when the page did not ask (a status it
-              could not settle), so "emailed" always renders here. */}
-          {((emailOnly && state?.kind === "pending") || state?.kind === "emailed") && (
-            <Stack gap="md" align="center">
-              <html.div role="status">
-                <Text as="p">{state.kind === "emailed" ? t("devices.qr.emailedBody") : t("devices.qr.sending")}</Text>
-              </html.div>
-              {state.kind === "pending" && <Spinner size="lg" />}
-            </Stack>
-          )}
+          {/* One polite live region for as long as the dialog is open, so the
+              change to "emailed" is announced from a node already there. The
+              server may email even when the page did not ask (a status it
+              could not settle), so it is there, empty, beside the QR too. */}
+          <Stack gap="md" align="center">
+            <html.div role="status">
+              {emailStatus !== null && (
+                <Stack gap="xs">
+                  <Text as="p">{emailStatus}</Text>
+                  <Text as="p" variant="bodySm" color="muted">
+                    {t(emailOnly ? "devices.qr.emailReasonRevoked" : "devices.qr.emailReasonNeutral")}
+                  </Text>
+                </Stack>
+              )}
+            </html.div>
+            {emailOnly && state?.kind === "pending" && <Spinner size="lg" />}
+          </Stack>
 
           {state?.kind === "error" && (
             <Stack gap="md">
@@ -636,14 +646,45 @@ function claimStateFrom(
   return { kind: "pending" }
 }
 
-function revokedMessageKey(
-  revoked: { label: string | null },
-  pendingClaim: { expiresAt: string } | null,
-  date: string,
-): [string, Record<string, string>] {
-  if (pendingClaim !== null) return ["devices.presentedRevoked.bodyPending", { date }]
-  if (revoked.label) return ["devices.presentedRevoked.bodyLabelled", { date, label: revoked.label }]
-  return ["devices.presentedRevoked.body", { date }]
+/** What stands in for the revoked certificate, and how to get the browser to offer it. */
+const REPLACED_BY_KEYS: Record<
+  NonNullable<PresentedRevokedNotice["replacedBy"]>,
+  { sentence: string; restart: string }
+> = {
+  renewal: {
+    sentence: "devices.presentedRevoked.replacedByRenewal",
+    restart: "devices.presentedRevoked.restartRenewal",
+  },
+  other: {
+    sentence: "devices.presentedRevoked.replacedByOther",
+    restart: "devices.presentedRevoked.restartOther",
+  },
+}
+
+/** What to do otherwise, by whether a setup waits and whether another certificate may already be here. */
+const REMEDY_KEYS = {
+  noSetup: { none: "devices.presentedRevoked.addNew", replaced: "devices.presentedRevoked.addOtherwise" },
+  waitingSetup: { none: "devices.presentedRevoked.pending", replaced: "devices.presentedRevoked.pendingOtherwise" },
+} as const
+
+/** The paragraphs of the revoked-certificate warning: what happened, then what to do, in order. */
+function RevokedNotice({ notice, setup }: { notice: PresentedRevokedNotice; setup: keyof typeof REMEDY_KEYS }) {
+  const { t } = useTranslation()
+  const { formatDateTime } = useDisplayFormat()
+  const date = formatDateTime(notice.revokedAt)
+  const { label, replacedBy } = notice
+  const happened = label
+    ? t("devices.presentedRevoked.bodyLabelled", { date, label })
+    : t("devices.presentedRevoked.body", { date })
+  return (
+    <>
+      <Text as="p">{replacedBy === null ? happened : `${happened} ${t(REPLACED_BY_KEYS[replacedBy].sentence)}`}</Text>
+      {replacedBy !== null && <Text as="p">{t(REPLACED_BY_KEYS[replacedBy].restart)}</Text>}
+      <Text as="p">
+        {`${t(REMEDY_KEYS[setup][replacedBy === null ? "none" : "replaced"])} ${t("devices.presentedRevoked.emailReason")}`}
+      </Text>
+    </>
+  )
 }
 
 export function DevicesSection({
@@ -662,7 +703,7 @@ export function DevicesSection({
   pendingClaim?: { expiresAt: string } | null
   /** The certificate this device presented, when it is one of the user's
    *  own and revoked (see ~/lib/workflows/presented-cert.server). */
-  presentedRevoked?: { revokedAt: string; label: string | null } | null
+  presentedRevoked?: PresentedRevokedNotice | null
   /** The certificate list could not be read: say so instead of "no devices". */
   certificatesFailed?: boolean
   /** Whether a setup is pending could not be read: issuing is held back, since a second claim would spend the budget. */
@@ -691,6 +732,9 @@ export function DevicesSection({
     intent: "issueCert" | "showClaimLink" | "renewCert"
     /** The certificate being replaced, for a renewal. */
     serialNumber?: string
+    /** Where the page asked the link to go, frozen like the rest: a
+     *  revalidation must not change what an open dialog says. */
+    delivery: "link" | "email"
   } | null>(null)
 
   // A device presenting its revoked certificate gets the link by email only;
@@ -698,6 +742,7 @@ export function DevicesSection({
   const requestDelivery = presentedRevoked !== null ? "email" : "link"
 
   const submitIntent = (intent: "issueCert" | "showClaimLink" | "renewCert", serialNumber?: string) => {
+    // Every caller opens its session with this same value in the same event.
     const fields = { intent, delivery: requestDelivery }
     fetcher.submit(serialNumber === undefined ? fields : { ...fields, serialNumber }, {
       method: "post",
@@ -711,27 +756,44 @@ export function DevicesSection({
   // the click without re-rendering on a timer.
   const openClaimDialog = () => {
     const full = budget.used >= budget.limit && budget.nextAvailable !== null
-    setSession({ staleData: fetcher.data, blockedUntil: full ? budget.nextAvailable : null, intent: "issueCert" })
+    setSession({
+      staleData: fetcher.data,
+      blockedUntil: full ? budget.nextAvailable : null,
+      intent: "issueCert",
+      delivery: requestDelivery,
+    })
     if (!full) submitIntent("issueCert")
   }
 
   // A renewal spends no new-device slot, so the budget gate does not apply;
   // the server's per-device cooldown answers inside the dialog.
   const openRenewDialog = (serialNumber: string) => {
-    setSession({ staleData: fetcher.data, blockedUntil: null, intent: "renewCert", serialNumber })
+    setSession({
+      staleData: fetcher.data,
+      blockedUntil: null,
+      intent: "renewCert",
+      serialNumber,
+      delivery: requestDelivery,
+    })
     submitIntent("renewCert", serialNumber)
   }
 
   const retry = () => {
     const intent = session?.intent ?? "issueCert"
-    setSession({ staleData: fetcher.data, blockedUntil: null, intent, serialNumber: session?.serialNumber })
+    setSession({
+      staleData: fetcher.data,
+      blockedUntil: null,
+      intent,
+      serialNumber: session?.serialNumber,
+      delivery: requestDelivery,
+    })
     submitIntent(intent, session?.serialNumber)
   }
 
   // Resume an interrupted setup: same certificate, fresh link, no budget
   // spent. Opens the same dialog so there is one place a claim link lives.
   const resumeClaim = () => {
-    setSession({ staleData: fetcher.data, blockedUntil: null, intent: "showClaimLink" })
+    setSession({ staleData: fetcher.data, blockedUntil: null, intent: "showClaimLink", delivery: requestDelivery })
     submitIntent("showClaimLink")
   }
 
@@ -742,11 +804,6 @@ export function DevicesSection({
   // Ambient hint so the limit is visible BEFORE the click too; the dialog is
   // what explains it after one.
   const atLimit = budget.used >= budget.limit && budget.nextAvailable !== null
-
-  // The warning for a revoked certificate this device presented: with a setup
-  // already waiting, resuming it is the one remedy (no second claim).
-  const revokedDate = presentedRevoked ? formatDateTime(presentedRevoked.revokedAt) : ""
-  const revokedMessage = presentedRevoked ? t(...revokedMessageKey(presentedRevoked, pendingClaim, revokedDate)) : ""
 
   return (
     <CardSection
@@ -778,7 +835,7 @@ export function DevicesSection({
         {presentedRevoked !== null && (
           <Alert variant="warning">
             <Stack gap="sm">
-              <Text as="p">{revokedMessage}</Text>
+              <RevokedNotice notice={presentedRevoked} setup={pendingClaim === null ? "noSetup" : "waitingSetup"} />
               {pendingClaim === null && (
                 <Inline gap="sm">
                   {/* Default size, not small: this is the phone path, and the
@@ -818,7 +875,7 @@ export function DevicesSection({
 
         <ClaimLinkDialog
           state={claimState}
-          delivery={presentedRevoked !== null ? "email" : "qr"}
+          delivery={session?.delivery === "email" ? "email" : "qr"}
           purpose={session?.intent === "renewCert" ? "renewal" : "new"}
           onClose={() => setSession(null)}
           onRetry={retry}

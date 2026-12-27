@@ -115,4 +115,21 @@ describe("CertRevealRepo", () => {
       }),
     )
   })
+
+  it.layer(TestLayer)("listUnopenedSerials", (it) => {
+    it.effect("names each of the user's serials with no revealed row once, expired rows included", () =>
+      Effect.gen(function* () {
+        const repo = yield* CertRevealRepo
+        yield* repo.create(input({ serialNumber: "aa", expiresAt: new Date(Date.now() - 60_000) }))
+        yield* repo.create(input({ serialNumber: "aa" }))
+        yield* repo.create(input({ serialNumber: "bb" }))
+        const opened = yield* repo.create(input({ serialNumber: "bb" }))
+        yield* repo.markRevealed(opened.id)
+        yield* repo.create(input({ serialNumber: null }))
+        yield* repo.create(input({ serialNumber: "cc", username: "alice" }))
+
+        expect(yield* repo.listUnopenedSerials("daddy")).toEqual(["aa"])
+      }),
+    )
+  })
 })

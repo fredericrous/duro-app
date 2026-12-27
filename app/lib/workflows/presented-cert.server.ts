@@ -1,7 +1,9 @@
 import { Cause, Duration, Effect, Fiber, Option, Ref } from "effect"
+import { isRevocationInFlight } from "~/lib/cert-status"
 import { canonicalSerial, parseXfccCert } from "~/lib/client-cert.server"
 import { ClientCaTrust } from "~/lib/services/ClientCaTrust.server"
 import { CertificateRepo } from "~/lib/services/CertificateRepo.server"
+import { CertRevealRepo } from "~/lib/services/CertRevealRepo.server"
 
 /**
  * Is the client certificate this request's device presented one of the
@@ -30,6 +32,9 @@ export interface PresentedRevokedCert {
 export interface PresentedRevokedNotice {
   readonly revokedAt: string
   readonly label: string | null
+  /** What else the account holds: a renewal of the presented certificate,
+   *  another active one, or nothing (also when the lookup could not tell). */
+  readonly replacedBy: "renewal" | "other" | null
 }
 
 /** Budget for the check on a page load: every request waits for it. */
@@ -139,13 +144,57 @@ export const presentedRevokedCert = (xfcc: string | null | undefined, username: 
     ),
   )
 
-/** `presentedRevokedCert` in the plain shape loader data carries. */
-export const presentedRevokedNotice = (xfcc: string | null | undefined, username: string | null | undefined) =>
-  presentedRevokedCert(xfcc, username).pipe(
-    Effect.map(
+/**
+ * Which active certificate of the user could stand in for the revoked one.
+ * A certificate behind a claim link nobody opened is installed nowhere, and
+ * one being revoked is on its way out: neither counts. One with no claim link
+ * on record does count: renewal by possession makes none, though a link that
+ * failed to be stored looks the same. This words the notice only,
+ * so any way of not knowing is `null` and never costs the notice or the page.
+ */
+const replacementFor = (
+  revokedSerial: string,
+  username: string,
+): Effect.Effect<PresentedRevokedNotice["replacedBy"], never, CertificateRepo | CertRevealRepo> =>
+  Effect.gen(function* () {
+    const certRepo = yield* CertificateRepo
+    const revealRepo = yield* CertRevealRepo
+    const valid = yield* certRepo.listValid(username)
+    const unopened = new Set((yield* revealRepo.listUnopenedSerials(username)).map(canonicalSerial))
+    const candidates = valid.filter(
+      (cert) => !isRevocationInFlight(cert) && !unopened.has(canonicalSerial(cert.serialNumber)),
+    )
+    const renewed = candidates.some(
+      (cert) => cert.renewedFromSerial !== null && canonicalSerial(cert.renewedFromSerial) === revokedSerial,
+    )
+    if (renewed) return "renewal"
+    return candidates.length > 0 ? "other" : null
+  }).pipe(
+    Effect.timeoutOption(PRESENTED_CERT_TIMEOUT),
+    Effect.flatMap(
       Option.match({
-        onNone: (): PresentedRevokedNotice | null => null,
-        onSome: (hit): PresentedRevokedNotice | null => ({ revokedAt: hit.revokedAt, label: hit.label }),
+        onNone: () =>
+          Effect.logWarning(
+            `presented-cert: replacement lookup timed out after ${Duration.format(PRESENTED_CERT_TIMEOUT)}`,
+          ).pipe(Effect.as(null)),
+        onSome: (replacedBy) => Effect.succeed(replacedBy),
       }),
     ),
+    Effect.catchAllCause((cause) =>
+      (Cause.isDie(cause)
+        ? Effect.logError("presented-cert: replacement lookup died (a defect)", { cause: Cause.pretty(cause) })
+        : Effect.logWarning("presented-cert: replacement lookup failed", { cause: Cause.pretty(cause) })
+      ).pipe(Effect.as(null)),
+    ),
   )
+
+/** `presentedRevokedCert` in the plain shape loader data carries. */
+export const presentedRevokedNotice = (xfcc: string | null | undefined, username: string | null | undefined) =>
+  Effect.gen(function* () {
+    const hit = yield* presentedRevokedCert(xfcc, username)
+    // A hit implies a user; the check narrows the type.
+    if (Option.isNone(hit) || !username) return null
+    const { serial, revokedAt, label } = hit.value
+    const notice: PresentedRevokedNotice = { revokedAt, label, replacedBy: yield* replacementFor(serial, username) }
+    return notice
+  })

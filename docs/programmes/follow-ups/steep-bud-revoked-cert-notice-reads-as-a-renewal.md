@@ -1,7 +1,7 @@
 +++
 type = "task"
 mode = "afk"
-status = "open"
+status = "closed"
 blocked_by = []
 repos = ["duro-app"]
 +++
@@ -56,3 +56,23 @@ dialog says why it emails. Tests cover both notice variants.
 
 Filed 2026-12-27 from the person's report (home redirect to /devices, email-only
 add-device).
+
+## Resolution
+
+The notice on `/devices` now says what happened, then what to do, in up to three paragraphs:
+
+1. This device presented an old certificate, revoked on its date. A renewal replaced it, or the account has another active certificate, or neither is said.
+2. When another active certificate exists: quit the browser completely, reopen it and choose the new certificate; if the old one comes back, remove it from the device. This comes before "Add a device".
+3. Otherwise, add a device. The link goes by email only, so that a lost device can't get a new certificate from its screen.
+
+The dialog gives the same reason while it sends the email and once it is sent. The wording is neutral when the server emailed without the page asking for it.
+
+`presentedRevokedNotice` returns `replacedBy` (`renewal`, `other` or `null`), read only on a proven revoked hit and bounded in time. A lookup that fails gives `null`: the notice still shows, without the replacement sentence and the restart step. A certificate whose claim link was never opened, or whose revocation is in flight, does not count as active.
+
+The certificate test step's "Another certificate answered" gives the same restart advice. The email-only rule itself did not change.
+
+decided-by: agent (ADR-0080); reopen: set status = "open" in docs/programmes/follow-ups/steep-bud-revoked-cert-notice-reads-as-a-renewal.md
+
+Plan: `docs/plans/2026-12-27-revoked-notice-says-what-happened.md`.
+
+gist: the revoked notice names the old certificate, puts the browser restart before "Add a device", and says why the link goes by email only

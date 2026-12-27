@@ -177,6 +177,7 @@ const mockCertRevealRepo = Layer.succeed(CertRevealRepo, {
   markRevealed: () => Effect.void,
   findLatestLive: () => Effect.succeed(null),
   findBySerial: () => Effect.succeed(null),
+  listUnopenedSerials: () => Effect.succeed([]),
 })
 
 const TestLayer = Layer.mergeAll(

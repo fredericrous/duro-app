@@ -322,7 +322,15 @@ const causesFor = (platform: CertPlatform | null) =>
   CAUSES[platform === "ios" || platform === "android" ? platform : "desktop"]
 
 /** One recovery card for every failure, worded by what the probe could tell. */
-function RecoveryCard({ outcome, platform }: { outcome: CertMatch; platform: CertPlatform | null }) {
+function RecoveryCard({
+  outcome,
+  platform,
+  appName,
+}: {
+  outcome: CertMatch
+  platform: CertPlatform | null
+  appName: string
+}) {
   const { t } = useTranslation()
   if (outcome === "other" || outcome === "unverified") {
     return (
@@ -331,7 +339,7 @@ function RecoveryCard({ outcome, platform }: { outcome: CertMatch; platform: Cer
           <Heading level={2} variant="headingSm">
             {t(`certReveal.testStep.${outcome}Title`)}
           </Heading>
-          <Text as="p">{t(`certReveal.testStep.${outcome}Body`)}</Text>
+          <Text as="p">{t(`certReveal.testStep.${outcome}Body`, { appName })}</Text>
         </Stack>
       </Callout>
     )
@@ -461,7 +469,7 @@ export function TestStep({
           </Text>
         </Inline>
       ) : (
-        <RecoveryCard outcome={outcome} platform={platform} />
+        <RecoveryCard outcome={outcome} platform={platform} appName={appName} />
       )}
       {!checking && password !== null && <PasswordBox password={password} onClear={onClear} />}
       {!checking && (

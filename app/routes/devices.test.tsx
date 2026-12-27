@@ -225,14 +225,16 @@ describe("DevicesPage: the server emailed though the page did not ask (status it
 })
 
 describe("DevicesPage: the presented certificate is revoked", () => {
-  const revoked = { revokedAt: "2026-09-23T16:22:23.000Z", label: null }
+  const revoked = { revokedAt: "2026-09-23T16:22:23.000Z", label: null, replacedBy: null }
+  // The catalog sentence up to the date, which the page formats.
+  const revokedLead = new RegExp(t("devices.presentedRevoked.body", "", { date: "%" }).split("%")[0])
 
   it("warns, with the revoke date and its own Add a device button", async () => {
     renderRoute({
       route: { path: "/devices", Component: DevicesPage as never, loader: pageData({ presentedRevoked: revoked }) },
       url: "/devices",
     })
-    const warning = await findWarning(/The certificate this device presented was revoked on/)
+    const warning = await findWarning(revokedLead)
     expect(warning).not.toBeNull()
     expect(within(warning).getByRole("button", { name: t("devices.presentedRevoked.action") })).toBeEnabled()
     // The header keeps its own: same name, two buttons page-wide.
@@ -251,7 +253,7 @@ describe("DevicesPage: the presented certificate is revoked", () => {
       },
       url: "/devices",
     })
-    const warning = await findWarning(/The certificate this device presented was revoked on/)
+    const warning = await findWarning(revokedLead)
     await userEvent.click(within(warning).getByRole("button", { name: t("devices.presentedRevoked.action") }))
     await waitFor(() => {
       expect(within(warning).getByRole("button", { name: t("devices.presentedRevoked.action") })).toBeDisabled()
@@ -272,7 +274,7 @@ describe("DevicesPage: the presented certificate is revoked", () => {
       },
       url: "/devices",
     })
-    const warning = await findWarning(/The certificate this device presented was revoked on/)
+    const warning = await findWarning(revokedLead)
     await userEvent.click(within(warning).getByRole("button", { name: t("devices.presentedRevoked.action") }))
     expect(await screen.findByText(t("devices.qr.emailedTitle"))).toBeInTheDocument()
     expect(asked).toEqual(["email"])
@@ -290,7 +292,7 @@ describe("DevicesPage: the presented certificate is revoked", () => {
       },
       url: "/devices",
     })
-    const warning = await findWarning(/The certificate this device presented was revoked on/)
+    const warning = await findWarning(revokedLead)
     await userEvent.click(within(warning).getByRole("button", { name: t("devices.presentedRevoked.action") }))
     expect(await screen.findByText(t("devices.qr.sendingTitle"))).toBeInTheDocument()
     expect(screen.queryByText(t("devices.qr.title"))).toBeNull()
@@ -312,7 +314,7 @@ describe("DevicesPage: the presented certificate is revoked", () => {
       },
       url: "/devices",
     })
-    const warning = await findWarning(/The certificate this device presented was revoked on/)
+    const warning = await findWarning(revokedLead)
     await userEvent.click(within(warning).getByRole("button", { name: t("devices.presentedRevoked.action") }))
     await screen.findByText(t("devices.qr.emailedTitle"))
     expect(within(screen.getByRole("dialog")).getByRole("status")).toHaveTextContent(t("devices.qr.emailedBody"))
@@ -400,7 +402,7 @@ describe("DevicesPage: the presented certificate is revoked", () => {
       url: "/devices",
     })
     await screen.findByText(/A device setup is waiting/)
-    expect(screen.queryByText(/The certificate this device presented/)).toBeNull()
+    expect(screen.queryByText(revokedLead)).toBeNull()
   })
 })
 
@@ -437,5 +439,122 @@ describe("DevicesPage component", () => {
     await waitFor(() => {
       expect(screen.getByText("MacBook Pro")).toBeInTheDocument()
     })
+  })
+})
+
+describe("DevicesPage: what the revoked warning and the email dialog say", () => {
+  const notice = (replacedBy: "renewal" | "other" | null) => ({
+    revokedAt: "2026-09-23T16:22:23.000Z",
+    label: null,
+    replacedBy,
+  })
+  const waitingSetup = () => ({ expiresAt: new Date(Date.now() + 3600_000).toISOString() })
+  const entry = (key: string) => t(`devices.presentedRevoked.${key}`)
+  const remedy = (key: string) => `${entry(key)} ${entry("emailReason")}`
+  const follows = (before: Element, after: Element) =>
+    Boolean(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  const renderDevices = (loader: () => unknown, action?: () => unknown) =>
+    renderRoute({
+      route: { path: "/devices", Component: DevicesPage as never, loader, action },
+      url: "/devices",
+    })
+  const warningOf = async () => {
+    await screen.findAllByRole("button", { name: t("devices.newCert") })
+    return screen.getAllByRole("alert")[0]
+  }
+
+  it.each([
+    ["renewal", "replacedByRenewal", "restartRenewal"],
+    ["other", "replacedByOther", "restartOther"],
+  ] as const)("%s: says so, then the restart, then adding a device", async (replacedBy, sentence, restartKey) => {
+    renderDevices(pageData({ presentedRevoked: notice(replacedBy) }))
+    const warning = await warningOf()
+    expect(warning).toHaveTextContent(entry(sentence))
+    const restart = within(warning).getByText(entry(restartKey))
+    const otherwise = within(warning).getByText(remedy("addOtherwise"))
+    const button = within(warning).getByRole("button", { name: entry("action") })
+    expect(follows(restart, otherwise)).toBe(true)
+    expect(follows(otherwise, button)).toBe(true)
+  })
+
+  it("null: no replacement sentence and no restart step for a certificate already there", async () => {
+    renderDevices(pageData({ presentedRevoked: notice(null) }))
+    const warning = await warningOf()
+    expect(within(warning).getByText(remedy("addNew"))).toBeInTheDocument()
+    expect(warning).not.toHaveTextContent(entry("restartRenewal"))
+    expect(warning).not.toHaveTextContent(entry("restartOther"))
+    expect(warning).not.toHaveTextContent(entry("replacedByRenewal"))
+    expect(warning).not.toHaveTextContent(entry("replacedByOther"))
+  })
+
+  it.each([
+    [null, "pending"],
+    ["renewal", "pendingOtherwise"],
+  ] as const)("a waiting setup with replacedBy %s points to it, with no button", async (replacedBy, key) => {
+    renderDevices(pageData({ presentedRevoked: notice(replacedBy), pendingClaim: waitingSetup() }))
+    await screen.findByText(remedy(key))
+    const warning = screen.getAllByRole("alert")[0]
+    expect(warning).toContainElement(screen.getByText(remedy(key)))
+    expect(within(warning).queryByRole("button")).toBeNull()
+  })
+
+  /** An action that answers "emailed" only once the test says so. */
+  const heldAnswer = () => {
+    let release = () => {}
+    const answer = new Promise<{ certSent: true }>((resolve) => {
+      release = () => resolve({ certSent: true })
+    })
+    return { action: () => answer, release }
+  }
+  const openDialog = async () => {
+    await userEvent.click((await screen.findAllByRole("button", { name: t("devices.newCert") }))[0])
+    return screen.findByRole("dialog")
+  }
+  const statusSaying = (dialog: HTMLElement, text: string) => {
+    const region = within(dialog)
+      .getAllByRole("status")
+      .find((r) => (text === "" ? r.textContent === "" : r.textContent?.includes(text)))
+    if (!region) throw new Error(`no status region says: ${text}`)
+    return region
+  }
+
+  it("holds the revoked reason in one status region while sending and once emailed", async () => {
+    const { action, release } = heldAnswer()
+    renderDevices(pageData({ presentedRevoked: notice(null) }), action)
+    const dialog = await openDialog()
+    const region = statusSaying(dialog, t("devices.qr.sending"))
+    expect(region).toHaveTextContent(t("devices.qr.emailReasonRevoked"))
+    release()
+    await screen.findByText(t("devices.qr.emailedBody"))
+    expect(statusSaying(dialog, t("devices.qr.emailedBody"))).toBe(region)
+    expect(region).toHaveTextContent(t("devices.qr.emailReasonRevoked"))
+  })
+
+  it("keeps the same status node from a pending QR to emailed, with the neutral reason", async () => {
+    const { action, release } = heldAnswer()
+    renderDevices(pageData({ presentedRevoked: null }), action)
+    const dialog = await openDialog()
+    const region = statusSaying(dialog, "")
+    release()
+    await screen.findByText(t("devices.qr.emailedBody"))
+    expect(statusSaying(dialog, t("devices.qr.emailedBody"))).toBe(region)
+    expect(region).toHaveTextContent(t("devices.qr.emailReasonNeutral"))
+  })
+
+  it.each([
+    [notice(null), null, "devices.qr.emailReasonRevoked"],
+    [null, notice(null), "devices.qr.emailReasonNeutral"],
+  ])("does not change an open dialog when the revalidation flips the notice", async (first, then, reason) => {
+    let loads = 0
+    renderDevices(
+      () => pageData({ presentedRevoked: loads++ === 0 ? first : then })(),
+      () => ({ certSent: true }),
+    )
+    const dialog = await openDialog()
+    // The page behind has revalidated once its warning flips.
+    await waitFor(() => expect(screen.queryAllByText(remedy("addNew"))).toHaveLength(then === null ? 0 : 1))
+    await waitFor(() => expect(loads).toBe(2))
+    expect(statusSaying(dialog, t("devices.qr.emailedBody"))).toHaveTextContent(t(reason))
   })
 })

@@ -274,7 +274,9 @@
       "renewNameHint": "The device keeps its name.",
       "browserHint": "Open the link in the right browser — the certificate installs from nowhere else.",
       "browserHintIos": "iPhone or iPad: Safari.",
-      "browserHintAndroid": "Android: Chrome, not Firefox (it keeps its own certificate store)."
+      "browserHintAndroid": "Android: Chrome, not Firefox (it keeps its own certificate store).",
+      "emailReasonRevoked": "This device presented a revoked certificate, so the link goes by email only: a lost device can’t get a new certificate from its screen.",
+      "emailReasonNeutral": "For security, the link went by email only: a lost device can’t get a new certificate from its screen."
     },
     "pending": {
       "checkFailed": "Whether a device link is pending could not be checked. Reload the page or try again later.",
@@ -283,9 +285,17 @@
       "action": "Show the link again"
     },
     "presentedRevoked": {
-      "body": "The certificate this device presented was revoked on {{date}}. Add a device to get a new one. If your browser still offers the old certificate, remove it, then choose the new one when your browser asks.",
-      "bodyLabelled": "The certificate this device presented, “{{label}}”, was revoked on {{date}}. Add a device to get a new one. If your browser still offers the old certificate, remove it, then choose the new one when your browser asks.",
-      "bodyPending": "The certificate this device presented was revoked on {{date}}. To get a new one, use “Email the link again” in the device setup below. If your browser still offers the old certificate, remove it, then choose the new one when your browser asks.",
+      "body": "This device presented an old certificate, revoked on {{date}}.",
+      "bodyLabelled": "This device presented an old certificate, “{{label}}”, revoked on {{date}}.",
+      "replacedByRenewal": "It was replaced by a renewal.",
+      "replacedByOther": "Your account has another active certificate.",
+      "restartRenewal": "If this device already has the new certificate, quit the browser completely, reopen it, and choose the new certificate when it asks: a browser keeps its choice until it restarts. If the old one comes back, remove it from this device.",
+      "restartOther": "If this device already has that certificate, quit the browser completely, reopen it, and choose that certificate when it asks: a browser keeps its choice until it restarts. If the old one comes back, remove it from this device.",
+      "addOtherwise": "Otherwise, add a device.",
+      "addNew": "Add a device to get a new certificate. Once it is installed, restart the browser so that it offers the new one.",
+      "pending": "To get a new certificate, use “$t(devices.pending.emailAction)” in the device setup below. Once it is installed, restart the browser so that it offers the new one.",
+      "pendingOtherwise": "Otherwise, to get a new certificate, use “$t(devices.pending.emailAction)” in the device setup below. Once it is installed, restart the browser so that it offers the new one.",
+      "emailReason": "The link goes by email only, so that a lost device can’t get a new certificate from its screen.",
       "action": "Add a device"
     },
     "errors": {
@@ -1639,7 +1649,7 @@
       "failTitle": "Not detected yet",
       "failIntro": "This browser didn’t present the new certificate. Most often:",
       "otherTitle": "Another certificate answered",
-      "otherBody": "This browser presented a different certificate, often the old one. When it asks which certificate to use, pick the newest one, then test again.",
+      "otherBody": "This browser presented a different certificate, often the old one, and keeps that choice until it restarts. Once the new certificate is installed, quit the browser completely, reopen it, go to {{appName}} and choose the newest certificate when it asks.",
       "unverifiedTitle": "Couldn’t check right now",
       "unverifiedBody": "The check didn’t finish. Try again in a moment.",
       "causes": {
