@@ -106,7 +106,9 @@ French says the same everywhere. The three old `body*` keys go; `presentedRevoke
 
 - Round 1 (tree 811b29cb): five approve-with-changes, none blocking: implementation-review (114k, 61 s), backend (103k, 65 s), lang:typescript (71k, 47 s), react (65k, 36 s), ui-design (126k, 107 s).
 - Fixed: the reveal-failure test now can fail; typed stubs; own restart words for `other`; French "celui-ci"; left-aligned reason; live-region comment; `findLatestLive` recorded in the Decision log.
-- Delta (tree 9baaa598): backend, lang:typescript, react, ui-design approve; implementation-review approve-with-changes, one finding kept open: this plan is not closed (below).
+- Delta (tree 9baaa598): backend, lang:typescript, react, ui-design approve; implementation-review approve-with-changes, one finding: the plan was not closed. Closed since.
+- Delta (tree 81f018dc, ticket text only): implementation-review approve-with-changes (42k, 34 s), one wording finding, fixed.
+- Confirming Delta (tree 5b95629d): implementation-review approve (27k, 21 s).
 
 ## Outcome
 
@@ -122,7 +124,7 @@ Phase 1 is implemented as reviewed. Results on tree `81f018dc226d`, 2026-12-27:
 | Browser: French dialog at 390 px after the alert's button                                                                                | the revoked reason in the status region             | shown, dialog inside the window                      |
 
 - Typecheck, lint and the suite ran before the ticket's closing text was added; no file under `app/` changed after them.
-- Screenshots: `attestations/81f018dc226d`. The French `renewal` with a setup waiting was seen on the earlier tree (`attestations/9baaa598584e`), with the same `app/`.
+- Screenshots: `attestations/81f018dc226d`, then `attestations/5b95629d7a41` for the pushed tree: before and after at 1280 px, `null` at 1280 px and in French at 390 px, and the dialog in English, all as expected. The French `renewal` with a setup waiting was seen on the earlier tree (`attestations/9baaa598584e`), with the same `app/`.
 - relais run-6639f4a577631-8319 produced the implementation and ended `budget_exhausted` before its tests finished; the full suite above replaces that missing proof.
 - Not checked: a screen reader; a real revoked certificate through the production gateway (dev has no client certificate).
 
