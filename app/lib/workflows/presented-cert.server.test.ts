@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import { it as effectIt } from "@effect/vitest"
-import { Cause, Deferred, Effect, Fiber, Layer, Logger, Option, Ref, TestClock } from "effect"
+import { Cause, type Context, Deferred, Effect, Fiber, Layer, Logger, Option, Ref, TestClock } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { disposeTestRuntime, seedTestDb, testRunEffect, truncateAll } from "~/test/test-runtime"
 import { ClientCaTrust, clientCaTrustOf } from "~/lib/services/ClientCaTrust.server"
-import { CertificateRepo, CertificateRepoError } from "~/lib/services/CertificateRepo.server"
+import { CertificateRepo, CertificateRepoError, type UserCertificate } from "~/lib/services/CertificateRepo.server"
 import { CertRevealRepo, CertRevealRepoError } from "~/lib/services/CertRevealRepo.server"
 import {
   emailOnly,
@@ -418,18 +418,50 @@ describe("presentedRevokedNotice: replacedBy (PGlite)", () => {
 })
 
 describe("presentedRevokedNotice: the replacement lookup not answering (stubbed services)", () => {
+  type CertRepoService = Context.Tag.Service<typeof CertificateRepo>
+  type RevealRepoService = Context.Tag.Service<typeof CertRevealRepo>
+  const revokedCert: UserCertificate = {
+    id: "cert-1",
+    inviteId: null,
+    userId: null,
+    username: "daddy",
+    email: "daddy@example.com",
+    label: null,
+    claimedPlatform: null,
+    serialNumber: STORED_SERIAL,
+    issuedAt: REVOKED_AT,
+    expiresAt: REVOKED_AT,
+    revokedAt: REVOKED_AT,
+    revokeState: "completed",
+    revokeError: null,
+    renewedFromSerial: null,
+  }
+  /** Active and renewed from the revoked one: `renewal`, unless the lookup fails. */
+  const successor: UserCertificate = {
+    ...revokedCert,
+    id: "cert-2",
+    serialNumber: OTHER_SERIAL,
+    revokedAt: null,
+    revokeState: null,
+    renewedFromSerial: STORED_SERIAL,
+  }
   const stubs = (
-    listValid: Effect.Effect<unknown[], CertificateRepoError>,
-    listUnopenedSerials: Effect.Effect<string[], CertRevealRepoError> = Effect.succeed([]),
-  ) =>
-    Layer.mergeAll(
-      Layer.succeed(CertificateRepo, {
-        findBySerialCanonical: () => Effect.succeed({ username: "daddy", revokedAt: REVOKED_AT, label: null }),
-        listValid: () => listValid,
-      } as never),
-      Layer.succeed(CertRevealRepo, { listUnopenedSerials: () => listUnopenedSerials } as never),
+    listValid: ReturnType<CertRepoService["listValid"]>,
+    listUnopenedSerials: ReturnType<RevealRepoService["listUnopenedSerials"]> = Effect.succeed([]),
+  ) => {
+    const certRepo: Pick<CertRepoService, "findBySerialCanonical" | "listValid"> = {
+      findBySerialCanonical: () => Effect.succeed(revokedCert),
+      listValid: () => listValid,
+    }
+    const revealRepo: Pick<RevealRepoService, "listUnopenedSerials"> = {
+      listUnopenedSerials: () => listUnopenedSerials,
+    }
+    return Layer.mergeAll(
+      Layer.succeed(CertificateRepo, certRepo as CertRepoService),
+      Layer.succeed(CertRevealRepo, revealRepo as RevealRepoService),
       signedByClientCa,
     )
+  }
 
   const noticeWithLogs = (layer: Layer.Layer<CertificateRepo | CertRevealRepo | ClientCaTrust>) => {
     const levels: string[] = []
@@ -473,7 +505,7 @@ describe("presentedRevokedNotice: the replacement lookup not answering (stubbed 
   effectIt.effect("listUnopenedSerials failing costs only the field, with one Warning", () =>
     Effect.gen(function* () {
       const failing = Effect.fail(new CertRevealRepoError({ message: "db down" }))
-      const { notice, levels } = yield* noticeWithLogs(stubs(Effect.succeed([]), failing))
+      const { notice, levels } = yield* noticeWithLogs(stubs(Effect.succeed([successor]), failing))
       expect(notice).toEqual(unworded)
       expect(levels).toEqual(["Info", "Warning"])
     }),

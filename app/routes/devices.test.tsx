@@ -465,13 +465,13 @@ describe("DevicesPage: what the revoked warning and the email dialog say", () =>
   }
 
   it.each([
-    ["renewal", "replacedByRenewal"],
-    ["other", "replacedByOther"],
-  ] as const)("%s: says so, then the restart, then adding a device and the button", async (replacedBy, sentence) => {
+    ["renewal", "replacedByRenewal", "restartRenewal"],
+    ["other", "replacedByOther", "restartOther"],
+  ] as const)("%s: says so, then the restart, then adding a device", async (replacedBy, sentence, restartKey) => {
     renderDevices(pageData({ presentedRevoked: notice(replacedBy) }))
     const warning = await warningOf()
     expect(warning).toHaveTextContent(entry(sentence))
-    const restart = within(warning).getByText(entry("restart"))
+    const restart = within(warning).getByText(entry(restartKey))
     const otherwise = within(warning).getByText(remedy("addOtherwise"))
     const button = within(warning).getByRole("button", { name: entry("action") })
     expect(follows(restart, otherwise)).toBe(true)
@@ -482,7 +482,8 @@ describe("DevicesPage: what the revoked warning and the email dialog say", () =>
     renderDevices(pageData({ presentedRevoked: notice(null) }))
     const warning = await warningOf()
     expect(within(warning).getByText(remedy("addNew"))).toBeInTheDocument()
-    expect(warning).not.toHaveTextContent(entry("restart"))
+    expect(warning).not.toHaveTextContent(entry("restartRenewal"))
+    expect(warning).not.toHaveTextContent(entry("restartOther"))
     expect(warning).not.toHaveTextContent(entry("replacedByRenewal"))
     expect(warning).not.toHaveTextContent(entry("replacedByOther"))
   })

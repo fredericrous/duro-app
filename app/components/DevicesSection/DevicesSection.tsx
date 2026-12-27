@@ -218,16 +218,16 @@ function ClaimLinkDialog({
             </Stack>
           )}
 
-          {/* One polite live region, mounted (empty) for as long as the dialog
-              is open, so "sending" and "emailed" are announced from the same
-              node. The server may email even when the page did not ask (a
-              status it could not settle), so it also follows the QR layout. */}
+          {/* One polite live region for as long as the dialog is open, so the
+              change to "emailed" is announced from a node already there. The
+              server may email even when the page did not ask (a status it
+              could not settle), so it is there, empty, beside the QR too. */}
           <Stack gap="md" align="center">
             <html.div role="status">
               {emailStatus !== null && (
-                <Stack gap="xs" align="center">
+                <Stack gap="xs">
                   <Text as="p">{emailStatus}</Text>
-                  <Text as="p" variant="bodySm" color="muted" align="center">
+                  <Text as="p" variant="bodySm" color="muted">
                     {t(emailOnly ? "devices.qr.emailReasonRevoked" : "devices.qr.emailReasonNeutral")}
                   </Text>
                 </Stack>
@@ -646,9 +646,19 @@ function claimStateFrom(
   return { kind: "pending" }
 }
 
-const REPLACED_BY_KEYS: Record<"renewal" | "other", string> = {
-  renewal: "devices.presentedRevoked.replacedByRenewal",
-  other: "devices.presentedRevoked.replacedByOther",
+/** What stands in for the revoked certificate, and how to get the browser to offer it. */
+const REPLACED_BY_KEYS: Record<
+  NonNullable<PresentedRevokedNotice["replacedBy"]>,
+  { sentence: string; restart: string }
+> = {
+  renewal: {
+    sentence: "devices.presentedRevoked.replacedByRenewal",
+    restart: "devices.presentedRevoked.restartRenewal",
+  },
+  other: {
+    sentence: "devices.presentedRevoked.replacedByOther",
+    restart: "devices.presentedRevoked.restartOther",
+  },
 }
 
 /** What to do otherwise, by whether a setup waits and whether another certificate may already be here. */
@@ -668,8 +678,8 @@ function RevokedNotice({ notice, setup }: { notice: PresentedRevokedNotice; setu
     : t("devices.presentedRevoked.body", { date })
   return (
     <>
-      <Text as="p">{replacedBy === null ? happened : `${happened} ${t(REPLACED_BY_KEYS[replacedBy])}`}</Text>
-      {replacedBy !== null && <Text as="p">{t("devices.presentedRevoked.restart")}</Text>}
+      <Text as="p">{replacedBy === null ? happened : `${happened} ${t(REPLACED_BY_KEYS[replacedBy].sentence)}`}</Text>
+      {replacedBy !== null && <Text as="p">{t(REPLACED_BY_KEYS[replacedBy].restart)}</Text>}
       <Text as="p">
         {`${t(REMEDY_KEYS[setup][replacedBy === null ? "none" : "replaced"])} ${t("devices.presentedRevoked.emailReason")}`}
       </Text>

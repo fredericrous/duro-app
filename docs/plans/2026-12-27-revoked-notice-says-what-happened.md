@@ -91,6 +91,7 @@ French says the same everywhere. The three old `body*` keys go; `presentedRevoke
 
 - 2026-12-27 — The lookup runs in `presentedRevokedNotice`, not in the loader from its certificate list, because it then costs a query only on the rare hit, is tested on PGlite end to end, and the loader does not change. `presentedCertStatus`, the security check with the 300 ms budget, is untouched. decided-by: agent (ADR-0080)
 - 2026-12-27 — A chain whose direct replacement was itself replaced reads as `other`: true, and it gets the same restart step, so no chain walk. decided-by: agent (ADR-0080)
+- 2026-12-27 — "Never opened" is read by a new `CertRevealRepo.listUnopenedSerials` (`app/lib/services/CertRevealRepo.server.ts`, its test, and three stubs) instead of `findLatestLive`, which misses expired and reissued links (panel round 2). The restart step has its own words for `other`: no "new" certificate exists there (interface review).
 
 ## Verification
 
@@ -100,6 +101,12 @@ French says the same everywhere. The three old `body*` keys go; `presentedRevoke
 - Every key exists in both languages: `diff <(jq -r 'paths(scalars)|join(".")' app/locales/en/translation.json | sort) <(jq -r 'paths(scalars)|join(".")' app/locales/fr/translation.json | sort)` → empty.
 - Browser: `/devices` on the dev server with the notice forced by an uncommitted loader stub (dev has no client certificate), at 1280 and 390 px wide, `renewal` and `null`, English and French → three readable paragraphs, no overflow, the button under them; the dialog after "Add a device" shows its reason.
 - `pnpm typecheck` and `pnpm lint` → 0 errors.
+
+## Implementation review
+
+- Round 1 (tree 811b29cb): five approve-with-changes, none blocking: implementation-review (114k, 61 s), backend (103k, 65 s), lang:typescript (71k, 47 s), react (65k, 36 s), ui-design (126k, 107 s).
+- Fixed: the reveal-failure test now can fail; typed stubs; own restart words for `other`; French "celui-ci"; left-aligned reason; live-region comment; `findLatestLive` recorded in the Decision log.
+- Open: the observed results and Outcome wait for the held run's full test suite.
 
 ## Outcome
 

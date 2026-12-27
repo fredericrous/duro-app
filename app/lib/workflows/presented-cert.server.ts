@@ -147,7 +147,9 @@ export const presentedRevokedCert = (xfcc: string | null | undefined, username: 
 /**
  * Which active certificate of the user could stand in for the revoked one.
  * A certificate behind a claim link nobody opened is installed nowhere, and
- * one being revoked is on its way out: neither counts. Words the notice only,
+ * one being revoked is on its way out: neither counts. One with no claim link
+ * on record does count: renewal by possession makes none, though a link that
+ * failed to be stored looks the same. This words the notice only,
  * so any way of not knowing is `null` and never costs the notice or the page.
  */
 const replacementFor = (
