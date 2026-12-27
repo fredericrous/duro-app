@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/steep-bud-revoked-cert-notice-reads-as-a-renewal
 repos: [duro-app]
 adrs: []
@@ -85,7 +85,7 @@ French says the same everywhere. The three old `body*` keys go; `presentedRevoke
 
 ## Phases
 
-- [ ] Phase 1 — the field, the words and their tests, one commit: `app/lib/workflows/presented-cert.server.ts` (`replacedBy`, its lookup, the notice type), `app/lib/workflows/presented-cert.server.test.ts`, `app/components/DevicesSection/DevicesSection.tsx` (a small `RevokedNotice` component holding the paragraphs; the dialog line), `app/components/DevicesSection/DevicesSection.test.tsx`, `app/routes/devices.test.tsx`, `app/components/CertWizard/CertWizardSteps.tsx` (`appName` reaches the recovery card), `app/routes/cert.$revealToken.test.tsx`, `app/locales/en/translation.json`, `app/locales/fr/translation.json`. The PR body carries `Mockup: none` (words on existing screens).
+- [x] Phase 1 — the field, the words and their tests, one commit: `app/lib/workflows/presented-cert.server.ts` (`replacedBy`, its lookup, the notice type), `app/lib/workflows/presented-cert.server.test.ts`, `app/components/DevicesSection/DevicesSection.tsx` (a small `RevokedNotice` component holding the paragraphs; the dialog line), `app/components/DevicesSection/DevicesSection.test.tsx`, `app/routes/devices.test.tsx`, `app/components/CertWizard/CertWizardSteps.tsx` (`appName` reaches the recovery card), `app/routes/cert.$revealToken.test.tsx`, `app/locales/en/translation.json`, `app/locales/fr/translation.json`. The PR body carries `Mockup: none` (words on existing screens).
 
 ## Decision log
 
@@ -108,16 +108,22 @@ French says the same everywhere. The three old `body*` keys go; `presentedRevoke
 - Fixed: the reveal-failure test now can fail; typed stubs; own restart words for `other`; French "celui-ci"; left-aligned reason; live-region comment; `findLatestLive` recorded in the Decision log.
 - Delta (tree 9baaa598): backend, lang:typescript, react, ui-design approve; implementation-review approve-with-changes, one finding kept open: this plan is not closed (below).
 
-## Handoff
-
-2026-12-27, held; this is newer than the ticket's own Handoff, whose "Next" list still names the browser check and the review.
-
-- **Held because** relais run-6639f4a577631-8319 ended `budget_exhausted` before its `pnpm run test` finished. The ticket session's `salvaged` record is not an acceptance by a person.
-- **Observed on tree 9baaa598:** typecheck passes; eslint passes on the touched files; `presented-cert`, `/devices` and `DevicesSection` tests pass; en and fr hold the same keys (compared before the `restart` key was split; both halves are in both files).
-- **Observed in the browser** (uncommitted loader stub, since removed; screenshots in `attestations/9baaa598584e`): `renewal`, `other` and `null` at 390 px, `renewal` at 1280 px, and French `renewal` with a setup waiting at 390 px show the paragraphs in order with no overflow; the email dialog gives its reason; the QR dialog keeps its 16 px gap under the title.
-- **Not observed:** the full test suite on this tree; the dialog in French; a screen reader.
-- **Next:** run the full suite on this tree; write the results into Verification, tick Phase 1, fill Outcome; close the ticket with its Resolution and `gist:` (that changes the reviewed tree, so expect a delta); land, open the PR with `Mockup: none` and the screenshots, merge on green.
-
 ## Outcome
+
+Phase 1 is implemented as reviewed. Results on tree `81f018dc226d`, 2026-12-27:
+
+| Check                                                                                                                                    | Expected                                            | Actual                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------- |
+| `pnpm run test` (covers the three focused runs above)                                                                                    | all pass                                            | 202 files, 2160 tests passed                         |
+| `pnpm typecheck`                                                                                                                         | 0 errors                                            | exit 0                                               |
+| `pnpm lint`                                                                                                                              | 0 errors                                            | 0 errors, 11 warnings                                |
+| en and fr key sets                                                                                                                       | empty diff                                          | empty diff                                           |
+| Browser: `renewal` at 1280 and 390 px, `other` and `none` at 390 px, French `renewal` at 390 px (uncommitted loader stub, since removed) | paragraphs in order, button under them, no overflow | as expected: the page is never wider than the window |
+| Browser: French dialog at 390 px after the alert's button                                                                                | the revoked reason in the status region             | shown, dialog inside the window                      |
+
+- Typecheck, lint and the suite ran before the ticket's closing text was added; no file under `app/` changed after them.
+- Screenshots: `attestations/81f018dc226d`. The French `renewal` with a setup waiting was seen on the earlier tree (`attestations/9baaa598584e`), with the same `app/`.
+- relais run-6639f4a577631-8319 produced the implementation and ended `budget_exhausted` before its tests finished; the full suite above replaces that missing proof.
+- Not checked: a screen reader; a real revoked certificate through the production gateway (dev has no client certificate).
 
 <!-- panel: repos=duro-app adds= reviewers=backend,lang:typescript,react,ui-design body-sha=560ccec01544 -->
