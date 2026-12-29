@@ -592,12 +592,12 @@ describe("handleDeviceMutation — renewCert", () => {
       >,
     )
     expect(outcome).toMatchObject({ certLinkReady: true })
-    const r = outcome as { revealToken: string; expiresAt: string; claimUrl: string }
-    expect(r.revealToken.length).toBeGreaterThan(20)
-    expect(new Date(r.expiresAt).getTime()).toBeGreaterThan(Date.now())
+    const claim = outcome as { revealToken: string; expiresAt: string; claimUrl: string }
+    expect(claim.revealToken.length).toBeGreaterThan(20)
+    expect(new Date(claim.expiresAt).getTime()).toBeGreaterThan(Date.now())
     // The claim URL rides the public (join) edge the email uses — never the
     // mTLS-gated host the admin happens to be browsing.
-    expect(r.claimUrl).toBe(`https://join.daddyshome.fr/cert/${r.revealToken}`)
+    expect(claim.claimUrl).toBe(`https://join.daddyshome.fr/cert/${claim.revealToken}`)
   })
 
   describe("the rolling new-device budget", () => {

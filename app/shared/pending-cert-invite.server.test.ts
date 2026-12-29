@@ -60,8 +60,10 @@ describe("resolvePendingCertInvite", () => {
       trusted,
     )
     return resolvePendingCertInvite(xfccOf).pipe(
-      Effect.tap((r) =>
-        Effect.sync(() => expect(r).toEqual({ kind: "pending", inviteId: "inv-9", email: "alice@example.com" })),
+      Effect.tap((resolution) =>
+        Effect.sync(() =>
+          expect(resolution).toEqual({ kind: "pending", inviteId: "inv-9", email: "alice@example.com" }),
+        ),
       ),
       Effect.provide(layer),
     )
@@ -74,14 +76,14 @@ describe("resolvePendingCertInvite", () => {
       trusted,
     )
     return resolvePendingCertInvite(xfccOf).pipe(
-      Effect.tap((r) => Effect.sync(() => expect(r.kind).toBe("has_account"))),
+      Effect.tap((resolution) => Effect.sync(() => expect(resolution.kind).toBe("has_account"))),
       Effect.provide(layer),
     )
   })
 
   it.effect("returns no_cert when the header is absent", () =>
     resolvePendingCertInvite(null).pipe(
-      Effect.tap((r) => Effect.sync(() => expect(r.kind).toBe("no_cert"))),
+      Effect.tap((resolution) => Effect.sync(() => expect(resolution.kind).toBe("no_cert"))),
       Effect.provide(Layer.mergeAll(mockInviteRepo(new Map()), certLayer(null), trusted)),
     ),
   )
@@ -98,8 +100,8 @@ describe("resolvePendingCertInvite", () => {
     )
     return Effect.gen(function* () {
       lookups.count = 0
-      const r = yield* resolvePendingCertInvite(xfccOf)
-      expect(r.kind).toBe("invalid")
+      const resolution = yield* resolvePendingCertInvite(xfccOf)
+      expect(resolution.kind).toBe("invalid")
       expect(lookups.count).toBe(0)
     }).pipe(Effect.provide(layer))
   })
@@ -114,8 +116,8 @@ describe("resolvePendingCertInvite", () => {
     )
     return Effect.gen(function* () {
       lookups.count = 0
-      const r = yield* resolvePendingCertInvite(xfccOf)
-      expect(r.kind).toBe("pending")
+      const resolution = yield* resolvePendingCertInvite(xfccOf)
+      expect(resolution.kind).toBe("pending")
       expect(lookups.count).toBe(1)
     }).pipe(Effect.provide(layer))
   })
