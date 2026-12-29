@@ -255,10 +255,10 @@ jobs:
             echo "$4  $dir/$3" | sha256sum -c -
           }
           gs=greenspotter-0.25.0-x86_64-unknown-linux-gnu
-          gt=greentopo-4.0.1-x86_64-unknown-linux-gnu
+          gt=greentopo-3.0.0-x86_64-unknown-linux-gnu
           ag=app-x86_64-unknown-linux-gnu.zip
           fetch greenharness/greenspotter v0.25.0 "$gs.tar.gz" a85d1be41d091a48572c4052bc45eec82c2bb0a2316c2005ce953b4e359c4fb5
-          fetch greenharness/greentopo v4.0.1 "$gt.tar.gz" 984b8d77d38af12481a1837847dac623491b6f979670454578439d4e8f32f731
+          fetch greenharness/greentopo v3.0.0 "$gt.tar.gz" 65d852abd30d2243ef6316d161aeb4a2854ced6684d6e574f5024c2a5fb5bcc0
           fetch ast-grep/ast-grep 0.51.0 "$ag" a7eead5552d3a8daad70f5d50d935da44bd0c138e946b5b0a96b1d38169fa639
           tar xzf "$dir/$gs.tar.gz" -C "$dir/bin" --strip-components=1 "$gs/greenspotter"
           tar xzf "$dir/$gt.tar.gz" -C "$dir/bin" --strip-components=1 "$gt/greentopo"
