@@ -29,8 +29,8 @@ describe("parsePreferenceMutation", () => {
     fd.append("intent", "saveDisplayPrefs")
     fd.append("timezone", "Europe/Paris")
     fd.append("timeFormat", "auto")
-    const result = parsePreferenceMutation(fd, auth)
-    expect(result).toEqual({ intent: "saveDisplayPrefs", timezone: "Europe/Paris", timeFormat: null, auth })
+    const parsed = parsePreferenceMutation(fd, auth)
+    expect(parsed).toEqual({ intent: "saveDisplayPrefs", timezone: "Europe/Paris", timeFormat: null, auth })
   })
 
   it("rejects saveDisplayPrefs with an unknown timezone", () => {
@@ -38,8 +38,8 @@ describe("parsePreferenceMutation", () => {
     fd.append("intent", "saveDisplayPrefs")
     fd.append("timezone", "Mars/Olympus")
     fd.append("timeFormat", "24")
-    const result = parsePreferenceMutation(fd, auth)
-    expect(result).toEqual({ error: "Invalid display preferences" })
+    const parsed = parsePreferenceMutation(fd, auth)
+    expect(parsed).toEqual({ error: "Invalid display preferences" })
   })
 
   it.each(["auto", "same_tab", "new_tab"])("parses saveLinkTargetMode %j", (mode) => {
@@ -97,27 +97,27 @@ describe("parsePreferenceMutation", () => {
   it("parses saveLocale as default", () => {
     const fd = new FormData()
     fd.append("locale", "fr")
-    const result = parsePreferenceMutation(fd, auth)
-    expect(result).toEqual({ intent: "saveLocale", locale: "fr", auth })
+    const parsed = parsePreferenceMutation(fd, auth)
+    expect(parsed).toEqual({ intent: "saveLocale", locale: "fr", auth })
   })
 
   it("returns error for missing locale", () => {
     const fd = new FormData()
-    const result = parsePreferenceMutation(fd, auth)
-    expect(result).toEqual({ error: "Missing locale" })
+    const parsed = parsePreferenceMutation(fd, auth)
+    expect(parsed).toEqual({ error: "Missing locale" })
   })
 })
 
 describe("handlePreferenceMutation", () => {
   it("saveLocale persists the new locale to preferences and returns a redirect marker", async () => {
-    const result = await testRunEffect(
+    const outcome = await testRunEffect(
       handlePreferenceMutation({ intent: "saveLocale", locale: "fr", auth }) as unknown as Effect.Effect<
         unknown,
         unknown,
         never
       >,
     )
-    expect(result).toMatchObject({ _redirect: "/settings" })
+    expect(outcome).toMatchObject({ _redirect: "/settings" })
 
     // The locale row should now exist in the preferences table.
     const rows = await testRunEffect(
@@ -131,13 +131,13 @@ describe("handlePreferenceMutation", () => {
   })
 
   it("saveLocale rejects an unsupported language", async () => {
-    const result = await testRunEffect(
+    const outcome = await testRunEffect(
       handlePreferenceMutation({ intent: "saveLocale", locale: "xx", auth }) as unknown as Effect.Effect<
         unknown,
         unknown,
         never
       >,
     )
-    expect(result).toEqual({ error: "Invalid language" })
+    expect(outcome).toEqual({ error: "Invalid language" })
   })
 })

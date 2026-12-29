@@ -36,16 +36,16 @@ describe("parseDeviceMutation", () => {
   it("parses issueCert (no delivery → email, the historical flow)", () => {
     const fd = new FormData()
     fd.append("intent", "issueCert")
-    const result = parseDeviceMutation(fd, auth)
-    expect(result).toEqual({ intent: "issueCert", delivery: "email", auth })
+    const parsed = parseDeviceMutation(fd, auth)
+    expect(parsed).toEqual({ intent: "issueCert", delivery: "email", auth })
   })
 
   it("parses issueCert with link delivery (the QR flow)", () => {
     const fd = new FormData()
     fd.append("intent", "issueCert")
     fd.append("delivery", "link")
-    const result = parseDeviceMutation(fd, auth)
-    expect(result).toEqual({ intent: "issueCert", delivery: "link", auth })
+    const parsed = parseDeviceMutation(fd, auth)
+    expect(parsed).toEqual({ intent: "issueCert", delivery: "link", auth })
   })
 
   it("parses emailRevealLink with its token, and rejects it without one", () => {
@@ -63,8 +63,8 @@ describe("parseDeviceMutation", () => {
     const fd = new FormData()
     fd.append("intent", "issueCert")
     fd.append("label", "MacBook Pro")
-    const result = parseDeviceMutation(fd, auth)
-    expect(result).toEqual({ intent: "issueCert", delivery: "email", auth })
+    const parsed = parseDeviceMutation(fd, auth)
+    expect(parsed).toEqual({ intent: "issueCert", delivery: "email", auth })
   })
 
   it("parses showClaimLink (no fields — the server finds the waiting setup)", () => {
@@ -79,15 +79,15 @@ describe("parseDeviceMutation", () => {
     const fd = new FormData()
     fd.append("intent", "revokeCert")
     fd.append("serialNumber", "abc-123")
-    const result = parseDeviceMutation(fd, auth)
-    expect(result).toEqual({ intent: "revokeCert", serialNumber: "abc-123", auth })
+    const parsed = parseDeviceMutation(fd, auth)
+    expect(parsed).toEqual({ intent: "revokeCert", serialNumber: "abc-123", auth })
   })
 
   it("returns error for revokeCert without serialNumber", () => {
     const fd = new FormData()
     fd.append("intent", "revokeCert")
-    const result = parseDeviceMutation(fd, auth)
-    expect(result).toEqual({ error: "Missing serial number" })
+    const parsed = parseDeviceMutation(fd, auth)
+    expect(parsed).toEqual({ error: "Missing serial number" })
   })
 
   it("parses renameCert with serialNumber and label", () => {
@@ -95,8 +95,8 @@ describe("parseDeviceMutation", () => {
     fd.append("intent", "renameCert")
     fd.append("serialNumber", "abc-123")
     fd.append("label", "Work laptop")
-    const result = parseDeviceMutation(fd, auth)
-    expect(result).toEqual({ intent: "renameCert", serialNumber: "abc-123", label: "Work laptop", auth })
+    const parsed = parseDeviceMutation(fd, auth)
+    expect(parsed).toEqual({ intent: "renameCert", serialNumber: "abc-123", label: "Work laptop", auth })
   })
 
   it("renameCert with a blank label clears it (null)", () => {
@@ -104,8 +104,8 @@ describe("parseDeviceMutation", () => {
     fd.append("intent", "renameCert")
     fd.append("serialNumber", "abc-123")
     fd.append("label", "   ")
-    const result = parseDeviceMutation(fd, auth)
-    expect(result).toEqual({ intent: "renameCert", serialNumber: "abc-123", label: null, auth })
+    const parsed = parseDeviceMutation(fd, auth)
+    expect(parsed).toEqual({ intent: "renameCert", serialNumber: "abc-123", label: null, auth })
   })
 
   it.each(["saveLocale", "saveDisplayPrefs", "saveTheme", "saveLinkTargetMode"])(
@@ -584,15 +584,15 @@ describe("handleDeviceMutation — renewCert", () => {
   })
 
   it("issueCert with link delivery returns the claim link instead of emailing", async () => {
-    const result = await testRunEffect(
+    const outcome = await testRunEffect(
       handleDeviceMutation({ intent: "issueCert", delivery: "link", auth }) as unknown as Effect.Effect<
         unknown,
         unknown,
         never
       >,
     )
-    expect(result).toMatchObject({ certLinkReady: true })
-    const r = result as { revealToken: string; expiresAt: string; claimUrl: string }
+    expect(outcome).toMatchObject({ certLinkReady: true })
+    const r = outcome as { revealToken: string; expiresAt: string; claimUrl: string }
     expect(r.revealToken.length).toBeGreaterThan(20)
     expect(new Date(r.expiresAt).getTime()).toBeGreaterThan(Date.now())
     // The claim URL rides the public (join) edge the email uses — never the

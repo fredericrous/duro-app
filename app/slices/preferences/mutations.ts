@@ -8,21 +8,17 @@ import { isThemePreference, themeCookieHeader } from "~/shared/theme.server"
 import { AUTO, TIMEZONE_OPTIONS, TIME_FORMAT_OPTIONS, selectToPref } from "~/shared/datetime"
 import type { AuthInfo } from "~/shared/auth.server"
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export type PreferenceMutation =
   | { intent: "saveLocale"; locale: string; auth: AuthInfo }
   | { intent: "saveDisplayPrefs"; timezone: string | null; timeFormat: string | null; auth: AuthInfo }
   | { intent: "saveTheme"; theme: string; auth: AuthInfo }
   | { intent: "saveLinkTargetMode"; mode: LinkTargetMode; auth: AuthInfo }
 
-export type PreferenceResult = { displayPrefsSaved: true } | { linkTargetSaved: true } | { error: string }
-
-// ---------------------------------------------------------------------------
-// Handlers
-// ---------------------------------------------------------------------------
+export type PreferenceResult =
+  | { displayPrefsSaved: true }
+  | { linkTargetSaved: true }
+  | { _redirect: string; _cookie: string }
+  | { error: string }
 
 function handleSaveDisplayPrefs(timezone: string | null, timeFormat: string | null, auth: AuthInfo) {
   return Effect.gen(function* () {
@@ -65,7 +61,7 @@ function handleSaveTheme(theme: string, auth: AuthInfo) {
     yield* prefs.setTheme(auth.user!, theme)
     // Redirect marker (like saveLocale): the route sets the theme cookie so the
     // next render — and every future SSR paint — is already in the new theme.
-    return { _redirect: "/settings", _cookie: themeCookieHeader(theme) } as unknown as PreferenceResult
+    return { _redirect: "/settings", _cookie: themeCookieHeader(theme) } as PreferenceResult
   })
 }
 
@@ -77,17 +73,13 @@ function handleSaveLocale(locale: string, auth: AuthInfo) {
     const prefs = yield* PreferencesRepo
     yield* prefs.setLocale(auth.user!, locale)
     // Return a redirect marker — the route handler converts this to an actual redirect
-    return { _redirect: "/settings", _cookie: localeCookieHeader(locale) } as any
+    return { _redirect: "/settings", _cookie: localeCookieHeader(locale) } as PreferenceResult
   })
 }
 
-// ---------------------------------------------------------------------------
-// Dispatcher
-// ---------------------------------------------------------------------------
-
 export function handlePreferenceMutation(
   mutation: PreferenceMutation,
-): Effect.Effect<any, PreferencesError, PreferencesRepo> {
+): Effect.Effect<PreferenceResult, PreferencesError, PreferencesRepo> {
   switch (mutation.intent) {
     case "saveLocale":
       return handleSaveLocale(mutation.locale, mutation.auth)
@@ -99,10 +91,6 @@ export function handlePreferenceMutation(
       return handleSaveTheme(mutation.theme, mutation.auth)
   }
 }
-
-// ---------------------------------------------------------------------------
-// FormData parser
-// ---------------------------------------------------------------------------
 
 export function parsePreferenceMutation(formData: FormData, auth: AuthInfo): PreferenceMutation | { error: string } {
   const intent = formData.get("intent") as string | null

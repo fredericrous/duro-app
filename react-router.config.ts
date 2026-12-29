@@ -11,7 +11,7 @@ export default {
     // "Invalid hook call" until a reload. Needs the `loader: "jsx"` on the
     // babel rules in vite.config.ts, or the scan fails on every component.
     //
-    // The scan also crawls loaders into `the slices' and `~/shared` *.server modules`, so jose, nodemailer,
+    // The scan also crawls loaders into the slices' and `~/shared`'s `*.server` modules, so jose, nodemailer,
     // node-forge, openid-client, @effect/sql-pg and friends are pre-bundled
     // for the client too. That is expected; do not filter them out. The
     // browser never imports them, but react-router's dev CSS walk resolves

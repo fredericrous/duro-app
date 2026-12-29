@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useCallback, type ReactNode } from "react"
 import { Effect } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
-import { Outlet, useLocation, useNavigate, useRouteLoaderData, useOutletContext, useRevalidator } from "react-router"
+import { Outlet, useLocation, useNavigate, useRouteLoaderData, useRevalidator } from "react-router"
 import { html } from "react-strict-dom"
 import { useTranslation } from "react-i18next"
 import type { Route } from "./+types/admin.route"
@@ -10,6 +10,7 @@ import { checkAuthDecision } from "~/shared/auth-decision.server"
 import { runEffect } from "~/runtime.server"
 import { Badge, Heading, Icon, Inline, SideNav, Stack, VisuallyHidden } from "@greenharness/greenrack-ui"
 import { AdminDetailSurface } from "~/shared/components/admin/AdminDetailSurface"
+import type { AdminSidePanelContext } from "~/shared/components/admin-side-panel"
 import { Header } from "~/shared/components/Header/Header"
 import { AppShell, type AppShellNavProps } from "~/shared/components/AppShell/AppShell"
 import { useMediaQuery } from "~/shared/hooks/useMediaQuery"
@@ -25,21 +26,6 @@ function NavLabel({ label, count }: { label: string; count: number }) {
       <Badge variant="warning">{count}</Badge>
     </Inline>
   )
-}
-
-// --- Side panel via Outlet context ---
-
-export interface AdminSidePanelContext {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  content: ReactNode | null
-  setContent: (content: ReactNode | null) => void
-  /** Register a callback that fires when panel is closed externally (ESC, close button) */
-  onCloseRef: React.MutableRefObject<(() => void) | null>
-}
-
-export function useAdminSidePanel() {
-  return useOutletContext<AdminSidePanelContext>()
 }
 
 export function meta() {

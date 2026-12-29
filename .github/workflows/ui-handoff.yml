@@ -36,9 +36,9 @@ jobs:
         with:
           filters: |
             ui:
-              - 'app/slices/**'
-              - 'app/shell/**'
-              - 'app/shared/**'
+              - 'app/slices/**/*.{tsx,css}'
+              - 'app/shell/**/*.{tsx,css}'
+              - 'app/shared/**/*.{tsx,css}'
               - 'docs/mockups/**'
 
   handoff:

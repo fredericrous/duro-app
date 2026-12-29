@@ -40,17 +40,17 @@ import type { TranslateFn } from "~/shared/translate"
  * the user just clicked, so outcomes are announced where they're looking.
  */
 function certToast(raw: unknown, t: TranslateFn): ToastOptions | null {
-  const d = raw as DeviceResult | null
-  if (!d) return null
-  if ("certSent" in d) return { variant: "success", message: t("devices.success") }
-  if ("certRevoked" in d) return { variant: "success", message: t("devices.list.revoked") }
-  if ("certRenamed" in d) return { variant: "success", message: t("devices.list.renamed") }
+  const deviceResult = raw as DeviceResult | null
+  if (!deviceResult) return null
+  if ("certSent" in deviceResult) return { variant: "success", message: t("devices.success") }
+  if ("certRevoked" in deviceResult) return { variant: "success", message: t("devices.list.revoked") }
+  if ("certRenamed" in deviceResult) return { variant: "success", message: t("devices.list.renamed") }
   // A row's renew button has no inline cooldown text to fall back on the way
   // the section's "add a device" button does, so this has to be announced.
-  if ("rateLimited" in d) return { variant: "error", message: t("devices.renewTooSoon") }
-  if ("retrying" in d) return { variant: "error", message: t("devices.list.revokeFailedRetrying") }
-  if ("certError" in d) return { variant: "error", message: t(certErrorKey(d.certError)) }
-  if ("error" in d) return { variant: "error", message: t(certErrorKey(d.error)) }
+  if ("rateLimited" in deviceResult) return { variant: "error", message: t("devices.renewTooSoon") }
+  if ("retrying" in deviceResult) return { variant: "error", message: t("devices.list.revokeFailedRetrying") }
+  if ("certError" in deviceResult) return { variant: "error", message: t(certErrorKey(deviceResult.certError)) }
+  if ("error" in deviceResult) return { variant: "error", message: t(certErrorKey(deviceResult.error)) }
   return null
 }
 

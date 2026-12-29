@@ -51,18 +51,18 @@ export async function action({ request }: Route.ActionArgs) {
   const parsed = parsePreferenceMutation(formData as unknown as FormData, auth)
   if ("error" in parsed) return parsed
 
-  const result = await runEffect(handlePreferenceMutation(parsed).pipe(Effect.orDie))
+  const outcome = await runEffect(handlePreferenceMutation(parsed).pipe(Effect.orDie))
   // saveLocale and saveTheme return a redirect marker (they must set their
   // cookie and reload so the new language/theme is what the server paints).
   // The reload discards any client-side toast, so carry the acknowledgement
   // across it in the URL — see the ?saved handling in the component.
-  if (result && typeof result === "object" && "_redirect" in result) {
-    const to = (result as { _redirect: string })._redirect
+  if ("_redirect" in outcome) {
+    const to = outcome._redirect
     return redirect(`${to}?saved=1`, {
-      headers: { "Set-Cookie": (result as { _cookie: string })._cookie },
+      headers: { "Set-Cookie": outcome._cookie },
     })
   }
-  return result
+  return outcome
 }
 
 export default function GeneralSettings({ loaderData }: Route.ComponentProps) {

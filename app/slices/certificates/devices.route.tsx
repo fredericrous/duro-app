@@ -84,7 +84,7 @@ export async function action({ request }: Route.ActionArgs) {
     presentedCertStatus(request.headers.get("x-forwarded-client-cert"), auth.user, { timeout: Duration.seconds(6) }),
   )
   const mutation = emailOnly(status) ? emailOnlyWhileRevoked(parsed) : parsed
-  return await runEffect(handleDeviceMutation(mutation).pipe(Effect.orDie))
+  return await runEffect(handleDeviceMutation(mutation))
 }
 
 export default function DevicesPage({ loaderData }: Route.ComponentProps) {
