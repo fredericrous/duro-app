@@ -253,13 +253,15 @@ jobs:
           fetch() {
             for attempt in 1 2 3; do
               rc=0
-              timeout 120 gh release download "$2" --repo "$1" --pattern "$3" -O "$dir/$3" --clobber || rc=$?
+              timeout 120 gh release download "$2" --repo "$1" --pattern "$3" -O "$dir/$3" --clobber 2>"$dir/err" || rc=$?
+              cat "$dir/err" >&2
               [ "$rc" = 0 ] && break
-              if [ "$attempt" = 3 ]; then
+              # A missing release, asset or permission does not heal: stop at once.
+              if [ "$attempt" = 3 ] || grep -qE 'HTTP 40[134]|release not found|no assets match' "$dir/err"; then
                 echo "::error::could not download $3 from $1 $2 (exit $rc)"
                 exit 1
               fi
-              sleep $((attempt * 5))
+              sleep $((5 * 2 ** (attempt - 1) + RANDOM % 5))
             done
             echo "$4  $dir/$3" | sha256sum -c -
           }

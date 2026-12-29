@@ -11,13 +11,13 @@ import { ClientCaTrust, clientCaTrustOf } from "~/shared/services/ClientCaTrust.
 import { makeInvite, mockInviteRepo } from "~/test/invite-mocks"
 
 describe("resolvePendingCertInvite", () => {
-  /** The issuer check, stubbed: `trusted` says whether the pki-client CA signed it. */
-  const trustLayer = (trusted: boolean) =>
+  /** The issuer check, stubbed with the verdict on whether the pki-client CA signed it. */
+  const trustLayer = (verdict: "issued" | "not-issued") =>
     Layer.succeed(
       ClientCaTrust,
-      clientCaTrustOf(() => Effect.succeed(trusted ? "issued" : "not-issued")),
+      clientCaTrustOf(() => Effect.succeed(verdict)),
     )
-  const trusted = trustLayer(true)
+  const trusted = trustLayer("issued")
 
   const lookups = { count: 0 }
   const certLayer = (cert: { inviteId: string | null; userId: string | null; revokedAt: string | null } | null) =>
@@ -96,7 +96,7 @@ describe("resolvePendingCertInvite", () => {
     const layer = Layer.mergeAll(
       mockInviteRepo(store),
       certLayer({ inviteId: "inv-9", userId: null, revokedAt: null }),
-      trustLayer(false),
+      trustLayer("not-issued"),
     )
     return Effect.gen(function* () {
       lookups.count = 0

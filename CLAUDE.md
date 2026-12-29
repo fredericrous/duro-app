@@ -40,7 +40,7 @@ Directions are seeded token-first (`greenrack mockup seed`), checked
 (`greenrack mockup check`), committed under `docs/mockups/<screen>/`, implemented
 from their `data-gr` component map, and proven in the PR with the artboard
 beside a live screenshot — the `UI handoff` workflow refuses a PR that touches
-`app/slices`, `app/shared` or `app/shell` without that section or a `Mockup: none` line.
+a `.tsx` or `.css` file under `app/slices`, `app/shared` or `app/shell` without that section or a `Mockup: none` line.
 Fleet decision `ui.mockup-handoff` (ADR-0016) is what this enforces; the
 session hook prints its constraints.
 
