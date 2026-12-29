@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/vertical-slices/still-fire-migrate-duro-app-to-slices
 repos: [duro-app, decisions]
 adrs: [ADR-0125]
@@ -94,7 +94,7 @@ Roots: `shell/` (the health routes), `worker/`, `root.tsx`, `routes.ts`, the ent
 
 ## Phases
 
-- [ ] Phase 1 — move only. A script moves files with `git mv` and rewrites
+- [x] Phase 1 — move only. A script moves files with `git mv` and rewrites
       import specifiers, `vi.mock` paths, `./+types/…` imports and route ids
       (`"routes/dashboard"` → `"shared/layouts/dashboard.route"`). `app/routes.ts`,
       `postcss.config.js` (its include globs name the old directories),
@@ -105,7 +105,7 @@ Roots: `shell/` (the health routes), `worker/`, `root.tsx`, `routes.ts`, the ent
       `.claude/skills/verify-duro-app/SKILL.md`, `CLAUDE.md` follow, as does the string-built worker path in `pglite-pool.ts`
       (`"app", "lib", "db"` becomes `"app", "shared", "db"`). One commit,
       typecheck and tests green.
-- [ ] Phase 2 — isolate. Four code moves break the crossings the files alone
+- [x] Phase 2 — isolate. Four code moves break the crossings the files alone
       cannot: `app/shared/pending-cert-invite.server.ts`
       (`resolvePendingCertInvite` out of the invite workflow, so auth stays in the
       kernel; presented-cert, client-cert, ClientCaTrust, InviteRepo and
@@ -138,37 +138,57 @@ Roots: `shell/` (the health routes), `worker/`, `root.tsx`, `routes.ts`, the ent
   PR head before merge.
 - 2026-12-29 — Open branches that touch moved files (`feat/one-invitation`,
   `t45`, `t51`; their owners are gone) rebase through git's rename detection.
+- 2026-12-29 — The admin side panel move was first skipped (the layout in
+  `shared/` made the import legal), then done after review.
+- 2026-12-29 — The CI step was not run on linux/amd64 (no docker on this host).
+  Checked instead: the three asset hashes, the archive member paths, public
+  repositories, and a planted violation with the local binaries. The first run
+  on main is watched.
+- 2026-12-29 — CI pins greentopo 3.0.0, the `adr` job's pin, not the latest.
+- 2026-12-29 — The UI handoff filter narrows to `.tsx` and `.css`: the slices
+  and the kernel now hold server code that needs no mockup.
+- 2026-12-29 — The move commit set `pre-commit-lint-js` to warn: its 11
+  warnings existed already and the rename put them all in the staged set.
+- 2026-12-29 — Phase 2 ran through relais (accepted, one attempt, $1.82); the
+  move and the review fixes were done in the session.
+- 2026-12-29 — The vendored decisions pack was refreshed: it lacked ADR-0125.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes; all fixed over two Deltas and a confirming one. 187k, 119 s.
+- backend, react, lang:typescript (sonnet): approve; findings fixed. 163k, 127k, 172k.
+- platform (sonnet): approve-with-changes; findings fixed, the unrun CI step recorded above. 170k, 89 s.
 
 ## Verification
 
-- Phase 1: `pnpm typecheck`, `pnpm test`, `pnpm build` → green, with the same
-  test count as before the move.
-- Phase 1: sorted CSS rules of the built bundle before and after → identical.
-- Phase 1: `git grep -nE "app/(routes|components|hooks|lib)\b|~/(lib|components|hooks)/|[\"']routes/|['\"]\./routes/" -- . ':!docs'`
-  → no hit; every relative and `~/` `vi.mock` specifier resolves to a file.
-- Phase 2: `greenspotter check` → no finding, exit 0; a planted deep import from
-  one slice into another → one `architecture.slice-isolation` finding.
-- Phase 2: `pnpm typecheck`, `pnpm test`, `pnpm lint`, `pnpm format:check`,
-  `pnpm build` and the CI smoke (`/health`) → green.
-- Phase 2: the built client bundle holds no server module → build passes.
-- Phase 2: every file in `app/shared/` has two consumers or falls in a kernel
-  category ADR-0125 names; a single-owner file moves to its slice. The kernel's
-  line count is recorded against the ADR's estimate of about 10k.
-- Phase 2: unmocked parser tests: the device parser given `saveTheme`, and the
-  preference parser given `revokeCert`, each → `Unsupported action`.
-- Phase 2: `verify-duro-app` launch, doctor and drive (home, catalog, settings,
-  admin, devices) → all pass.
-- Phase 2: a signed-in POST of `intent=saveTheme` to `/devices` and of
-  `intent=issueCert` to `/settings` → `Unsupported action`, nothing written;
-  each on its own page → succeeds.
-- After merge: main's CI run, its contract step included → success.
-- Release (`tag-release`) and deploy, then `/health/ready` and the pages home,
-  catalog, devices, settings and admin on the deployed version → all answer.
-  Any failure → redeploy the previous tag.
-- Rollback: revert the whole duro-app PR (`git revert -m 1 <merge sha>`, or the
-  squash commit). No migration or data write is involved, and nothing deploys
-  until a `v*` tag.
+Run on 2026-12-29. "Before" is ece83a09, "after" the tree pushed.
+
+- `pnpm exec vitest run --coverage` → green, no file lost from coverage.
+  Before: 202 files, 2160 tests, lines 83.74%. After the move alone: two
+  relative paths broke two files, fixed. Final: 205 files, 2171 tests, lines
+  83.74%, thresholds unchanged. Through the rename map, no covered file lost.
+- Built CSS → same rules. The move changed only the order of two independent
+  `@property` declarations; every other line is in the same order.
+- Old-path search → only `app/routes.ts`, which stays.
+- `greenspotter check app` → exit 0. At the move commit with the contract: 27
+  slice findings and one certificates↔invitations cycle. A planted deep import
+  → exit 1, `architecture.slice-isolation`.
+- `pnpm typecheck`, `lint`, `format:check`, `build`, `/health` → green.
+- `verify-duro-app` launch, doctor, drive (home, catalog, settings, admin) →
+  all passed. `browser-check` on seven pages → styled, no console or network
+  error, catalog search and client-side navigation work.
+- Signed-in posts: `saveTheme` to `/devices` and `issueCert` to `/settings` →
+  `Unsupported action`; theme and language on `/settings` → redirect saved;
+  `renameCert` on `/devices` → handled (`notFound` for a made-up serial).
+- Kernel: no single-slice file outside `db/`, `routes/` and `layouts/`.
+  13,080 lines without migrations (ADR-0125 expected about 10k); the plugin
+  host is 1,900 of them.
+- After merge (checked on the pull request and main): CI, the contract step,
+  release and deploy.
 
 ## Outcome
+
+15 slices over `app/shared/`. 17 imports cross slices, all through an entry.
+One duro-app pull request.
 
 <!-- panel: repos=duro-app,decisions adds=contract reviewers=architect,backend,lang:typescript,platform,po body-sha=09960be9045a -->
