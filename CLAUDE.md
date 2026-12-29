@@ -40,7 +40,7 @@ Directions are seeded token-first (`greenrack mockup seed`), checked
 (`greenrack mockup check`), committed under `docs/mockups/<screen>/`, implemented
 from their `data-gr` component map, and proven in the PR with the artboard
 beside a live screenshot — the `UI handoff` workflow refuses a PR that touches
-`app/routes` or `app/components` without that section or a `Mockup: none` line.
+a `.tsx` or `.css` file under `app/slices`, `app/shared` or `app/shell` without that section or a `Mockup: none` line.
 Fleet decision `ui.mockup-handoff` (ADR-0016) is what this enforces; the
 session hook prints its constraints.
 
@@ -57,7 +57,7 @@ breakpoints in media-query strings, which autofix to `breakpoints.<key>`; warns 
 (no `getByTestId`). Errors gate, warnings inform — severity is the gate,
 never `--max-warnings`.
 
-Page shell: `app/components/AppShell` (the `page-with-sidenav` recipe on
+Page shell: `app/shared/components/AppShell` (the `page-with-sidenav` recipe on
 `Grid layout="split-wide"`; narrow screens get a Menu button + Drawer). Both
 `/settings` and `/admin` render through it; admin keeps its own `isWide` only
 to pick where its side content (the identities cert panel) renders:
@@ -73,7 +73,7 @@ Dialog/Drawer/DetailPanel `closeAnimationDuration` is a motion token
 
 ### App-specific conventions
 
-- `app/components/Icon.tsx` is a **local** component that renders raw SVG
+- `app/slices/catalog/Icon.tsx` is a **local** component that renders raw SVG
   markup from the app catalog and takes a numeric `size`. It is not
   `Icon` from `@greenharness/greenrack-ui` — don't apply the v1 size-token migration to it.
 - react-strict-dom's `html.form` accepts neither `method`, `action`, nor
@@ -81,7 +81,7 @@ Dialog/Drawer/DetailPanel `closeAnimationDuration` is a motion token
 - rsd's click event has no `currentTarget`; reach the DOM node through a `ref`.
 - rsd has no `title` prop — use `Tooltip.Root` + `Tooltip.Trigger` instead.
 - The lint config scopes the greenrack preset out of `app/**/*.test.tsx` (throwaway
-  DOM fixtures) and `app/lib/emails/**` (react-email, where rsd never runs),
+  DOM fixtures) and `app/shared/emails/**` (react-email, where rsd never runs),
   and allows the document-shell tags plus `details`/`summary`/`canvas`.
 
 <!-- greengate:start -->

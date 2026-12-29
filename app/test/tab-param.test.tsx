@@ -4,9 +4,9 @@ import { Profiler } from "react"
 import { Link, Outlet, useLocation, useNavigationType } from "react-router"
 
 // The page module imports its server-side loader and action; neither runs here.
-vi.mock("~/lib/runtime.server", () => ({ runEffect: vi.fn() }))
+vi.mock("~/runtime.server", () => ({ runEffect: vi.fn() }))
 
-import AdminApplicationDetailPage from "~/routes/admin.applications.$id"
+import AdminApplicationDetailPage from "~/slices/applications/admin.applications.$id.route"
 import { renderRoute } from "~/test/render-route"
 import { t } from "~/test/test-utils"
 

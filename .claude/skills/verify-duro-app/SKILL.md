@@ -8,21 +8,21 @@ description: Start a throwaway, isolated duro-app dev server on a free loopback 
 generated-from (first 12 hex of `git hash-object <file>`; a file whose
 hash moved may have made a step below stale):
 
-- package.json 52940f04ad8a
+- package.json fcf357be9bb2
 - vite.config.ts 0a80df9f975d
-- react-router.config.ts 01633973d594
-- app/routes.ts 8b54497526bd
-- app/lib/auth.server.ts afe10330ccae
-- app/lib/services/AppLayer.server.ts 14c25077dd15
-- app/lib/config.server.ts 29c016d4fcb3
-- app/lib/db/client.server.ts e6ef2d7077de
-- app/lib/db/seed-dev.server.ts 2c822ce8ac7a
-- app/routes/health.ready.ts b777e34c790d
-- app/routes/api.catalog.ts f05f7072b9ff
-- app/routes/catalog.tsx d2b95794d96d
-- app/routes/admin.tsx de44b8eb326d
-- app/routes/settings.tsx b6c61da50570
-- app/locales/en/translation.json e8ad55e2b31a
+- react-router.config.ts 13d36fbdfa3d
+- app/routes.ts 12547060a74a
+- app/shared/auth.server.ts 7d033f68ceb8
+- app/app-layer.server.ts fc70beab7f1c
+- app/shared/config.server.ts 372f3ebd574f
+- app/shared/db/client.server.ts 85300fdc0097
+- app/shared/db/seed-dev.server.ts 2c822ce8ac7a
+- app/shell/health.ready.route.ts e4683b1a6e74
+- app/slices/catalog/api.catalog.route.ts 1195db167cd1
+- app/slices/catalog/catalog.route.tsx 8ace8c263684
+- app/shared/layouts/admin.route.tsx 3efbcf0a3933
+- app/shared/layouts/settings.route.tsx 3f78d4a5f0f2
+- app/locales/en/translation.json 3fcb30633ff9
 - .env.example aef606f08663
 
 duro-app is a React Router (SSR) app on Effect. With

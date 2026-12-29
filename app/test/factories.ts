@@ -8,8 +8,8 @@
  * test using it) gets a compile error rather than silently lying via
  * `as never`.
  */
-import type { Application, Entitlement, Grant, Principal, Role } from "~/lib/governance/types"
-import type { Plugin, PluginManifest } from "~/lib/plugins/contracts"
+import type { Application, Entitlement, Grant, Principal, Role } from "~/shared/governance/types"
+import type { Plugin, PluginManifest } from "~/shared/plugins/contracts"
 import { Effect, Schema } from "effect"
 
 // ---------------------------------------------------------------------------

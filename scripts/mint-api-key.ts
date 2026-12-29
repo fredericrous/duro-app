@@ -15,9 +15,9 @@
  * as the bootstrap fallback (no UI reachable yet) and for ops automation.
  */
 import { Effect, Layer, ManagedRuntime } from "effect"
-import { ApiKeyRepo, ApiKeyRepoLive } from "~/lib/governance/ApiKeyRepo.server"
-import { PrincipalRepo, PrincipalRepoLive } from "~/lib/governance/PrincipalRepo.server"
-import { DbLive } from "~/lib/db/client.server"
+import { ApiKeyRepo, ApiKeyRepoLive } from "~/shared/governance/ApiKeyRepo.server"
+import { PrincipalRepo, PrincipalRepoLive } from "~/shared/governance/PrincipalRepo.server"
+import { DbLive } from "~/shared/db/client.server"
 
 const argv = process.argv.slice(2)
 let expiresInDays: number | null = null
@@ -37,9 +37,7 @@ for (let i = 0; i < argv.length; i++) {
 }
 const [externalId, name, ...scopes] = positional
 if (!externalId || !name) {
-  console.error(
-    "Usage: tsx scripts/mint-api-key.ts <principalExternalId> <name> [--expires-in-days <n>] [scope ...]",
-  )
+  console.error("Usage: tsx scripts/mint-api-key.ts <principalExternalId> <name> [--expires-in-days <n>] [scope ...]")
   process.exit(1)
 }
 if (scopes.length === 0) {

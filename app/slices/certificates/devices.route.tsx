@@ -1,0 +1,112 @@
+import { useRouteLoaderData } from "react-router"
+import { Duration, Effect } from "effect"
+import type { Route } from "./+types/devices.route"
+import { requireAuth } from "~/shared/auth.server"
+import { runEffect } from "~/runtime.server"
+import { isOriginAllowed } from "~/shared/config.server"
+import { CertificateRepo, type UserCertificate } from "~/shared/services/CertificateRepo.server"
+import { findPendingClaim } from "./cert-reveal.server"
+import { deviceBudget } from "./device-budget.server"
+import { emailOnly, presentedCertStatus, presentedRevokedNotice } from "~/shared/workflows/presented-cert.server"
+import { emailOnlyWhileRevoked, parseDeviceMutation, handleDeviceMutation } from "./device-mutations"
+import { Header } from "~/shared/components/Header/Header"
+import { DevicesSection } from "./DevicesSection"
+import { PageShell } from "@greenharness/greenrack-ui"
+
+export function meta() {
+  return [{ title: "Devices - Duro" }]
+}
+
+export async function loader({ request }: Route.LoaderArgs) {
+  const auth = await requireAuth(request)
+  const xfcc = request.headers.get("x-forwarded-client-cert")
+  // The certificate this device presented, when it is one of the user's own
+  // and revoked: the page then says so and offers a new one.
+  const presentedRevokedLookup = presentedRevokedNotice(xfcc, auth.user)
+  const { budget, certificates, certificatesFailed, pendingClaim, pendingClaimFailed, presentedRevoked } =
+    await runEffect(
+      Effect.gen(function* () {
+        const certRepo = yield* CertificateRepo
+        const budget = yield* deviceBudget(auth.user!)
+        // Unrevoked rather than valid: an expired certificate has to stay on
+        // screen, because renewing it is the whole point of coming here.
+        const listing = yield* certRepo.listUnrevoked(auth.user!).pipe(
+          Effect.map((certificates) => ({ certificates, certificatesFailed: false })),
+          Effect.catchAll((cause) =>
+            Effect.logError("devices: listing certificates failed").pipe(
+              Effect.annotateLogs({ cause: String(cause) }),
+              Effect.as({ certificates: [] as UserCertificate[], certificatesFailed: true }),
+            ),
+          ),
+        )
+        const { certificates, certificatesFailed } = listing
+        // Existence and expiry ONLY. The claim link is a bearer secret, so it
+        // never rides a GET — the showClaimLink POST hands it over.
+        const claim = yield* findPendingClaim(auth.user!).pipe(
+          Effect.map((pendingClaim) => ({ pendingClaim, pendingClaimFailed: false })),
+          Effect.catchAll((cause) =>
+            Effect.logError("devices: checking for a pending claim failed").pipe(
+              Effect.annotateLogs({ cause: String(cause) }),
+              Effect.as({ pendingClaim: null, pendingClaimFailed: true }),
+            ),
+          ),
+        )
+        const { pendingClaim, pendingClaimFailed } = claim
+        const presentedRevoked = yield* presentedRevokedLookup
+        return { budget, certificates, certificatesFailed, pendingClaim, pendingClaimFailed, presentedRevoked }
+      }),
+    )
+  return {
+    email: auth.email,
+    budget,
+    certificates,
+    certificatesFailed,
+    pendingClaim,
+    pendingClaimFailed,
+    presentedRevoked,
+  }
+}
+
+export async function action({ request }: Route.ActionArgs) {
+  if (!isOriginAllowed(request.headers.get("Origin"))) {
+    return Response.json({ error: "Invalid origin" }, { status: 403 })
+  }
+  const auth = await requireAuth(request)
+  const formData = await request.formData()
+  const parsed = parseDeviceMutation(formData as unknown as FormData, auth)
+  if ("error" in parsed) return parsed
+  // A device presenting its user's revoked certificate gets new-device links
+  // by email only, whatever the form asked (emailOnlyWhileRevoked), and so does
+  // one whose certificate status could not be told: this is a security rule,
+  // so it fails closed. 6 s (above the CA fetch's own 5 s, so a dead Vault answers
+  // `unknown` rather than racing it), not the page-load 300 ms: only a few writes pay it.
+  const status = await runEffect(
+    presentedCertStatus(request.headers.get("x-forwarded-client-cert"), auth.user, { timeout: Duration.seconds(6) }),
+  )
+  const mutation = emailOnly(status) ? emailOnlyWhileRevoked(parsed) : parsed
+  return await runEffect(handleDeviceMutation(mutation))
+}
+
+export default function DevicesPage({ loaderData }: Route.ComponentProps) {
+  const dashboardData = useRouteLoaderData("shared/layouts/dashboard.route") as
+    | { user?: string; isAdmin?: boolean }
+    | undefined
+  const user = dashboardData?.user ?? ""
+  const isAdmin = dashboardData?.isAdmin ?? false
+
+  return (
+    <PageShell
+      maxWidth="lg"
+      header={<Header user={user} isAdmin={isAdmin} restricted={loaderData.presentedRevoked !== null} />}
+    >
+      <DevicesSection
+        budget={loaderData.budget}
+        certificates={loaderData.certificates}
+        pendingClaim={loaderData.pendingClaim}
+        certificatesFailed={loaderData.certificatesFailed}
+        pendingClaimFailed={loaderData.pendingClaimFailed}
+        presentedRevoked={loaderData.presentedRevoked}
+      />
+    </PageShell>
+  )
+}

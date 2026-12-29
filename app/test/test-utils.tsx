@@ -1,7 +1,7 @@
 import { render, type RenderOptions } from "@testing-library/react"
 import { type ReactNode } from "react"
 import i18next from "i18next"
-import { DevToolbarContext } from "~/components/DevToolbar/DevToolbar"
+import { DevToolbarContext } from "~/slices/invitations/DevToolbar"
 
 /**
  * Resolve an i18n key through the bootstrapped i18next instance.

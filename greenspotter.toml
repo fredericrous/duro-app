@@ -2,3 +2,10 @@
 # ADR-0089 code.size-signals: warn only. Defaults: ceiling 1000, growth 200 lines in 30 d,
 # function 100 lines, package group 300 lines.
 package_root = "app"
+
+# code.web-app-layout (ADR-0125): slices over one shared kernel.
+[[architecture.slices]]
+root = "app/slices/*"
+entry = ["index.ts", "index.server.ts"]
+shared = ["app/shared/**"]
+handles = ["app/runtime.server.ts"]

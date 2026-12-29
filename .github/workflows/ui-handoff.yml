@@ -36,8 +36,9 @@ jobs:
         with:
           filters: |
             ui:
-              - 'app/routes/**'
-              - 'app/components/**'
+              - 'app/slices/**/*.{tsx,css}'
+              - 'app/shell/**/*.{tsx,css}'
+              - 'app/shared/**/*.{tsx,css}'
               - 'docs/mockups/**'
 
   handoff:
@@ -73,7 +74,7 @@ jobs:
             echo "::error::## Mockup shows $images image(s); the artboard and the live screenshot are both required"; fail=1
           fi
           if [ "$fail" -ne 0 ]; then
-            echo "This PR touches app/routes or app/components. Either fill in the ## Mockup"
+            echo "This PR touches a .tsx or .css file under app/slices, app/shared or app/shell. Either fill in the ## Mockup"
             echo "section (canvas URL · direction · docs/mockups/<screen> · two images) or"
             echo "write a line 'Mockup: none' if it ships no screen. See /greenrack-mockup."
             exit 1

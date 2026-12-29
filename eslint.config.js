@@ -41,7 +41,7 @@ export default [
     // templates are built with @react-email and @greenharness/greenrack-ui-email, where react-strict-dom
     // does not run at all. Neither ships design-system UI, so the greenrack
     // rules don't apply (the import policy above still does).
-    files: ["app/**/*.test.{ts,tsx}", "app/lib/emails/**"],
+    files: ["app/**/*.test.{ts,tsx}", "app/shared/emails/**"],
     rules: {
       "greenrack/no-raw-html-element": "off",
       "greenrack/prefer-ds-form-components": "off",
