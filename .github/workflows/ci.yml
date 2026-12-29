@@ -238,6 +238,33 @@ jobs:
       - name: Lint
         run: pnpm run lint
 
+      # decisions ADR-0125 code.web-app-layout: the slice contract in
+      # greenspotter.toml, over the whole of app/ (with no path, `check` only
+      # reads staged files). ast-grep does the matching; greentopo words a
+      # finding. All three are pinned by version and sha256.
+      - name: Slice contract
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/contract"
+          mkdir -p "$dir/bin"
+          # fetch <repo> <tag> <asset> <sha256>
+          fetch() {
+            timeout 120 gh release download "$2" --repo "$1" --pattern "$3" -O "$dir/$3" --clobber
+            echo "$4  $dir/$3" | sha256sum -c -
+          }
+          gs=greenspotter-0.25.0-x86_64-unknown-linux-gnu
+          gt=greentopo-4.0.1-x86_64-unknown-linux-gnu
+          ag=app-x86_64-unknown-linux-gnu.zip
+          fetch greenharness/greenspotter v0.25.0 "$gs.tar.gz" a85d1be41d091a48572c4052bc45eec82c2bb0a2316c2005ce953b4e359c4fb5
+          fetch greenharness/greentopo v4.0.1 "$gt.tar.gz" 984b8d77d38af12481a1837847dac623491b6f979670454578439d4e8f32f731
+          fetch ast-grep/ast-grep 0.51.0 "$ag" a7eead5552d3a8daad70f5d50d935da44bd0c138e946b5b0a96b1d38169fa639
+          tar xzf "$dir/$gs.tar.gz" -C "$dir/bin" --strip-components=1 "$gs/greenspotter"
+          tar xzf "$dir/$gt.tar.gz" -C "$dir/bin" --strip-components=1 "$gt/greentopo"
+          unzip -o -q "$dir/$ag" ast-grep -d "$dir/bin"
+          PATH="$dir/bin:$PATH" greenspotter check app
+
   # The suite is sharded across two runners: each keeps the same per-worker
   # budget (maxWorkers: 2, see vitest.config.ts), so wall time roughly halves
   # without re-introducing the fork-starvation flakes that capped concurrency
