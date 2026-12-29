@@ -11,7 +11,7 @@ export default defineConfig({
   test: {
     // jsdom is the default — every test file that touches the DOM
     // (component renders, route tests, anything using @testing-library/react)
-    // needs it. Server-only tests under app/lib/** use the lighter `node`
+    // needs it. Server-only tests under app/shared and app/slices use the lighter `node`
     // environment via per-file `// @vitest-environment node` pragmas
     // (vitest 4 dropped the file-level `environmentMatchGlobs` config).
     environment: "jsdom",
@@ -63,13 +63,13 @@ export default defineConfig({
         "app/**/*.test.{ts,tsx}",
         "app/**/*.d.ts",
         "app/test/**",
-        "app/lib/i18n.setup.ts",
-        "app/lib/db/migrations/**",
+        "app/shared/i18n.setup.ts",
+        "app/shared/db/migrations/**",
         "app/worker/**",
-        "app/routes/api.*.ts",
-        "app/routes/auth.*.tsx",
-        "app/routes/auth.*.ts",
-        "app/routes/health.ts",
+        "app/slices/*/api.*.route.ts",
+        "app/shared/routes/auth.*.route.tsx",
+        "app/shared/routes/auth.*.route.ts",
+        "app/shell/health.route.ts",
         "build/**",
         "node_modules/**",
       ],

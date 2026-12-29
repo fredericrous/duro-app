@@ -8,7 +8,7 @@
  * here build it and surface thrown `Response` redirects via the return value
  * instead of bubbling them up as exceptions.
  *
- * Pattern proven in `app/routes/admin.setup.test.tsx`.
+ * Pattern proven in `app/slices/setup/admin.setup.route.test.tsx`.
  */
 
 export interface CallLoaderInput {

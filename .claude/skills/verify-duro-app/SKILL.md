@@ -12,16 +12,16 @@ hash moved may have made a step below stale):
 - vite.config.ts 0a80df9f975d
 - react-router.config.ts 01633973d594
 - app/routes.ts 8b54497526bd
-- app/lib/auth.server.ts afe10330ccae
-- app/lib/services/AppLayer.server.ts 14c25077dd15
-- app/lib/config.server.ts 29c016d4fcb3
-- app/lib/db/client.server.ts e6ef2d7077de
-- app/lib/db/seed-dev.server.ts 2c822ce8ac7a
-- app/routes/health.ready.ts b777e34c790d
-- app/routes/api.catalog.ts f05f7072b9ff
-- app/routes/catalog.tsx d2b95794d96d
-- app/routes/admin.tsx de44b8eb326d
-- app/routes/settings.tsx b6c61da50570
+- app/shared/auth.server.ts afe10330ccae
+- app/app-layer.server.ts 14c25077dd15
+- app/shared/config.server.ts 29c016d4fcb3
+- app/shared/db/client.server.ts e6ef2d7077de
+- app/shared/db/seed-dev.server.ts 2c822ce8ac7a
+- app/shell/health.ready.route.ts b777e34c790d
+- app/slices/catalog/api.catalog.route.ts f05f7072b9ff
+- app/slices/catalog/catalog.route.tsx d2b95794d96d
+- app/shared/layouts/admin.route.tsx de44b8eb326d
+- app/shared/layouts/settings.route.tsx b6c61da50570
 - app/locales/en/translation.json e8ad55e2b31a
 - .env.example aef606f08663
 

@@ -14,9 +14,9 @@ import { css, html } from "react-strict-dom"
 import { ActionBarProvider, Heading, Stack, Text, ThemeProvider, ToastProvider } from "@greenharness/greenrack-ui"
 import { colors } from "@greenharness/greenrack-tokens/tokens/colors.css"
 import { spacing } from "@greenharness/greenrack-tokens/tokens/spacing.css"
-import { DevToolbar } from "~/components/DevToolbar/DevToolbar"
+import { DevToolbar } from "~/slices/invitations/DevToolbar"
 import type { Route } from "./+types/root"
-import { resolveLocale } from "~/lib/i18n.server"
+import { resolveLocale } from "~/shared/i18n.server"
 import {
   hasThemeCookie,
   isThemePreference,
@@ -25,11 +25,11 @@ import {
   themeCookieHeader,
   type ThemeChoice,
   type ThemePreference,
-} from "~/lib/theme.server"
-import { getSession } from "~/lib/session.server"
-import { PreferencesRepo } from "~/lib/services/PreferencesRepo.server"
-import { runEffect } from "~/lib/runtime.server"
-import { useResolvedTheme } from "~/hooks/useResolvedTheme"
+} from "~/shared/theme.server"
+import { getSession } from "~/shared/session.server"
+import { PreferencesRepo } from "~/shared/services/PreferencesRepo.server"
+import { runEffect } from "./runtime.server"
+import { useResolvedTheme } from "~/shared/hooks/useResolvedTheme"
 import { Effect } from "effect"
 import "@greenharness/greenrack-ui/dist/index.css"
 import "./styles/global.css"

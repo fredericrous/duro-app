@@ -170,8 +170,8 @@ jobs:
         with:
           filters: |
             migrations:
-              - 'app/lib/db/migrations/**'
-              - 'app/lib/db/client.server.ts'
+              - 'app/shared/db/migrations/**'
+              - 'app/shared/db/client.server.ts'
 
   build-and-test:
     needs: mode
@@ -184,7 +184,7 @@ jobs:
       packages: read
 
     # No `services: postgres:` — the test suite runs against PGlite via
-    # makeTestDbLayer in app/lib/db/client.server.ts. PgClientLive (which
+    # makeTestDbLayer in app/shared/db/client.server.ts. PgClientLive (which
     # would consume DATABASE_URL) is not built by any test layer.
 
     steps:

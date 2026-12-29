@@ -1,42 +1,42 @@
 import { Effect, Layer, ManagedRuntime } from "effect"
 import { FetchHttpClient } from "@effect/platform"
 import * as SqlClient from "@effect/sql/SqlClient"
-import { makeTestDbLayer } from "~/lib/db/client.server"
+import { makeTestDbLayer } from "~/shared/db/client.server"
 
 // Governance — all Live; tests run real Effect against real PGlite.
-import { PrincipalRepoLive } from "~/lib/governance/PrincipalRepo.server"
-import { ApplicationRepoLive } from "~/lib/governance/ApplicationRepo.server"
-import { RbacRepoLive } from "~/lib/governance/RbacRepo.server"
-import { GrantRepoLive } from "~/lib/governance/GrantRepo.server"
-import { ConnectedSystemRepoLive } from "~/lib/governance/ConnectedSystemRepo.server"
-import { ConnectorMappingRepoLive } from "~/lib/governance/ConnectorMappingRepo.server"
-import { ApprovalPolicyRepoLive } from "~/lib/governance/ApprovalPolicyRepo.server"
-import { AuthzEngineLive } from "~/lib/governance/AuthzEngine.server"
-import { AccessRequestRepoLive } from "~/lib/governance/AccessRequestRepo.server"
-import { AccessInvitationRepoLive } from "~/lib/governance/AccessInvitationRepo.server"
-import { AuditServiceDev } from "~/lib/governance/AuditService.server"
-import { ApiKeyRepoLive } from "~/lib/governance/ApiKeyRepo.server"
-import { ProvisioningServiceDev } from "~/lib/governance/ProvisioningService.server"
-import { GroupSyncServiceLive } from "~/lib/governance/GroupSyncService.server"
-import { GroupMappingRepoLive } from "~/lib/governance/GroupMappingRepo.server"
-import { AppSyncServiceLive } from "~/lib/governance/AppSyncService.server"
+import { PrincipalRepoLive } from "~/shared/governance/PrincipalRepo.server"
+import { ApplicationRepoLive } from "~/shared/governance/ApplicationRepo.server"
+import { RbacRepoLive } from "~/shared/governance/RbacRepo.server"
+import { GrantRepoLive } from "~/shared/governance/GrantRepo.server"
+import { ConnectedSystemRepoLive } from "~/shared/governance/ConnectedSystemRepo.server"
+import { ConnectorMappingRepoLive } from "~/shared/governance/ConnectorMappingRepo.server"
+import { ApprovalPolicyRepoLive } from "~/slices/applications/ApprovalPolicyRepo.server"
+import { AuthzEngineLive } from "~/shared/governance/AuthzEngine.server"
+import { AccessRequestRepoLive } from "~/shared/governance/AccessRequestRepo.server"
+import { AccessInvitationRepoLive } from "~/slices/invitations/AccessInvitationRepo.server"
+import { AuditServiceDev } from "~/shared/governance/AuditService.server"
+import { ApiKeyRepoLive } from "~/shared/governance/ApiKeyRepo.server"
+import { ProvisioningServiceDev } from "~/shared/governance/ProvisioningService.server"
+import { GroupSyncServiceLive } from "~/shared/governance/GroupSyncService.server"
+import { GroupMappingRepoLive } from "~/slices/grants/GroupMappingRepo.server"
+import { AppSyncServiceLive } from "~/shared/governance/AppSyncService.server"
 
 // Services — Live repos, Dev variants of external clients. No real HTTP/LDAP/Vault.
-import { InviteRepoLive } from "~/lib/services/InviteRepo.server"
-import { PreferencesRepoLive } from "~/lib/services/PreferencesRepo.server"
-import { CertificateRepoLive } from "~/lib/services/CertificateRepo.server"
-import { CertRevealRepoLive } from "~/lib/services/CertRevealRepo.server"
-import { RecoveryRepoLive } from "~/lib/services/RecoveryRepo.server"
-import { DiscordNotifierDev } from "~/lib/services/DiscordNotifier.server"
-import { CertManagerDev } from "~/lib/services/CertManager.server"
-import { ClientCaTrustDev } from "~/lib/services/ClientCaTrust.server"
-import { EmailServiceDev } from "~/lib/services/EmailService.server"
-import { OidcClientDev } from "~/lib/services/OidcClient.server"
-import { OperatorClientDev } from "~/lib/services/OperatorClient.server"
-import { UserManagerDev } from "~/lib/services/UserManager.server"
+import { InviteRepoLive } from "~/shared/services/InviteRepo.server"
+import { PreferencesRepoLive } from "~/shared/services/PreferencesRepo.server"
+import { CertificateRepoLive } from "~/shared/services/CertificateRepo.server"
+import { CertRevealRepoLive } from "~/shared/services/CertRevealRepo.server"
+import { RecoveryRepoLive } from "~/slices/recovery/RecoveryRepo.server"
+import { DiscordNotifierDev } from "~/shared/services/DiscordNotifier.server"
+import { CertManagerDev } from "~/slices/certificates/CertManager.server"
+import { ClientCaTrustDev } from "~/shared/services/ClientCaTrust.server"
+import { EmailServiceDev } from "~/shared/services/EmailService.server"
+import { OidcClientDev } from "~/shared/services/OidcClient.server"
+import { OperatorClientDev } from "~/shared/services/OperatorClient.server"
+import { UserManagerDev } from "~/shared/services/UserManager.server"
 
 // Plugins
-import { PluginRegistryLive } from "~/lib/plugins/PluginRegistry.server"
+import { PluginRegistryLive } from "~/shared/plugins/PluginRegistry.server"
 
 /**
  * Test AppLayer: mirrors production AppLayer but swaps the DB for PGlite
@@ -109,7 +109,7 @@ function getRuntime(): ManagedRuntime.ManagedRuntime<unknown, never> {
 
 /**
  * `runEffect` replacement bound to the test AppLayer. Use this in a
- * `vi.mock("~/lib/runtime.server", ...)` so route loaders/actions execute
+ * `vi.mock("~/runtime.server", ...)` so route loaders/actions execute
  * against the real test runtime instead of needing per-call mocks.
  */
 // `any` requirements: the runtime provides every service in TestAppLayer
@@ -123,7 +123,7 @@ export function testRunEffect<A, E>(effect: Effect.Effect<A, E, any>): Promise<A
  * Wipe every data table between tests. Call from `beforeEach` to keep tests
  * isolated. The PGlite instance + migration state is preserved (fast).
  *
- * SQL kept in sync with `makeTestDbLayer()` in `app/lib/db/client.server.ts`.
+ * SQL kept in sync with `makeTestDbLayer()` in `app/shared/db/client.server.ts`.
  */
 export function truncateAll(): Promise<void> {
   return testRunEffect(

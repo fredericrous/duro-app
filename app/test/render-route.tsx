@@ -12,7 +12,7 @@ import { ToastProvider } from "@greenharness/greenrack-ui"
  * Usage:
  *   renderRoute({
  *     route: { path: "/catalog", Component: CatalogPage, loader: () => fixture },
- *     parentLoaderId: "routes/dashboard",   // for useRouteLoaderData("routes/dashboard")
+ *     parentLoaderId: "shared/layouts/dashboard.route",   // for useRouteLoaderData("shared/layouts/dashboard.route")
  *     parentLoader: () => ({ user: "alice", isAdmin: false }),
  *     url: "/catalog?q=jelly",
  *   })

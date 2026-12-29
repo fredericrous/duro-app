@@ -16,8 +16,8 @@
  */
 import { Cause, Effect, Layer, ManagedRuntime } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
-import { makeEmbeddedDbLayer, DbDevLive } from "~/lib/db/client.server"
-import { seedDevFixtures } from "~/lib/db/seed-dev.server"
+import { makeEmbeddedDbLayer, DbDevLive } from "~/shared/db/client.server"
+import { seedDevFixtures } from "~/shared/db/seed-dev.server"
 
 const dbPath = process.env.DURO_DB_PATH
 const force = process.argv.includes("--force")

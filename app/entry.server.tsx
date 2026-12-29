@@ -5,7 +5,7 @@ import { I18nextProvider } from "react-i18next"
 import type { EntryContext } from "react-router"
 import { PassThrough } from "node:stream"
 import { createReadableStreamFromReadable } from "@react-router/node"
-import { resolveLocale, createI18nInstance } from "~/lib/i18n.server"
+import { resolveLocale, createI18nInstance } from "~/shared/i18n.server"
 
 const ABORT_DELAY = 5_000
 

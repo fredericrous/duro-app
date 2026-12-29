@@ -8,10 +8,9 @@ export default {
         // the query came out as `@media (min-width: var(--md-…))`, which no
         // browser matches, and the rail never appeared.
         "node_modules/@greenharness/greenrack-tokens/src/**/*.{ts,tsx}",
-        "app/components/**/*.{ts,tsx}",
-        "app/hooks/**/*.{ts,tsx}",
-        "app/lib/**/*.{ts,tsx}",
-        "app/routes/**/*.{ts,tsx}",
+        "app/shared/**/*.{ts,tsx}",
+        "app/shell/**/*.{ts,tsx}",
+        "app/slices/**/*.{ts,tsx}",
       ],
       // This babelConfig is what the plugin runs over every included file to
       // harvest its styles, so it has to contain the preset that actually

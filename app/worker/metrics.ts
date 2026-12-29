@@ -1,5 +1,5 @@
 import { Option } from "effect"
-import type { CrlMetricsSnapshot } from "~/lib/services/CrlPublisher.server"
+import type { CrlMetricsSnapshot } from "~/slices/certificates/CrlPublisher.server"
 
 const gauge = (name: string, help: string, value: number) =>
   `# HELP ${name} ${help}\n# TYPE ${name} gauge\n${name} ${value}\n`

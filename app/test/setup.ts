@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest"
 import "./rsd-mock"
-import "~/lib/i18n.setup"
+import "~/shared/i18n.setup"
 import { afterAll, afterEach, beforeAll } from "vitest"
 import { cleanup, configure } from "@testing-library/react"
 import { server } from "./msw-server"

@@ -15,18 +15,18 @@ import { join, resolve } from "node:path"
  * still runs per file and applies anything newer than the snapshot.
  */
 export default async function globalSetup(): Promise<void> {
-  const migrationsDir = resolve("app/lib/db/migrations/pg")
+  const migrationsDir = resolve("app/shared/db/migrations/pg")
   const hash = createHash("sha256")
   for (const f of readdirSync(migrationsDir).sort()) {
     hash.update(f).update(readFileSync(join(migrationsDir, f)))
   }
-  hash.update(readFileSync(resolve("app/lib/db/client.server.ts")))
+  hash.update(readFileSync(resolve("app/shared/db/client.server.ts")))
 
   const cacheDir = resolve("node_modules/.cache/duro-pglite")
   const snapshotPath = join(cacheDir, `snap-${hash.digest("hex").slice(0, 16)}.tar.gz`)
 
   if (!existsSync(snapshotPath)) {
-    const { dumpMigratedDataDir } = await import("~/lib/db/client.server")
+    const { dumpMigratedDataDir } = await import("~/shared/db/client.server")
     const bytes = await dumpMigratedDataDir()
     mkdirSync(cacheDir, { recursive: true })
     writeFileSync(snapshotPath, bytes)

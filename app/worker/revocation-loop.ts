@@ -1,9 +1,9 @@
 import { Cause, Effect, Layer, Ref, Schedule } from "effect"
 import type * as HttpClient from "@effect/platform/HttpClient"
-import { VaultCertManagerLive, VaultPkiLive } from "~/lib/services/VaultPki.server"
-import { VaultCrlLive } from "~/lib/services/VaultCrl.server"
-import { type CrlPublisherState, crlPublisherLoop } from "~/lib/services/CrlPublisher.server"
-import { sweepRevocations } from "~/lib/workflows/revocation-sweep.server"
+import { VaultCertManagerLive, VaultPkiLive } from "~/slices/certificates/VaultPki.server"
+import { VaultCrlLive } from "~/slices/certificates/VaultCrl.server"
+import { type CrlPublisherState, crlPublisherLoop } from "~/slices/certificates/CrlPublisher.server"
+import { sweepRevocations } from "~/slices/certificates/revocation-sweep.server"
 
 const REVOCATION_SWEEP_EVERY = "10 minutes"
 

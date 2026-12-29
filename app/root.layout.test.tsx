@@ -16,9 +16,9 @@ vi.mock("react-router", async (importOriginal) => ({
   Scripts: () => null,
   ScrollRestoration: () => null,
 }))
-vi.mock("~/lib/i18n.server", () => ({ resolveLocale: vi.fn(() => "en") }))
-vi.mock("~/lib/session.server", () => ({ getSession: vi.fn(async () => null) }))
-vi.mock("~/lib/runtime.server", () => ({ runEffect: vi.fn(async () => null) }))
+vi.mock("~/shared/i18n.server", () => ({ resolveLocale: vi.fn(() => "en") }))
+vi.mock("~/shared/session.server", () => ({ getSession: vi.fn(async () => null) }))
+vi.mock("./runtime.server", () => ({ runEffect: vi.fn(async () => null) }))
 
 import { Layout } from "./root"
 

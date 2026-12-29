@@ -16,36 +16,36 @@ import {
   type CrlPublisherState,
   crlMetricsSnapshot,
   initialCrlPublisherState,
-} from "~/lib/services/CrlPublisher.server"
-import { CrlDbLive } from "~/lib/services/CrlDb.server"
+} from "~/slices/certificates/CrlPublisher.server"
+import { CrlDbLive } from "~/slices/certificates/CrlDb.server"
 import { formatWorkerMetrics } from "~/worker/metrics"
 import {
   ProvisioningService,
   ProvisioningServiceLive,
   exhaustedJobCount,
   staleFailedJobs,
-} from "~/lib/governance/ProvisioningService.server"
-import { backfillAccessGrants } from "~/lib/governance/membership-provisioning.server"
-import { expireGrants } from "~/lib/workflows/grant-activation.server"
-import { PluginHostLive } from "~/lib/plugins/PluginHost.server"
-import { PluginRegistryLive } from "~/lib/plugins/PluginRegistry.server"
-import { DbLive } from "~/lib/db/client.server"
-import { PrincipalRepoLive } from "~/lib/governance/PrincipalRepo.server"
-import { ApplicationRepoLive } from "~/lib/governance/ApplicationRepo.server"
-import { RbacRepoLive } from "~/lib/governance/RbacRepo.server"
-import { GrantRepoLive } from "~/lib/governance/GrantRepo.server"
-import { ConnectedSystemRepoLive } from "~/lib/governance/ConnectedSystemRepo.server"
-import { ConnectorMappingRepoLive } from "~/lib/governance/ConnectorMappingRepo.server"
-import { AuditServiceLive } from "~/lib/governance/AuditService.server"
-import { LldapClientLive } from "~/lib/services/LldapClient.server"
-import { OperatorClientLive } from "~/lib/services/OperatorClient.server"
-import { AppSyncServiceLive } from "~/lib/governance/AppSyncService.server"
-import { makeAppAutoSync } from "~/lib/governance/appAutoSync.server"
-import { CertificateRepoLive } from "~/lib/services/CertificateRepo.server"
+} from "~/shared/governance/ProvisioningService.server"
+import { backfillAccessGrants } from "~/shared/governance/membership-provisioning.server"
+import { expireGrants } from "~/shared/workflows/grant-activation.server"
+import { PluginHostLive } from "~/shared/plugins/PluginHost.server"
+import { PluginRegistryLive } from "~/shared/plugins/PluginRegistry.server"
+import { DbLive } from "~/shared/db/client.server"
+import { PrincipalRepoLive } from "~/shared/governance/PrincipalRepo.server"
+import { ApplicationRepoLive } from "~/shared/governance/ApplicationRepo.server"
+import { RbacRepoLive } from "~/shared/governance/RbacRepo.server"
+import { GrantRepoLive } from "~/shared/governance/GrantRepo.server"
+import { ConnectedSystemRepoLive } from "~/shared/governance/ConnectedSystemRepo.server"
+import { ConnectorMappingRepoLive } from "~/shared/governance/ConnectorMappingRepo.server"
+import { AuditServiceLive } from "~/shared/governance/AuditService.server"
+import { LldapClientLive } from "~/shared/services/LldapClient.server"
+import { OperatorClientLive } from "~/shared/services/OperatorClient.server"
+import { AppSyncServiceLive } from "~/shared/governance/AppSyncService.server"
+import { makeAppAutoSync } from "~/shared/governance/appAutoSync.server"
+import { CertificateRepoLive } from "~/shared/services/CertificateRepo.server"
 import { crlPublisherWorkerLoop, revocationSweepLoop } from "~/worker/revocation-loop"
-import { config } from "~/lib/config.server"
+import { config } from "~/shared/config.server"
 import { FetchHttpClient } from "@effect/platform"
-import { OtelLayer } from "~/lib/telemetry.server"
+import { OtelLayer } from "~/shared/telemetry.server"
 import * as SqlClient from "@effect/sql/SqlClient"
 
 // Layer composition — same services as AppLayer but without web/oidc/email

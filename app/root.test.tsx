@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import { t } from "~/test/test-utils"
 
-vi.mock("~/lib/i18n.server", () => ({
+vi.mock("~/shared/i18n.server", () => ({
   resolveLocale: vi.fn((req: Request) => {
     const url = new URL(req.url)
     return url.searchParams.get("locale") ?? "en"
@@ -10,12 +10,12 @@ vi.mock("~/lib/i18n.server", () => ({
 }))
 
 const getSessionMock = vi.fn(async (_req: Request) => null as { name: string } | null)
-vi.mock("~/lib/session.server", () => ({
+vi.mock("~/shared/session.server", () => ({
   getSession: (req: Request) => getSessionMock(req),
 }))
 
 const runEffectMock = vi.fn(async () => null as string | null)
-vi.mock("~/lib/runtime.server", () => ({
+vi.mock("./runtime.server", () => ({
   runEffect: () => runEffectMock(),
 }))
 
