@@ -2,7 +2,7 @@ import { Effect } from "effect"
 import { getSession, createPkceCookie, type SessionData } from "./session.server"
 import { OidcClient, type AuthRequestOptions } from "./services/OidcClient.server"
 import { runEffect } from "~/runtime.server"
-import { resolvePendingCertInvite } from "~/slices/invitations/invite.server"
+import { resolvePendingCertInvite } from "~/shared/pending-cert-invite.server"
 import { isRestricted, presentedCertStatus, type PresentedCertStatus } from "./workflows/presented-cert.server"
 
 export interface AuthInfo {

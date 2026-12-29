@@ -5,8 +5,7 @@ import { CertificateRepo } from "~/shared/services/CertificateRepo.server"
 import { EmailService } from "~/shared/services/EmailService.server"
 import { DiscordNotifier } from "~/shared/services/DiscordNotifier.server"
 import { AuditService } from "~/shared/governance/AuditService.server"
-import { resendCert } from "~/slices/invitations/invite.server"
-import { revokeSerialForUser } from "~/slices/certificates/cert-revocation.server"
+import { resendCert, revokeSerialForUser } from "~/slices/certificates/index.server"
 import { config } from "~/shared/config.server"
 
 // ---------------------------------------------------------------------------

@@ -1,23 +1,17 @@
 import { Cause, Clock, Effect } from "effect"
 import type { CertErrorCode } from "./cert-errors"
-import { errorMessage } from "~/shared/error-message"
-import { PreferencesRepo, type PreferencesError } from "~/shared/services/PreferencesRepo.server"
+import { PreferencesRepo } from "~/shared/services/PreferencesRepo.server"
 import { CertificateRepo } from "~/shared/services/CertificateRepo.server"
 import { CertRevealRepo } from "~/shared/services/CertRevealRepo.server"
 import { EmailService } from "~/shared/services/EmailService.server"
 import { hashToken } from "~/shared/crypto.server"
 import { config } from "~/shared/config.server"
-import { isLinkTargetMode, type LinkTargetMode } from "~/shared/link-target"
-import { resendCert } from "~/slices/invitations/invite.server"
+import { resendCert } from "./resend-cert.server"
 import { requirePrincipal } from "~/shared/governance/current-principal.server"
 import { auditRevocationRearm, revokeSerialForUser } from "./cert-revocation.server"
 import { reissueClaimLink } from "./cert-reveal.server"
 import { isRevocationInFlight } from "~/shared/cert-status"
 import { deviceBudget } from "./device-budget.server"
-import { supportedLngs } from "~/shared/i18n"
-import { localeCookieHeader } from "~/shared/i18n.server"
-import { isThemePreference, themeCookieHeader } from "~/shared/theme.server"
-import { AUTO, TIMEZONE_OPTIONS, TIME_FORMAT_OPTIONS, selectToPref } from "~/shared/datetime"
 import type { PrincipalRepo } from "~/shared/governance/PrincipalRepo.server"
 import type { AuditService } from "~/shared/governance/AuditService.server"
 import type { CertManager } from "./CertManager.server"
@@ -27,19 +21,15 @@ import type { AuthInfo } from "~/shared/auth.server"
 // Types
 // ---------------------------------------------------------------------------
 
-export type SettingsMutation =
+export type DeviceMutation =
   | { intent: "issueCert"; delivery: "email" | "link"; auth: AuthInfo }
   | { intent: "emailRevealLink"; revealToken: string; auth: AuthInfo }
   | { intent: "showClaimLink"; delivery: "email" | "link"; auth: AuthInfo }
   | { intent: "renewCert"; serialNumber: string; delivery: "email" | "link"; auth: AuthInfo }
   | { intent: "revokeCert"; serialNumber: string; auth: AuthInfo }
   | { intent: "renameCert"; serialNumber: string; label: string | null; auth: AuthInfo }
-  | { intent: "saveLocale"; locale: string; auth: AuthInfo }
-  | { intent: "saveDisplayPrefs"; timezone: string | null; timeFormat: string | null; auth: AuthInfo }
-  | { intent: "saveTheme"; theme: string; auth: AuthInfo }
-  | { intent: "saveLinkTargetMode"; mode: LinkTargetMode; auth: AuthInfo }
 
-export type SettingsResult =
+export type DeviceResult =
   | { certSent: true }
   | { certLinkReady: true; revealToken: string; expiresAt: string; claimUrl: string }
   // A code the page words in the reader's language: build it with certFailure.
@@ -50,8 +40,6 @@ export type SettingsResult =
   | { rateLimited: true; nextAvailable: string }
   | { certRevoked: true }
   | { certRenamed: true }
-  | { displayPrefsSaved: true }
-  | { linkTargetSaved: true }
   | { error: string }
   | Response
 
@@ -309,68 +297,11 @@ function handleRenameCert(serialNumber: string, label: string | null, auth: Auth
   }).pipe(Effect.catchAll(unexpectedCertFailure("renameFailed", { user: auth.user, serialNumber })))
 }
 
-function handleSaveDisplayPrefs(timezone: string | null, timeFormat: string | null, auth: AuthInfo) {
-  return Effect.gen(function* () {
-    const prefs = yield* PreferencesRepo
-    yield* prefs.setDisplayPrefs(auth.user!, { timezone, timeFormat })
-    return { displayPrefsSaved: true as const } as SettingsResult
-  }).pipe(
-    Effect.catchAll((e) =>
-      Effect.succeed({ error: errorMessage(e, "Failed to save display preferences") } as SettingsResult),
-    ),
-  )
-}
-
-function handleSaveLinkTargetMode(mode: LinkTargetMode, auth: AuthInfo) {
-  return Effect.gen(function* () {
-    // Re-validated here as well as in the parser: defence in depth, the same
-    // shape saveTheme uses.
-    if (!isLinkTargetMode(mode)) {
-      return { error: "Invalid link-target preference" } as SettingsResult
-    }
-    const prefs = yield* PreferencesRepo
-    yield* prefs.setLinkTargetMode(auth.user!, mode)
-    // No cookie / no _redirect marker (unlike saveLocale and saveTheme): only
-    // the dashboard layout loader reads this, and it revalidates after the
-    // fetcher post — nothing above it in the tree paints with the value.
-    return { linkTargetSaved: true as const } as SettingsResult
-  }).pipe(
-    Effect.catchAll((e) =>
-      Effect.succeed({ error: errorMessage(e, "Failed to save the link-target preference") } as SettingsResult),
-    ),
-  )
-}
-
-function handleSaveTheme(theme: string, auth: AuthInfo) {
-  return Effect.gen(function* () {
-    if (!isThemePreference(theme)) {
-      return { error: "Invalid theme" } as SettingsResult
-    }
-    const prefs = yield* PreferencesRepo
-    yield* prefs.setTheme(auth.user!, theme)
-    // Redirect marker (like saveLocale): the route sets the theme cookie so the
-    // next render — and every future SSR paint — is already in the new theme.
-    return { _redirect: "/settings", _cookie: themeCookieHeader(theme) } as unknown as SettingsResult
-  })
-}
-
-function handleSaveLocale(locale: string, auth: AuthInfo) {
-  return Effect.gen(function* () {
-    if (!(supportedLngs as readonly string[]).includes(locale)) {
-      return { error: "Invalid language" } as SettingsResult
-    }
-    const prefs = yield* PreferencesRepo
-    yield* prefs.setLocale(auth.user!, locale)
-    // Return a redirect marker — the route handler converts this to an actual redirect
-    return { _redirect: "/settings", _cookie: localeCookieHeader(locale) } as any
-  })
-}
-
 // ---------------------------------------------------------------------------
 // Dispatcher
 // ---------------------------------------------------------------------------
 
-type SettingsServices =
+type DeviceServices =
   | CertManager
   | EmailService
   | PreferencesRepo
@@ -379,50 +310,40 @@ type SettingsServices =
   | AuditService
   | PrincipalRepo
 
-export function handleSettingsMutation(
-  mutation: SettingsMutation,
-): Effect.Effect<any, PreferencesError, SettingsServices> {
+export function handleDeviceMutation(mutation: DeviceMutation): Effect.Effect<any, never, DeviceServices> {
   switch (mutation.intent) {
     case "issueCert":
-      return handleIssueCert(mutation.auth, mutation.delivery) satisfies Effect.Effect<SettingsResult, unknown, unknown>
+      return handleIssueCert(mutation.auth, mutation.delivery) satisfies Effect.Effect<DeviceResult, unknown, unknown>
     case "emailRevealLink":
       return handleEmailRevealLink(mutation.revealToken, mutation.auth) satisfies Effect.Effect<
-        SettingsResult,
+        DeviceResult,
         unknown,
         unknown
       >
     case "showClaimLink":
       return handleShowClaimLink(mutation.auth, mutation.delivery) satisfies Effect.Effect<
-        SettingsResult,
+        DeviceResult,
         unknown,
         unknown
       >
     case "renewCert":
       return handleRenewCert(mutation.serialNumber, mutation.auth, mutation.delivery) satisfies Effect.Effect<
-        SettingsResult,
+        DeviceResult,
         unknown,
         unknown
       >
     case "revokeCert":
       return handleRevokeCert(mutation.serialNumber, mutation.auth) satisfies Effect.Effect<
-        SettingsResult,
+        DeviceResult,
         unknown,
         unknown
       >
     case "renameCert":
       return handleRenameCert(mutation.serialNumber, mutation.label, mutation.auth) satisfies Effect.Effect<
-        SettingsResult,
+        DeviceResult,
         unknown,
         unknown
       >
-    case "saveLocale":
-      return handleSaveLocale(mutation.locale, mutation.auth)
-    case "saveDisplayPrefs":
-      return handleSaveDisplayPrefs(mutation.timezone, mutation.timeFormat, mutation.auth)
-    case "saveLinkTargetMode":
-      return handleSaveLinkTargetMode(mutation.mode, mutation.auth)
-    case "saveTheme":
-      return handleSaveTheme(mutation.theme, mutation.auth)
   }
 }
 
@@ -444,7 +365,7 @@ function parseLabel(raw: FormDataEntryValue | null): string | null {
  * new-device link goes to the mailbox only (the person's decision, 2026-11-26,
  * plan 2026-11-26-revoked-cert-notice). Applied by the /devices action.
  */
-export function emailOnlyWhileRevoked(mutation: SettingsMutation): SettingsMutation {
+export function emailOnlyWhileRevoked(mutation: DeviceMutation): DeviceMutation {
   if (mutation.intent === "issueCert" || mutation.intent === "showClaimLink" || mutation.intent === "renewCert") {
     return { ...mutation, delivery: "email" }
   }
@@ -455,42 +376,12 @@ export function emailOnlyWhileRevoked(mutation: SettingsMutation): SettingsMutat
 const emailUnlessLink = (formData: FormData) =>
   formData.get("delivery") === "link" ? ("link" as const) : ("email" as const)
 
-/** The preference intents; null when `intent` is not one of them. */
-function parsePreferenceMutation(
-  intent: string | null,
-  formData: FormData,
-  auth: AuthInfo,
-): SettingsMutation | { error: string } | null {
-  if (intent === "saveLinkTargetMode") {
-    // Only the three known modes. Anything else — including 0033's old
-    // "true"/"false" encoding from a stale bundle — is rejected loudly rather
-    // than silently persisting a wrong value.
-    const mode = formData.get("mode")
-    if (!isLinkTargetMode(mode)) return { error: "Invalid link-target preference" }
-    return { intent, mode, auth }
-  }
-  if (intent === "saveTheme") {
-    const theme = formData.get("theme") as string
-    if (!isThemePreference(theme)) return { error: "Invalid theme" }
-    return { intent, theme, auth }
-  }
-  if (intent === "saveDisplayPrefs") {
-    const tzRaw = (formData.get("timezone") as string) || AUTO
-    const tfRaw = (formData.get("timeFormat") as string) || AUTO
-    if (!TIMEZONE_OPTIONS.some((o) => o.value === tzRaw) || !TIME_FORMAT_OPTIONS.some((o) => o.value === tfRaw)) {
-      return { error: "Invalid display preferences" }
-    }
-    return { intent, timezone: selectToPref(tzRaw), timeFormat: selectToPref(tfRaw), auth }
-  }
-  return null
-}
-
 /** The per-device intents; null when `intent` is not one of them. */
 function parseCertMutation(
   intent: string | null,
   formData: FormData,
   auth: AuthInfo,
-): SettingsMutation | { error: string } | null {
+): DeviceMutation | { error: string } | null {
   if (intent === "renewCert") {
     // No label from the form — a renewal inherits the device name of the cert
     // it replaces, which the handler reads server-side.
@@ -511,7 +402,7 @@ function parseCertMutation(
   return null
 }
 
-export function parseSettingsMutation(formData: FormData, auth: AuthInfo): SettingsMutation | { error: string } {
+export function parseDeviceMutation(formData: FormData, auth: AuthInfo): DeviceMutation | { error: string } {
   const intent = formData.get("intent") as string | null
 
   if (intent === "issueCert") {
@@ -528,20 +419,6 @@ export function parseSettingsMutation(formData: FormData, auth: AuthInfo): Setti
   }
   const cert = parseCertMutation(intent, formData, auth)
   if (cert !== null) return cert
-
-  const preference = parsePreferenceMutation(intent, formData, auth)
-  if (preference !== null) return preference
-
-  // saveLocale is the only intent posted by a real <form> (with an explicit
-  // hidden intent field), so nothing depends on an unconditional fallthrough.
-  // Being explicit matters during a rolling deploy: an old bundle posting a
-  // retired intent used to land here and fail with "Missing locale", which
-  // says nothing about what actually went wrong.
-  if (intent === "saveLocale" || intent === null) {
-    const locale = formData.get("locale") as string
-    if (!locale) return { error: "Missing locale" }
-    return { intent: "saveLocale", locale, auth }
-  }
 
   return { error: "Unsupported action" }
 }

@@ -9,7 +9,7 @@ import { runEffect } from "~/runtime.server"
 import { PreferencesRepo } from "~/shared/services/PreferencesRepo.server"
 import { resolveLocale } from "~/shared/i18n.server"
 import { resolveThemePreference } from "~/shared/theme.server"
-import { parseSettingsMutation, handleSettingsMutation } from "~/slices/certificates/device-mutations"
+import { parsePreferenceMutation, handlePreferenceMutation } from "./mutations"
 import { Alert, Field, Select, Spinner, Stack } from "@greenharness/greenrack-ui"
 import { CardSection } from "~/shared/components/CardSection/CardSection"
 import { LanguageSelect } from "~/shared/components/LanguageSelect/LanguageSelect"
@@ -48,10 +48,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 export async function action({ request }: Route.ActionArgs) {
   const auth = await requireAuth(request)
   const formData = await request.formData()
-  const parsed = parseSettingsMutation(formData as unknown as FormData, auth)
+  const parsed = parsePreferenceMutation(formData as unknown as FormData, auth)
   if ("error" in parsed) return parsed
 
-  const result = await runEffect(handleSettingsMutation(parsed).pipe(Effect.orDie))
+  const result = await runEffect(handlePreferenceMutation(parsed).pipe(Effect.orDie))
   // saveLocale and saveTheme return a redirect marker (they must set their
   // cookie and reload so the new language/theme is what the server paints).
   // The reload discards any client-side toast, so carry the acknowledgement

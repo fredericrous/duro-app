@@ -52,7 +52,7 @@ import { Table } from "@greenharness/greenrack-ui/table"
 import { CardSection } from "~/shared/components/CardSection/CardSection"
 import { AnimatedNumber } from "./AnimatedNumber"
 import { AppOverview } from "./AppOverview"
-import { QuickGrantDialog } from "~/slices/grants/QuickGrantDialog"
+import { QuickGrantDialog } from "~/slices/grants/index"
 import { ApprovalGates } from "./ApprovalGates"
 
 // ---------------------------------------------------------------------------

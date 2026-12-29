@@ -3,7 +3,8 @@ import * as fs from "node:fs/promises"
 import { UserManager } from "~/shared/services/UserManager.server"
 import { InviteRepo } from "~/shared/services/InviteRepo.server"
 import { config } from "~/shared/config.server"
-import { queueInvite, revokeInvite, resendCert, SYSTEM_ACTOR } from "~/slices/invitations/invite.server"
+import { queueInvite, revokeInvite, SYSTEM_ACTOR } from "~/slices/invitations/index.server"
+import { resendCert } from "~/slices/certificates/index.server"
 
 // ---------------------------------------------------------------------------
 // Error type — string codes are the contract surfaced to the UI/i18n layer

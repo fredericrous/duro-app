@@ -14,9 +14,8 @@ import {
   type GlanceStats,
 } from "./dashboard-stats.server"
 import { Heading, Inline, LinkButton, Panel, Stack, Text } from "@greenharness/greenrack-ui"
-import { SetupCompleteness, type SetupCriterion } from "~/slices/applications/SetupCompleteness"
 import { GovernanceHygiene, type HygieneFinding } from "./GovernanceHygiene"
-import { StatGrid } from "~/slices/applications/StatGrid"
+import { SetupCompleteness, type SetupCriterion, StatGrid } from "~/slices/applications/index"
 import { ExpiringSoon } from "./ExpiringSoon"
 import { RecentActivity, type ActivityRow } from "./RecentActivity"
 

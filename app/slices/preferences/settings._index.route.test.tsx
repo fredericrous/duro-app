@@ -10,21 +10,21 @@ vi.mock("~/runtime.server", () => ({
 vi.mock("~/shared/i18n.server", () => ({
   resolveLocale: vi.fn().mockReturnValue("en"),
 }))
-vi.mock("~/slices/certificates/device-mutations", () => ({
-  parseSettingsMutation: vi.fn(),
-  handleSettingsMutation: vi.fn(),
+vi.mock("./mutations", () => ({
+  parsePreferenceMutation: vi.fn(),
+  handlePreferenceMutation: vi.fn(),
 }))
 
 import { requireAuth } from "~/shared/auth.server"
 import { runEffect } from "~/runtime.server"
-import { parseSettingsMutation, handleSettingsMutation } from "~/slices/certificates/device-mutations"
+import { parsePreferenceMutation, handlePreferenceMutation } from "./mutations"
 import { action, loader } from "./settings._index.route"
 import { callAction, callLoader, expectData } from "~/test/route-utils"
 
 const mockRequireAuth = vi.mocked(requireAuth)
 const mockRunEffect = vi.mocked(runEffect)
-const mockParse = vi.mocked(parseSettingsMutation)
-const mockHandle = vi.mocked(handleSettingsMutation)
+const mockParse = vi.mocked(parsePreferenceMutation)
+const mockHandle = vi.mocked(handlePreferenceMutation)
 
 beforeEach(() => {
   vi.clearAllMocks()

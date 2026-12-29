@@ -4,9 +4,9 @@ import { Effect, HashMap, Logger, LogLevel } from "effect"
 import * as SqlClient from "@effect/sql/SqlClient"
 import {
   emailOnlyWhileRevoked,
-  parseSettingsMutation,
-  handleSettingsMutation,
-  type SettingsMutation,
+  parseDeviceMutation,
+  handleDeviceMutation,
+  type DeviceMutation,
 } from "./device-mutations"
 import { CertificateRepo, CertificateRepoError, type UserCertificate } from "~/shared/services/CertificateRepo.server"
 import { CertRevealRepo } from "~/shared/services/CertRevealRepo.server"
@@ -32,11 +32,11 @@ beforeEach(async () => {
   await truncateAll()
 })
 
-describe("parseSettingsMutation", () => {
+describe("parseDeviceMutation", () => {
   it("parses issueCert (no delivery → email, the historical flow)", () => {
     const fd = new FormData()
     fd.append("intent", "issueCert")
-    const result = parseSettingsMutation(fd, auth)
+    const result = parseDeviceMutation(fd, auth)
     expect(result).toEqual({ intent: "issueCert", delivery: "email", auth })
   })
 
@@ -44,7 +44,7 @@ describe("parseSettingsMutation", () => {
     const fd = new FormData()
     fd.append("intent", "issueCert")
     fd.append("delivery", "link")
-    const result = parseSettingsMutation(fd, auth)
+    const result = parseDeviceMutation(fd, auth)
     expect(result).toEqual({ intent: "issueCert", delivery: "link", auth })
   })
 
@@ -52,41 +52,41 @@ describe("parseSettingsMutation", () => {
     const fd = new FormData()
     fd.append("intent", "emailRevealLink")
     fd.append("revealToken", "tok-abc")
-    expect(parseSettingsMutation(fd, auth)).toEqual({ intent: "emailRevealLink", revealToken: "tok-abc", auth })
+    expect(parseDeviceMutation(fd, auth)).toEqual({ intent: "emailRevealLink", revealToken: "tok-abc", auth })
 
     const bare = new FormData()
     bare.append("intent", "emailRevealLink")
-    expect(parseSettingsMutation(bare, auth)).toEqual({ error: "Missing reveal token" })
+    expect(parseDeviceMutation(bare, auth)).toEqual({ error: "Missing reveal token" })
   })
 
   it("issueCert ignores a stray label field — naming happens at claim time", () => {
     const fd = new FormData()
     fd.append("intent", "issueCert")
     fd.append("label", "MacBook Pro")
-    const result = parseSettingsMutation(fd, auth)
+    const result = parseDeviceMutation(fd, auth)
     expect(result).toEqual({ intent: "issueCert", delivery: "email", auth })
   })
 
   it("parses showClaimLink (no fields — the server finds the waiting setup)", () => {
     const fd = new FormData()
     fd.append("intent", "showClaimLink")
-    expect(parseSettingsMutation(fd, auth)).toEqual({ intent: "showClaimLink", delivery: "link", auth })
+    expect(parseDeviceMutation(fd, auth)).toEqual({ intent: "showClaimLink", delivery: "link", auth })
     fd.append("delivery", "email")
-    expect(parseSettingsMutation(fd, auth)).toEqual({ intent: "showClaimLink", delivery: "email", auth })
+    expect(parseDeviceMutation(fd, auth)).toEqual({ intent: "showClaimLink", delivery: "email", auth })
   })
 
   it("parses revokeCert with serialNumber", () => {
     const fd = new FormData()
     fd.append("intent", "revokeCert")
     fd.append("serialNumber", "abc-123")
-    const result = parseSettingsMutation(fd, auth)
+    const result = parseDeviceMutation(fd, auth)
     expect(result).toEqual({ intent: "revokeCert", serialNumber: "abc-123", auth })
   })
 
   it("returns error for revokeCert without serialNumber", () => {
     const fd = new FormData()
     fd.append("intent", "revokeCert")
-    const result = parseSettingsMutation(fd, auth)
+    const result = parseDeviceMutation(fd, auth)
     expect(result).toEqual({ error: "Missing serial number" })
   })
 
@@ -95,7 +95,7 @@ describe("parseSettingsMutation", () => {
     fd.append("intent", "renameCert")
     fd.append("serialNumber", "abc-123")
     fd.append("label", "Work laptop")
-    const result = parseSettingsMutation(fd, auth)
+    const result = parseDeviceMutation(fd, auth)
     expect(result).toEqual({ intent: "renameCert", serialNumber: "abc-123", label: "Work laptop", auth })
   })
 
@@ -104,131 +104,34 @@ describe("parseSettingsMutation", () => {
     fd.append("intent", "renameCert")
     fd.append("serialNumber", "abc-123")
     fd.append("label", "   ")
-    const result = parseSettingsMutation(fd, auth)
+    const result = parseDeviceMutation(fd, auth)
     expect(result).toEqual({ intent: "renameCert", serialNumber: "abc-123", label: null, auth })
   })
 
-  it("parses saveDisplayPrefs, mapping the AUTO sentinel to null", () => {
-    const fd = new FormData()
-    fd.append("intent", "saveDisplayPrefs")
-    fd.append("timezone", "Europe/Paris")
-    fd.append("timeFormat", "auto")
-    const result = parseSettingsMutation(fd, auth)
-    expect(result).toEqual({ intent: "saveDisplayPrefs", timezone: "Europe/Paris", timeFormat: null, auth })
-  })
+  it.each(["saveLocale", "saveDisplayPrefs", "saveTheme", "saveLinkTargetMode"])(
+    "refuses the preference intent %s",
+    (intent) => {
+      const fd = new FormData()
+      fd.append("intent", intent)
+      fd.append("locale", "fr")
+      fd.append("theme", "light")
+      fd.append("mode", "auto")
+      expect(parseDeviceMutation(fd, auth)).toEqual({ error: "Unsupported action" })
+    },
+  )
 
-  it("rejects saveDisplayPrefs with an unknown timezone", () => {
-    const fd = new FormData()
-    fd.append("intent", "saveDisplayPrefs")
-    fd.append("timezone", "Mars/Olympus")
-    fd.append("timeFormat", "24")
-    const result = parseSettingsMutation(fd, auth)
-    expect(result).toEqual({ error: "Invalid display preferences" })
-  })
-
-  it.each(["auto", "same_tab", "new_tab"])("parses saveLinkTargetMode %j", (mode) => {
-    const fd = new FormData()
-    fd.append("intent", "saveLinkTargetMode")
-    fd.append("mode", mode)
-    expect(parseSettingsMutation(fd, auth)).toEqual({ intent: "saveLinkTargetMode", mode, auth })
-  })
-
-  it.each(["true", "false", "on", "", "sideways"])("rejects saveLinkTargetMode %j", (mode) => {
-    // "true"/"false" was the previous release's encoding — a stale bundle must
-    // be rejected loudly, not coerced into a wrong-but-plausible mode.
-    const fd = new FormData()
-    fd.append("intent", "saveLinkTargetMode")
-    fd.append("mode", mode)
-    expect(parseSettingsMutation(fd, auth)).toEqual({ error: "Invalid link-target preference" })
-  })
-
-  it("rejects saveLinkTargetMode when the field is missing entirely", () => {
-    const fd = new FormData()
-    fd.append("intent", "saveLinkTargetMode")
-    expect(parseSettingsMutation(fd, auth)).toEqual({ error: "Invalid link-target preference" })
-  })
-
-  it("rejects an unknown intent instead of falling through to saveLocale", () => {
-    // The old catch-all turned a retired intent from a stale bundle into a
-    // baffling "Missing locale".
-    const fd = new FormData()
-    fd.append("intent", "saveOpenInNewTab")
-    fd.append("openInNewTab", "true")
-    expect(parseSettingsMutation(fd, auth)).toEqual({ error: "Unsupported action" })
-  })
-
-  it("parses saveTheme with a valid theme", () => {
-    const fd = new FormData()
-    fd.append("intent", "saveTheme")
-    fd.append("theme", "light")
-    expect(parseSettingsMutation(fd, auth)).toEqual({ intent: "saveTheme", theme: "light", auth })
-  })
-
-  it("parses saveTheme with the system preference", () => {
-    const fd = new FormData()
-    fd.append("intent", "saveTheme")
-    fd.append("theme", "system")
-    expect(parseSettingsMutation(fd, auth)).toEqual({ intent: "saveTheme", theme: "system", auth })
-  })
-
-  it("rejects saveTheme with an unknown theme", () => {
-    const fd = new FormData()
-    fd.append("intent", "saveTheme")
-    fd.append("theme", "neon")
-    expect(parseSettingsMutation(fd, auth)).toEqual({ error: "Invalid theme" })
-  })
-
-  it("parses saveLocale as default", () => {
+  it("refuses a post with no intent: only /settings reads that as saveLocale", () => {
     const fd = new FormData()
     fd.append("locale", "fr")
-    const result = parseSettingsMutation(fd, auth)
-    expect(result).toEqual({ intent: "saveLocale", locale: "fr", auth })
-  })
-
-  it("returns error for missing locale", () => {
-    const fd = new FormData()
-    const result = parseSettingsMutation(fd, auth)
-    expect(result).toEqual({ error: "Missing locale" })
+    expect(parseDeviceMutation(fd, auth)).toEqual({ error: "Unsupported action" })
   })
 })
 
 // =============================================================================
-// handleSettingsMutation — happy paths via real PGlite + dev-layer services
+// handleDeviceMutation — happy paths via real PGlite + dev-layer services
 // =============================================================================
 
-describe("handleSettingsMutation", () => {
-  it("saveLocale persists the new locale to preferences and returns a redirect marker", async () => {
-    const result = await testRunEffect(
-      handleSettingsMutation({ intent: "saveLocale", locale: "fr", auth }) as unknown as Effect.Effect<
-        unknown,
-        unknown,
-        never
-      >,
-    )
-    expect(result).toMatchObject({ _redirect: "/settings" })
-
-    // The locale row should now exist in the preferences table.
-    const rows = await testRunEffect(
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient
-        return yield* sql<{ locale: string | null }>`
-          SELECT locale FROM user_preferences WHERE username = ${auth.user!}`
-      }) as Effect.Effect<Array<{ locale: string | null }>, never, never>,
-    )
-    expect(rows[0]?.locale).toBe("fr")
-  })
-
-  it("saveLocale rejects an unsupported language", async () => {
-    const result = await testRunEffect(
-      handleSettingsMutation({ intent: "saveLocale", locale: "xx", auth }) as unknown as Effect.Effect<
-        unknown,
-        unknown,
-        never
-      >,
-    )
-    expect(result).toEqual({ error: "Invalid language" })
-  })
-
+describe("handleDeviceMutation", () => {
   it("revokeCert answers 403 and changes nothing when the sub has no principal", async () => {
     await testRunEffect(
       Effect.gen(function* () {
@@ -244,7 +147,7 @@ describe("handleSettingsMutation", () => {
     )
     for (const unidentified of [auth, { ...auth, sub: null }]) {
       const refusal = await testRunEffect(
-        handleSettingsMutation({
+        handleDeviceMutation({
           intent: "revokeCert",
           serialNumber: "SN-NO-PRINCIPAL",
           auth: unidentified,
@@ -279,7 +182,7 @@ describe("handleSettingsMutation", () => {
     )
     const settingsOutcome = await testRunEffect(
       (
-        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-SELF", auth }) as unknown as Effect.Effect<
+        handleDeviceMutation({ intent: "revokeCert", serialNumber: "SN-SELF", auth }) as unknown as Effect.Effect<
           unknown,
           unknown,
           never
@@ -320,7 +223,7 @@ describe("handleSettingsMutation", () => {
 
     const outcome = await testRunEffect(
       (
-        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-STUCK", auth }) as unknown as Effect.Effect<
+        handleDeviceMutation({ intent: "revokeCert", serialNumber: "SN-STUCK", auth }) as unknown as Effect.Effect<
           unknown,
           unknown,
           never
@@ -371,7 +274,7 @@ describe("handleSettingsMutation", () => {
 
     const refusal = await testRunEffect(
       (
-        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-REFUSED", auth }) as unknown as Effect.Effect<
+        handleDeviceMutation({ intent: "revokeCert", serialNumber: "SN-REFUSED", auth }) as unknown as Effect.Effect<
           unknown,
           unknown,
           never
@@ -406,7 +309,7 @@ describe("handleSettingsMutation", () => {
 
     const refusal = await testRunEffect(
       (
-        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-EXPIRED", auth }) as unknown as Effect.Effect<
+        handleDeviceMutation({ intent: "revokeCert", serialNumber: "SN-EXPIRED", auth }) as unknown as Effect.Effect<
           unknown,
           unknown,
           never
@@ -447,7 +350,7 @@ describe("handleSettingsMutation", () => {
 
     const refusal = await testRunEffect(
       (
-        handleSettingsMutation({
+        handleDeviceMutation({
           intent: "revokeCert",
           serialNumber: "SN-EXPIRED-PLAIN",
           auth,
@@ -489,7 +392,7 @@ describe("handleSettingsMutation", () => {
 
     const unknownSerialAnswer = await testRunEffect(
       (
-        handleSettingsMutation({ intent: "revokeCert", serialNumber: "SN-OTHERS", auth }) as unknown as Effect.Effect<
+        handleDeviceMutation({ intent: "revokeCert", serialNumber: "SN-OTHERS", auth }) as unknown as Effect.Effect<
           unknown,
           unknown,
           never
@@ -506,12 +409,12 @@ describe("handleSettingsMutation", () => {
 // Renewal
 // ---------------------------------------------------------------------------
 
-describe("parseSettingsMutation — renewCert", () => {
+describe("parseDeviceMutation — renewCert", () => {
   it("parses renewCert with serialNumber", () => {
     const fd = new FormData()
     fd.append("intent", "renewCert")
     fd.append("serialNumber", "abc-123")
-    expect(parseSettingsMutation(fd, auth)).toEqual({
+    expect(parseDeviceMutation(fd, auth)).toEqual({
       intent: "renewCert",
       serialNumber: "abc-123",
       delivery: "email",
@@ -522,7 +425,7 @@ describe("parseSettingsMutation — renewCert", () => {
   it("returns error for renewCert without serialNumber", () => {
     const fd = new FormData()
     fd.append("intent", "renewCert")
-    expect(parseSettingsMutation(fd, auth)).toEqual({ error: "Missing serial number" })
+    expect(parseDeviceMutation(fd, auth)).toEqual({ error: "Missing serial number" })
   })
 
   it("ignores a label submitted with renewCert — the device name comes from the old cert", () => {
@@ -530,7 +433,7 @@ describe("parseSettingsMutation — renewCert", () => {
     fd.append("intent", "renewCert")
     fd.append("serialNumber", "abc-123")
     fd.append("label", "attacker supplied")
-    expect(parseSettingsMutation(fd, auth)).toEqual({
+    expect(parseDeviceMutation(fd, auth)).toEqual({
       intent: "renewCert",
       serialNumber: "abc-123",
       delivery: "email",
@@ -539,7 +442,7 @@ describe("parseSettingsMutation — renewCert", () => {
   })
 })
 
-describe("handleSettingsMutation — renewCert", () => {
+describe("handleDeviceMutation — renewCert", () => {
   const seedCert = (over: {
     serialNumber: string
     username?: string
@@ -564,7 +467,7 @@ describe("handleSettingsMutation — renewCert", () => {
 
   const renew = (serialNumber: string, delivery: "email" | "link" = "email") =>
     testRunEffect(
-      handleSettingsMutation({
+      handleDeviceMutation({
         intent: "renewCert",
         serialNumber,
         delivery,
@@ -599,7 +502,7 @@ describe("handleSettingsMutation — renewCert", () => {
     }
     expect(
       await testRunEffect(
-        handleSettingsMutation({ intent: "issueCert", delivery: "link", auth }) as unknown as Effect.Effect<
+        handleDeviceMutation({ intent: "issueCert", delivery: "link", auth }) as unknown as Effect.Effect<
           unknown,
           unknown,
           never
@@ -609,8 +512,8 @@ describe("handleSettingsMutation — renewCert", () => {
   })
 
   describe("a device presenting its revoked certificate: links by email only", () => {
-    const run = (m: Parameters<typeof handleSettingsMutation>[0]) =>
-      testRunEffect(handleSettingsMutation(m) as unknown as Effect.Effect<unknown, unknown, never>)
+    const run = (m: Parameters<typeof handleDeviceMutation>[0]) =>
+      testRunEffect(handleDeviceMutation(m) as unknown as Effect.Effect<unknown, unknown, never>)
 
     it("turns link delivery into email for issuing and for showing the link again", () => {
       expect(emailOnlyWhileRevoked({ intent: "issueCert", delivery: "link", auth })).toEqual({
@@ -682,7 +585,7 @@ describe("handleSettingsMutation — renewCert", () => {
 
   it("issueCert with link delivery returns the claim link instead of emailing", async () => {
     const result = await testRunEffect(
-      handleSettingsMutation({ intent: "issueCert", delivery: "link", auth }) as unknown as Effect.Effect<
+      handleDeviceMutation({ intent: "issueCert", delivery: "link", auth }) as unknown as Effect.Effect<
         unknown,
         unknown,
         never
@@ -700,7 +603,7 @@ describe("handleSettingsMutation — renewCert", () => {
   describe("the rolling new-device budget", () => {
     const issue = () =>
       testRunEffect(
-        handleSettingsMutation({ intent: "issueCert", delivery: "link", auth }) as unknown as Effect.Effect<
+        handleDeviceMutation({ intent: "issueCert", delivery: "link", auth }) as unknown as Effect.Effect<
           unknown,
           unknown,
           never
@@ -724,7 +627,7 @@ describe("handleSettingsMutation — renewCert", () => {
       const [first] = await certsFor(auth.user!)
       await seedPrincipal()
       await testRunEffect(
-        handleSettingsMutation({
+        handleDeviceMutation({
           intent: "revokeCert",
           serialNumber: first.serialNumber,
           auth,
@@ -837,7 +740,7 @@ describe("handleSettingsMutation — renewCert", () => {
 
 /** Runs a mutation and keeps every error-level log line, annotations included. */
 const runCapturingErrors = async <R>(
-  mutation: SettingsMutation,
+  mutation: DeviceMutation,
   provide: (effect: Effect.Effect<unknown, unknown, unknown>) => Effect.Effect<unknown, unknown, R> = (effect) =>
     effect as Effect.Effect<unknown, unknown, R>,
 ) => {
@@ -849,15 +752,15 @@ const runCapturingErrors = async <R>(
     }),
   )
   const answer = await testRunEffect(
-    provide(handleSettingsMutation(mutation)).pipe(Effect.provide(capture), Effect.provide(AuditServiceLive)),
+    provide(handleDeviceMutation(mutation)).pipe(Effect.provide(capture), Effect.provide(AuditServiceLive)),
   )
   return { answer, errorLogs }
 }
 
-describe("handleSettingsMutation — refusals", () => {
+describe("handleDeviceMutation — refusals", () => {
   const noEmail = { ...auth, email: null }
 
-  it.each<[string, SettingsMutation, string]>([
+  it.each<[string, DeviceMutation, string]>([
     ["issuing with no address", { intent: "issueCert", delivery: "email", auth: noEmail }, "noEmail"],
     [
       "renewing with no address",
@@ -895,7 +798,7 @@ describe("handleSettingsMutation — refusals", () => {
   })
 })
 
-describe("handleSettingsMutation — unexpected failures", () => {
+describe("handleDeviceMutation — unexpected failures", () => {
   const RAW = "pg: connection refused at 10.0.0.5"
   const SERIAL = "SN-LOGGED-1"
   /** A service whose every call fails the way the real ones do: the raw error wrapped as the cause. */
@@ -908,7 +811,7 @@ describe("handleSettingsMutation — unexpected failures", () => {
   const brokenReveals = (effect: Effect.Effect<unknown, unknown, unknown>) =>
     effect.pipe(Effect.provideService(CertRevealRepo, broken))
 
-  it.each<[string, SettingsMutation, typeof brokenCertificates]>([
+  it.each<[string, DeviceMutation, typeof brokenCertificates]>([
     ["issueFailed", { intent: "issueCert", delivery: "email", auth }, brokenEmail],
     ["sendLinkFailed", { intent: "emailRevealLink", revealToken: "tok", auth }, brokenReveals],
     ["showLinkFailed", { intent: "showClaimLink", delivery: "link", auth }, brokenReveals],

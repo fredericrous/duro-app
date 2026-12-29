@@ -1,7 +1,7 @@
 import type { Route } from "./+types/invite.$token.download.route"
 import { runEffect } from "~/runtime.server"
 import { InviteRepo } from "~/shared/services/InviteRepo.server"
-import { CertManager } from "~/slices/certificates/CertManager.server"
+import { CertManager } from "~/slices/certificates/index.server"
 import { hashToken } from "~/shared/crypto.server"
 import { Effect } from "effect"
 

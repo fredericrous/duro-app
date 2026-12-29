@@ -8,7 +8,7 @@ import { CertificateRepo, type UserCertificate } from "~/shared/services/Certifi
 import { findPendingClaim } from "./cert-reveal.server"
 import { deviceBudget } from "./device-budget.server"
 import { emailOnly, presentedCertStatus, presentedRevokedNotice } from "~/shared/workflows/presented-cert.server"
-import { emailOnlyWhileRevoked, parseSettingsMutation, handleSettingsMutation } from "./device-mutations"
+import { emailOnlyWhileRevoked, parseDeviceMutation, handleDeviceMutation } from "./device-mutations"
 import { Header } from "~/shared/components/Header/Header"
 import { DevicesSection } from "./DevicesSection"
 import { PageShell } from "@greenharness/greenrack-ui"
@@ -73,7 +73,7 @@ export async function action({ request }: Route.ActionArgs) {
   }
   const auth = await requireAuth(request)
   const formData = await request.formData()
-  const parsed = parseSettingsMutation(formData as unknown as FormData, auth)
+  const parsed = parseDeviceMutation(formData as unknown as FormData, auth)
   if ("error" in parsed) return parsed
   // A device presenting its user's revoked certificate gets new-device links
   // by email only, whatever the form asked (emailOnlyWhileRevoked), and so does
@@ -84,7 +84,7 @@ export async function action({ request }: Route.ActionArgs) {
     presentedCertStatus(request.headers.get("x-forwarded-client-cert"), auth.user, { timeout: Duration.seconds(6) }),
   )
   const mutation = emailOnly(status) ? emailOnlyWhileRevoked(parsed) : parsed
-  return await runEffect(handleSettingsMutation(mutation).pipe(Effect.orDie))
+  return await runEffect(handleDeviceMutation(mutation).pipe(Effect.orDie))
 }
 
 export default function DevicesPage({ loaderData }: Route.ComponentProps) {

@@ -2,13 +2,14 @@ import { Effect, Option } from "effect"
 import { errorMessage } from "~/shared/error-message"
 import { CertificateRepo } from "~/shared/services/CertificateRepo.server"
 import { InviteRepo } from "~/shared/services/InviteRepo.server"
-import { revokeUser, resendCert } from "~/slices/invitations/invite.server"
+import { revokeUser } from "~/slices/invitations/index.server"
 import { requirePrincipal } from "~/shared/governance/current-principal.server"
 import {
   auditRevocationRearm,
   revokeSerialForUser,
   type RevokeOutcome,
-} from "~/slices/certificates/cert-revocation.server"
+  resendCert,
+} from "~/slices/certificates/index.server"
 
 // ---------------------------------------------------------------------------
 // Types

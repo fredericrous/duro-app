@@ -9,11 +9,15 @@ import { requirePrincipal } from "~/shared/governance/current-principal.server"
 import { decodeForm, FormOptionalText } from "~/shared/form.server"
 import { isOriginAllowed } from "~/shared/config.server"
 import { AccessRequestRepo, type AccessRequestEnriched } from "~/shared/governance/AccessRequestRepo.server"
-import { AccessInvitationRepo, type AccessInvitationEnriched } from "~/slices/invitations/AccessInvitationRepo.server"
+import {
+  AccessInvitationRepo,
+  type AccessInvitationEnriched,
+  acceptInvitation,
+  declineInvitation,
+} from "~/slices/invitations/index.server"
 import { PrincipalRepo } from "~/shared/governance/PrincipalRepo.server"
 import { useDisplayFormat } from "~/shared/hooks/useDisplayFormat"
 import { cancelOwnAccessRequest } from "./access-request.server"
-import { acceptInvitation, declineInvitation } from "~/slices/invitations/access-invitation.server"
 import { Header } from "~/shared/components/Header/Header"
 import { CardSection } from "~/shared/components/CardSection/CardSection"
 import { HelpPopover } from "~/shared/components/HelpPopover/HelpPopover"

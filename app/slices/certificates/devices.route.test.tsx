@@ -9,7 +9,7 @@ vi.mock("~/runtime.server", () => ({
 }))
 vi.mock("./device-mutations", async (importOriginal) => {
   const mod = await importOriginal<typeof import("./device-mutations")>()
-  return { ...mod, parseSettingsMutation: vi.fn(), handleSettingsMutation: vi.fn() }
+  return { ...mod, parseDeviceMutation: vi.fn(), handleDeviceMutation: vi.fn() }
 })
 vi.mock("./cert-reveal.server", () => ({ findPendingClaim: vi.fn() }))
 vi.mock("./device-budget.server", () => ({
@@ -27,7 +27,7 @@ vi.mock("~/shared/workflows/presented-cert.server", async (importOriginal) => {
 
 import { requireAuth } from "~/shared/auth.server"
 import { runEffect } from "~/runtime.server"
-import { parseSettingsMutation, handleSettingsMutation } from "./device-mutations"
+import { parseDeviceMutation, handleDeviceMutation } from "./device-mutations"
 import { isOriginAllowed } from "~/shared/config.server"
 import { presentedRevokedNotice } from "~/shared/workflows/presented-cert.server"
 import { CertificateRepo, CertificateRepoError } from "~/shared/services/CertificateRepo.server"
@@ -47,8 +47,8 @@ const captureLogger = Logger.replace(
 
 const mockRequireAuth = vi.mocked(requireAuth)
 const mockRunEffect = vi.mocked(runEffect)
-const mockParse = vi.mocked(parseSettingsMutation)
-const mockHandle = vi.mocked(handleSettingsMutation)
+const mockParse = vi.mocked(parseDeviceMutation)
+const mockHandle = vi.mocked(handleDeviceMutation)
 const mockOrigin = vi.mocked(isOriginAllowed)
 
 beforeEach(() => {

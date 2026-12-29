@@ -5,7 +5,7 @@ import { useFetcher } from "react-router"
 import type { UserCertificate } from "~/shared/services/CertificateRepo.server"
 import type { PresentedRevokedNotice } from "~/shared/workflows/presented-cert.server"
 import { NEW_DEVICE_LIMIT, type DeviceBudget } from "./device-budget"
-import type { SettingsResult } from "./device-mutations"
+import type { DeviceResult } from "./device-mutations"
 import { useFetcherToast } from "~/shared/useFetcherToast"
 import { useDisplayFormat } from "~/shared/hooks/useDisplayFormat"
 import { certErrorKey } from "./cert-errors"
@@ -40,7 +40,7 @@ import type { TranslateFn } from "~/shared/translate"
  * the user just clicked, so outcomes are announced where they're looking.
  */
 function certToast(raw: unknown, t: TranslateFn): ToastOptions | null {
-  const d = raw as SettingsResult | null
+  const d = raw as DeviceResult | null
   if (!d) return null
   if ("certSent" in d) return { variant: "success", message: t("devices.success") }
   if ("certRevoked" in d) return { variant: "success", message: t("devices.list.revoked") }
@@ -158,7 +158,7 @@ function useClaimLinkActions() {
   const { copied, copyFailed, copy } = useCopyFeedback()
   // "Email me this link instead" — the SAME token goes out by mail; no second
   // certificate is minted and the per-user budget is untouched.
-  const emailFetcher = useFetcher<SettingsResult>()
+  const emailFetcher = useFetcher<DeviceResult>()
   // The dialog swallows the page behind it, so the send outcome (success or
   // "link not found") has to be announced from here.
   useFetcherToast(emailFetcher, { render: (d) => certToast(d, t) })
@@ -358,7 +358,7 @@ function ExpiryBadge({ expiresAt }: { expiresAt: string }) {
 function RevokeCell({ cert, onRevoked }: { cert: UserCertificate; onRevoked: () => void }) {
   const { t } = useTranslation()
   const [confirming, setConfirming] = useState(false)
-  const fetcher = useFetcher<SettingsResult>()
+  const fetcher = useFetcher<DeviceResult>()
   useFetcherToast(fetcher, { render: (d) => certToast(d, t) })
   const isSubmitting = fetcher.state !== "idle"
   // Closing the confirm step removes its focused button, and the
@@ -383,7 +383,7 @@ function RevokeCell({ cert, onRevoked }: { cert: UserCertificate; onRevoked: () 
 
   // The revalidation a revoke triggers drops the row from the loader data
   // anyway; telling the parent lets it hide until that lands.
-  const [handled, setHandled] = useState<SettingsResult | undefined>(undefined)
+  const [handled, setHandled] = useState<DeviceResult | undefined>(undefined)
   if (fetcher.data !== handled) {
     setHandled(fetcher.data)
     if (fetcher.data != null && "certRevoked" in fetcher.data) onRevoked()
@@ -512,7 +512,7 @@ function DeviceRow({
   // flight or once the server confirmed it — otherwise `cert.label` stays the
   // source of truth, so a loader revalidation can never render a stale label.
   const [pendingLabel, setPendingLabel] = useState<{ value: string | null } | null>(null)
-  const fetcher = useFetcher<SettingsResult>()
+  const fetcher = useFetcher<DeviceResult>()
   useFetcherToast(fetcher, { render: (d) => certToast(d, t) })
   const isSubmitting = fetcher.state !== "idle"
   const renamed = fetcher.data != null && "certRenamed" in fetcher.data
@@ -631,7 +631,7 @@ function DeviceRow({
 
 function claimStateFrom(
   session: { blockedUntil: string | null } | null,
-  answer: SettingsResult | undefined,
+  answer: DeviceResult | undefined,
 ): ClaimState | null {
   if (session === null) return null
   if (session.blockedUntil !== null) return { kind: "cooldown", nextAvailable: session.blockedUntil }
@@ -711,7 +711,7 @@ export function DevicesSection({
 }) {
   const { t } = useTranslation()
   const { formatDateTime } = useDisplayFormat()
-  const fetcher = useFetcher<SettingsResult>()
+  const fetcher = useFetcher<DeviceResult>()
   const [sort, setSort] = useState<DeviceSort>("name")
 
   const isSubmitting = fetcher.state !== "idle"
@@ -725,7 +725,7 @@ export function DevicesSection({
   // issue moves the cooldown forward, and a live read would flip an
   // already-open QR dialog into "come back tomorrow".
   const [session, setSession] = useState<{
-    staleData: SettingsResult | undefined
+    staleData: DeviceResult | undefined
     blockedUntil: string | null
     /** What opened the dialog: "Try again" repeats THIS, never another action
      *  (re-sending a waiting link must not issue a new certificate). */

@@ -4,15 +4,9 @@ import { it } from "@effect/vitest"
 import { type Context, Effect, Layer } from "effect"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import {
-  queueInvite,
-  acceptInvite,
-  acceptInviteById,
-  resolvePendingCertInvite,
-  revokeInvite,
-  revokeUser,
-  resendCert,
-} from "./invite.server"
+import { queueInvite, acceptInvite, acceptInviteById, revokeInvite, revokeUser } from "./invite.server"
+import { resendCert } from "~/slices/certificates/resend-cert.server"
+import { resolvePendingCertInvite } from "~/shared/pending-cert-invite.server"
 import {
   InviteRepo,
   InviteError,
