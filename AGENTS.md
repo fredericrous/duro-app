@@ -1,3 +1,46 @@
+## Slices
+
+`app/` is cut by domain noun (decisions ADR-0125, `code.web-app-layout`).
+
+- `app/slices/<noun>/` (kebab-case) holds that noun's route modules
+  (`<page>.route.tsx`, `.route.ts` for a resource route), UI, logic and tests.
+  A page belongs to the slice that owns what it shows, not to its URL family:
+  `/admin/grants` is in `grants`.
+- A slice imports itself, `~/shared/`, `~/runtime.server`, packages, and
+  another slice through `~/slices/<peer>/index` or `index.server` only. No deep
+  import, and no cycle between slices.
+- Code starts in the slice that needs it. A second slice imports it through the
+  owner's entry. It moves to `app/shared/` only when no slice owns it, or when
+  importing the owner would make a cycle. `app/shared/` imports only itself,
+  `~/runtime.server` and packages, never a slice.
+- The files directly in `app/`, `app/shell/` and `app/worker/` wire the app
+  together and may import any file.
+
+### Add a slice
+
+1. Check that no slice in `app/slices/` already owns the noun: a new page for
+   it goes there. Otherwise make `app/slices/<noun>/`, flat.
+2. Write the route module and name its file in `app/routes.ts`, inside the
+   layout it renders in. A page under `/settings` or `/admin` also needs its
+   item in that layout's side navigation, in `app/shared/layouts/`. A top-level
+   page users navigate to needs its link in `app/shared/components/Header/`.
+3. Wire a new Effect service's layer in `app/app-layer.server.ts` and in
+   `app/test/test-runtime.ts`. A migration goes in
+   `app/shared/db/migrations/pg/` and is listed in
+   `app/shared/db/client.server.ts`; add a new table to the `TRUNCATE` list in
+   that file and in `app/test/test-runtime.ts`.
+4. Put each test beside the code it tests; it may also import the helpers in
+   `~/test/`. A test of one flow across slices goes in `app/test/flows/`.
+5. Add each user-facing string to `app/locales/en/translation.json` and
+   `app/locales/fr/translation.json`.
+6. Add an entry only when another slice imports this one, or to the peer you
+   import from when it has none: `index.ts` for what the client may load,
+   `index.server.ts` for server modules. Named exports only, never a route
+   module.
+7. The slice is done when `greenspotter check app` (without a path it reads
+   staged files only), `pnpm typecheck`, `pnpm lint`, `pnpm test` and
+   `pnpm build` all exit 0.
+
 <!-- greengate:start -->
 
 ## Git hooks (greengate)

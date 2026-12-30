@@ -5,6 +5,9 @@ access-governance app.
 Package manager: pnpm. Scripts: `dev`, `build`, `typecheck`, `test`, `lint`,
 `format`.
 
+`app/` is organised as slices. Before adding a page, a feature or a directory
+there, read [AGENTS.md § Slices](AGENTS.md#slices).
+
 ## Architecture decisions
 
 Not restated here. They are vendored from the fleet corpus and the session
