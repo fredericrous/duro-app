@@ -185,6 +185,10 @@ Run on 2026-12-29. "Before" is ece83a09, "after" the tree pushed.
   host is 1,900 of them.
 - After merge (checked on the pull request and main): CI, the contract step,
   release and deploy.
+- 2026-12-30 — CI and the contract step passed on d923ef69. The release audit
+  refused `v1.73.8`: `node-forge` 1.4.4 got high advisories on 2026-12-27.
+  A second pull request moves it to 1.6.0 (patched; `pnpm audit --prod`
+  clean, typecheck, tests and build green) so the release can be cut.
 
 ## Outcome
 
