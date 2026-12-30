@@ -158,6 +158,7 @@ Roots: `shell/` (the health routes), `worker/`, `root.tsx`, `routes.ts`, the ent
 - implementation-review (opus): approve-with-changes; all fixed over two Deltas and a confirming one. 187k, 119 s.
 - backend, react, lang:typescript (sonnet): approve; findings fixed. 163k, 127k, 172k.
 - platform (sonnet): approve-with-changes; findings fixed, the unrun CI step recorded above. 170k, 89 s.
+- Release fix, 2026-12-30: all five seats; dead waivers removed; delta approve. 418k, 244 s.
 
 ## Verification
 
