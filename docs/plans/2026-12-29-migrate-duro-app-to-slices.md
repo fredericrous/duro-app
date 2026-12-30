@@ -158,6 +158,7 @@ Roots: `shell/` (the health routes), `worker/`, `root.tsx`, `routes.ts`, the ent
 - implementation-review (opus): approve-with-changes; all fixed over two Deltas and a confirming one. 187k, 119 s.
 - backend, react, lang:typescript (sonnet): approve; findings fixed. 163k, 127k, 172k.
 - platform (sonnet): approve-with-changes; findings fixed, the unrun CI step recorded above. 170k, 89 s.
+- Release fix, 2026-12-30: all five seats; dead waivers removed; delta approve. 418k, 244 s.
 
 ## Verification
 
@@ -185,10 +186,20 @@ Run on 2026-12-29. "Before" is ece83a09, "after" the tree pushed.
   host is 1,900 of them.
 - After merge (checked on the pull request and main): CI, the contract step,
   release and deploy.
+- 2026-12-30 — CI and the contract step passed on d923ef69. The release audit
+  refused `v1.73.8`: `node-forge` 1.4.4 got high advisories on 2026-12-27.
+  A second pull request moves it to 1.6.0, an exception to the one-PR
+  decision above, so the release can be cut. On 1.6.0 `pnpm audit --prod`
+  reports no advisory at all, and typecheck, tests and build are green;
+  `VaultPki.server.test.ts` "issues a fresh cert + writes the P12 secret
+  when none exists" issues and writes a real P12 and passes. All three
+  waivers were dead and are removed: node-forge (patched), braces
+  (GHSA-vfj7-8cjw-p6xm withdrawn 2026-10-23), `@effect/platform` (patched
+  version installed, expired 2026-12-19).
 
 ## Outcome
 
 15 slices over `app/shared/`. 17 imports cross slices, all through an entry.
-One duro-app pull request.
+One duro-app pull request for the migration, one more for the release.
 
 <!-- panel: repos=duro-app,decisions adds=contract reviewers=architect,backend,lang:typescript,platform,po body-sha=09960be9045a -->
