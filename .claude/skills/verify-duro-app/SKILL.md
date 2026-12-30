@@ -8,7 +8,7 @@ description: Start a throwaway, isolated duro-app dev server on a free loopback 
 generated-from (first 12 hex of `git hash-object <file>`; a file whose
 hash moved may have made a step below stale):
 
-- package.json fcf357be9bb2
+- package.json 9673e0279c08
 - vite.config.ts 0a80df9f975d
 - react-router.config.ts 13d36fbdfa3d
 - app/routes.ts 12547060a74a
