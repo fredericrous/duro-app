@@ -13,8 +13,8 @@
   owner's entry. It moves to `app/shared/` only when no slice owns it, or when
   importing the owner would make a cycle. `app/shared/` imports only itself,
   `~/runtime.server` and packages, never a slice.
-- The files directly in `app/`, and `app/shell/`, wire the app together and may
-  import any file.
+- The files directly in `app/`, `app/shell/` and `app/worker/` wire the app
+  together and may import any file.
 
 ### Add a slice
 
@@ -27,17 +27,19 @@
 3. Wire a new Effect service's layer in `app/app-layer.server.ts` and in
    `app/test/test-runtime.ts`. A migration goes in
    `app/shared/db/migrations/pg/` and is listed in
-   `app/shared/db/client.server.ts`.
-4. Put each test beside the code it tests. A test of one flow across slices
-   goes in `app/test/flows/`.
+   `app/shared/db/client.server.ts`; add a new table to the `TRUNCATE` list in
+   that file and in `app/test/test-runtime.ts`.
+4. Put each test beside the code it tests; it may also import the helpers in
+   `~/test/`. A test of one flow across slices goes in `app/test/flows/`.
 5. Add each user-facing string to `app/locales/en/translation.json` and
    `app/locales/fr/translation.json`.
 6. Add an entry only when another slice imports this one, or to the peer you
    import from when it has none: `index.ts` for what the client may load,
    `index.server.ts` for server modules. Named exports only, never a route
    module.
-7. Check: `greenspotter check app` (without a path it reads staged files only),
-   then `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm build`.
+7. The slice is done when `greenspotter check app` (without a path it reads
+   staged files only), `pnpm typecheck`, `pnpm lint`, `pnpm test` and
+   `pnpm build` all exit 0.
 
 <!-- greengate:start -->
 
