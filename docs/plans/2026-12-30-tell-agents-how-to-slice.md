@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/vertical-slices/busy-chick-how-an-agent-adds-a-slice
 repos: [duro-app, decisions]
 adrs: [ADR-0125]
@@ -112,8 +112,8 @@ there, read [AGENTS.md § Slices](AGENTS.md#slices).
 
 ## Phases
 
-- [ ] Phase 1 — the section and the pointer: `AGENTS.md`, `CLAUDE.md`
-- [ ] Phase 2 — the trial below, its lessons folded into `AGENTS.md`, then the
+- [x] Phase 1 — the section and the pointer: `AGENTS.md`, `CLAUDE.md`
+- [x] Phase 2 — the trial below, its lessons folded into `AGENTS.md`, then the
       pull request merged on green. The ticket is closed in decisions:
       `docs/programmes/vertical-slices/busy-chick-how-an-agent-adds-a-slice.md`
 
@@ -128,6 +128,16 @@ No release: neither file is in the built image.
   signed-in page with data touches all three.
 - 2026-12-30 — The trial's noun is one that needs another slice's data, because
   a self-contained slice would pass the contract without the guidance.
+- 2026-12-30 — The section differs from Behaviour where the reviews and the
+  trial asked: the kernel's allowed imports in full, `app/worker/` among the
+  roots, the migration list, the `TRUNCATE` lists and the test layer in step 3,
+  the `~/test/` helpers in step 4, one done-condition in step 7. The trial ran
+  before these additions; none removes or changes a step it followed.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes, five findings, all fixed;
+  Delta approve. 96k, 73 s, then 58k, 41 s.
 
 ## Verification
 
@@ -158,8 +168,25 @@ No release: neither file is in the built image.
   still fails, the pull request is not merged and the ticket stays open with
   the failures. The trial's code is thrown away.
 
+Observed on 2026-12-30:
+
+- Phase 1: `greengate agents-md` ran; the diff holds only the new section and
+  the pointer. Prettier is clean on both files.
+- Phase 2, one run (`claude -p`, 19 min, $4.74), passed first time. Its first
+  command read the `## Slices` section.
+  - `app/slices/favourites/` holds a route module, a repository and a test;
+    `app/routes.ts` names the route. It added `catalog`'s first `index.ts`
+    (`AppGrid`, a type) and `index.server.ts` (`loadVisibleApps`) and imports
+    only those. No route module or server module leaves through `index.ts`,
+    and no server name is in the client build.
+  - greenspotter 0.25.0, `check app` → 0. A deep import of `catalog/AppCard`
+    planted in the route module → 1, `architecture.slice-isolation` at that
+    line. Removed → 0.
+  - `pnpm typecheck` and `pnpm build` → 0; the slice's 7 tests pass. The agent
+    reported the full suite and a browser check passing.
+
 ## Outcome
 
-(open)
+The section and its pointer. The first trial passed; its code was thrown away.
 
 <!-- panel: repos=duro-app,decisions adds= reviewers=backend body-sha=2077031266c7 -->
