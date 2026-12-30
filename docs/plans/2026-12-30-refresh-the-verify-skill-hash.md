@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/vertical-slices/bright-basin-update-duro-app-ci-paths-and-coverage-globs-for
 repos: [duro-app, decisions]
 adrs: [ADR-0125]
@@ -68,9 +68,10 @@ that `package.json` and all passed.
 
 ## Phases
 
-- [ ] Phase 1 — the hash line: `.claude/skills/verify-duro-app/SKILL.md`. Merge
-      on green, then close the ticket in decisions:
-      `docs/programmes/vertical-slices/bright-basin-update-duro-app-ci-paths-and-coverage-globs-for.md`
+- [x] Phase 1 — the hash line: `.claude/skills/verify-duro-app/SKILL.md`
+
+The ticket is closed in decisions once this branch is merged:
+`docs/programmes/vertical-slices/bright-basin-update-duro-app-ci-paths-and-coverage-globs-for.md`
 
 No release: the skill is not in the built image.
 
@@ -79,14 +80,30 @@ No release: the skill is not in the built image.
 - 2026-12-30 — The skill is run before its hash is refreshed, because a fresh
   hash states that its steps still hold.
 
+## Implementation review
+
+- implementation-review (opus): approve-with-changes, three findings, all in this
+  file and all fixed here. 82k, 54 s.
+
 ## Verification
 
-- Each listed hash against `git hash-object` → 16 of 16 match.
+Observed on 2026-12-30:
+
+- Each listed hash against `git hash-object`. Expected: 16 of 16 match. Actual:
+  16 of 16.
 - The api, auth and health route exclusions in `vitest.config.ts`, expanded on
-  the tree → 17 files.
-- The `Detect UI changes` filter on #309's run → `ui` true, handoff job ran.
+  `0ca3b09b`. Expected: the routes the old globs selected before #309. Actual: 17
+  files, the same 17 routes.
+- The `Detect UI changes` filter on #309's run. Expected: `ui` true. Actual: the
+  handoff job, which runs only then, ran and passed.
 - The skill's launch, doctor, brief (catalog), drive (home, catalog, settings,
-  admin) and cleanup → each exits 0.
-- The pull request's checks, and CI on main after the merge → success.
+  admin) and cleanup, on the tree of the hash commit (`b13b1fca7c3e`). Expected:
+  each exits 0. Actual: each exited 0, 11 seeded apps, evidence in
+  `attestations/1e4fca7b`.
+
+## Outcome
+
+The hash line. The workflow and the coverage exclusions needed no change: the
+migration had already moved them.
 
 <!-- panel: repos=duro-app,decisions adds= reviewers=backend body-sha=94a88de0569b -->
