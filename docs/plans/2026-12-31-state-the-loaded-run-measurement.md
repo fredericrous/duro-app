@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/f449-duro-app-embedded-db-timeout-comment-wording
 repos: [duro-app]
 adrs: []
@@ -43,7 +43,7 @@ are the ones f282 measured, as recorded in the f449 ticket.
 
 ## Phases
 
-- [ ] Phase 1: reword the comment in `app/shared/db/embedded-db.test.ts`
+- [x] Phase 1: reword the comment in `app/shared/db/embedded-db.test.ts`
 
 ## Decision log
 
@@ -57,6 +57,21 @@ are the ones f282 measured, as recorded in the f449 ticket.
   `pnpm exec vitest run app/shared/db/embedded-db.test.ts` passes.
   The comment in the diff reads "one of six runs", "32.8 s" and "23.3-27.8 s",
   no longer reads "23-33 s", and still says why the 30 s default was not enough.
+
+Observed 2026-12-31: `git diff` of the test file changed comment lines only,
+holding "one of six", "32.8 s" and "23.3-27.8 s", no "23-33 s", and "so a busy
+host can time it out". `vitest run` of the file: 4 of 4 tests passed (10.4 s);
+`prettier --check` and the commit gate passed.
+
+## Implementation review
+
+- implementation-review: approve-with-changes; one finding (plan not yet closed), fixed here. 66k, 18 s.
+- backend: approve; no findings. 45k, 14 s.
+- lang:typescript: approve; no findings. 38k, 8 s.
+
+## Outcome
+
+The comment states the 24-loop measurement as taken. No timeout or test change.
 
 ## Full reviews (reference)
 
