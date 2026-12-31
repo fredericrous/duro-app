@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/vertical-slices/supple-apron-bump-duro-app-ci-greenspotter-pin-to-0-27-0
 repos: [duro-app, decisions]
 adrs: [ADR-0125]
@@ -59,31 +59,42 @@ The step's command stays `greenspotter check app`.
 
 ## Phases
 
-- [ ] Phase 1 — the pin: `.github/workflows/ci.yml`
+- [x] Phase 1 — the pin: `.github/workflows/ci.yml`
 
 The ticket is closed in decisions once `Slice contract` has succeeded on main:
 `docs/programmes/vertical-slices/supple-apron-bump-duro-app-ci-greenspotter-pin-to-0-27-0.md`
 
 No release: the workflow is not in the built image.
 
+## Implementation review
+
+- implementation-review (opus): approve-with-changes; three findings, all in this file, all fixed here. 61k, 18 s.
+- code-review-platform (sonnet): approve, no finding. 38k, 12 s.
+
 ## Verification
 
+Observed on 2026-12-31, on the tree of the pin commit:
+
 - The downloaded linux archive against `SHA256SUMS` and the pin. Expected: equal.
-- Before the merge, the edited step's script run on linux/amd64 (with
-  `RUNNER_TEMP` and `GH_TOKEN` set, the token not printed). Expected: exit 0.
-- `greenspotter check app` with 0.27.0, CI's greentopo 3.0.0 and ast-grep 0.51.0.
-  Expected: exit 0.
+  Actual: equal, `50a0b042…d7ab`.
+- The edited step's script run on linux/amd64 (an Ubuntu 24.04 container).
+  Expected: exit 0. Actual: three `sha256sum` lines `OK`, exit 0.
+- `greenspotter check app` on macOS with 0.27.0, greentopo 3.0.0 and ast-grep
+  0.51.0. Expected: exit 0. Actual: exit 0.
 - The same with `export * from './zz'` added to `app/slices/applications/index.ts`,
-  then removed. Expected: 0.27.0 exits 1 on `architecture.slice-isolation`;
+  then removed. Expected: 0.27.0 fails, 0.25.0 passes. Actual: 0.27.0 exits 1 on
+  `architecture.slice-isolation`, naming that file and `./zz`, on linux and macOS;
   0.25.0 exits 0.
-- The `Slice contract` step of the merge commit's push run on main (a pull
-  request skips `build-and-test` in `rnd` mode). Expected: success, and
-  `greensummit/main-tests` green. On a failure caused by the pin, revert the
-  merge through a pull request (`git revert -m 1 <merge sha>`); no data or
-  image is involved.
+
+A pull request skips `Slice contract` in `rnd` mode. Its result on main's push run,
+and the revert if it fails, are followed in the pull request and the ticket.
+
+## Outcome
+
+CI pins greenspotter 0.27.0. No slice needed an edit.
 
 ## Full reviews (reference)
 
 [reviews](2026-12-31-bump-the-ci-greenspotter-pin.reviews.md)
 
-<!-- panel: repos=duro-app,decisions adds= reviewers=backend,platform body-sha=3e638265aee2 -->
+<!-- panel: repos=duro-app,decisions adds= reviewers=backend,platform body-sha=5252bd8a87ee -->
